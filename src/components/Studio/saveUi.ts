@@ -1,0 +1,121 @@
+// 保存と、編集画面を離れるときの確認（UF-16・T-15）。
+// 保存できたことを確かめてからホームへ移る。保存できないときは編集内容をこの画面に残し、
+// 再試行・控えの書き出し・（はっきり確かめたうえで）保存せずに離れる、を選べるようにする。
+import { brokenAssets } from '../../doc/assetCheck';
+import { useEffect } from 'react';
+import { projectSaves, useStudio } from '../../store/studio';
+import { choiceDialog, confirmDialog } from '../Dialog/confirm';
+import { toast, useToast } from '../common/Toast';
+import { exportBackup } from './actions';
+
+const st = () => useStudio.getState();
+
+let leaving = false;
+
+// 手で保存する（保存のボタン・Ctrl + S）。最新の変更まで保存できたかを返す
+export async function saveNow(): Promise<boolean> {
+  const s = st();
+  if (!s.project) return true;
+  const ok = await projectSaves.flush(s.saveSession);
+  if (ok) toast('ブラウザの中に保存しました');
+  else toast(`${st().saveError?.message ?? '保存できませんでした'}。入力した内容はこの画面に残っています`);
+  return ok;
+}
+
+// 控えを書き出す前に、控えでできること・できないことを伝える
+export async function backupWithNotice() {
+  const p = st().project;
+  if (!p) return;
+  // データが壊れている素材は、ファイルにできないので控えに入らない。書き出す前に名前と件数を知らせる
+  const all = Object.keys(p.assets);
+  const bad = Object.keys(brokenAssets(p.assets));
+  const assets = bad.length
+    ? `素材は ${all.length} 件のうち ${all.length - bad.length} 件が入ります。データが壊れている次の ${bad.length} 件は入りません：\n${bad.slice(0, 8).map((a) => `・${a}`).join('\n')}${bad.length > 8 ? `\n・ほか ${bad.length - 8} 件` : ''}`
+    : all.length ? `素材（${all.length} 件）もすべてそのまま入ります。` : '';
+  const ok = await confirmDialog({
+    title: '控えを zip で書き出します',
+    message:
+      `今の編集内容のファイル（HTML・CSS・JS）が入ります。${assets}\n\n` +
+      '控えに入らないもの：元に戻す・やり直すの履歴、パネルの配置やカーソルの位置、ページの並び順、素材の改名前の名前の印。\n' +
+      'また、今の PageEdit には zip を読み込んで続きを編集する機能がまだありません。控えは「サイトのファイル一式」として残るもので、編集の状態を完全には元に戻せません。',
+    ok: '書き出す',
+  });
+  if (ok) exportBackup();
+}
+
+// 編集画面を閉じる。前の制作物の操作のお知らせも消す
+// （「選び直す」「元に戻す」などのボタンを、次に開いた制作物で押してしまわないように）
+function closeEditor() {
+  useToast.getState().hide();
+  st().closeEditor();
+}
+
+// 編集画面を離れる（ホームへ）。離れたら true
+export async function leaveEditor(): Promise<boolean> {
+  if (leaving) return false;
+  const s = st();
+  if (!s.project) return true;
+  leaving = true;
+  try {
+    // まず最新の変更まで保存する（保存中なら、それが終わるのを待つ）
+    if (await projectSaves.flush(s.saveSession)) {
+      closeEditor();
+      return true;
+    }
+    for (;;) {
+      const err = st().saveError;
+      const choice = await choiceDialog({
+        title: '保存できなかったため、まだ移動していません',
+        message: `${err?.message ?? '保存できませんでした'}\n\n編集した内容はこの画面に残っています。${err?.detail ? `\n（詳しい理由：${err.detail}）` : ''}`,
+        ok: '再試行',
+        alt: '控えを zip で書き出す',
+        cancel: '編集に戻る',
+        extra: '保存せずに離れる…',
+      });
+      if (choice === 'ok') {
+        if (await projectSaves.flush(st().saveSession)) {
+          toast('保存しました');
+          closeEditor();
+          return true;
+        }
+        continue;
+      }
+      if (choice === 'alt') {
+        await backupWithNotice();
+        continue;
+      }
+      if (choice === 'extra') {
+        // 取り返しがつかないので、もう一度はっきり確かめる
+        const sure = await confirmDialog({
+          title: '保存していない変更を捨てて離れますか',
+          message: '保存できていない変更は失われ、元に戻せません。\n残しておきたいときは「やめる」を押し、控えを zip で書き出してから離れてください。',
+          ok: '変更を捨てて離れる',
+          cancel: 'やめる',
+          danger: true,
+        });
+        if (sure) {
+          closeEditor();
+          return true;
+        }
+        continue;
+      }
+      return false; // 編集に戻る
+    }
+  } finally {
+    leaving = false;
+  }
+}
+
+// 保存していない変更があるままタブを閉じる・再読み込みするときは、ブラウザの確認を出す
+export function useUnsavedGuard() {
+  useEffect(() => {
+    const onBefore = (e: BeforeUnloadEvent) => {
+      const s = st();
+      if (!s.project || !projectSaves.dirty(s.saveSession)) return;
+      e.preventDefault();
+      e.returnValue = '';
+    };
+    window.addEventListener('beforeunload', onBefore);
+    return () => window.removeEventListener('beforeunload', onBefore);
+  }, []);
+}

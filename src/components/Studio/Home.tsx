@@ -1,0 +1,412 @@
+// ホーム（UI デザイン 01 / UF-01〜03・H-01〜03）。新規作成・最近の制作物・テンプレート・サンプル・活動履歴・設定。
+// 背景は、すりガラス越しに図形が下から上へゆっくり昇る（重ならないように列を分ける）。
+import { useEffect, useMemo, useState } from 'react';
+import { assetUrlFor, homeScope, releaseAssetUrls } from '../../doc/assetUrls';
+import { renderPage } from '../../doc/render';
+import { coffeeProject, newId, STARTERS } from '../../doc/samples';
+import { pageList, type DocProject } from '../../doc/types';
+import { deleteProject, getProject, listProjects, loadActivity, logActivity, putProject, type Activity } from '../../store/docStorage';
+import { switchEngine } from './engine';
+import { projectSaves, useStudio } from '../../store/studio';
+import { classifySaveError } from '../../store/saveQueue';
+import { APP_ICON, ICONS } from '../Shell/icons';
+import { Icon } from '../common/Fields';
+import { choiceDialog, promptDialog } from '../Dialog/confirm';
+import h from './Home.module.css';
+
+type View = 'home' | 'projects' | 'templates' | 'samples' | 'activity' | 'settings';
+
+const NAV: { id: View; label: string; icon: string }[] = [
+  { id: 'home', label: 'ホーム', icon: ICONS.home },
+  { id: 'projects', label: '制作物', icon: '<rect x="2" y="2" width="5" height="5" rx="1"/><rect x="9" y="2" width="5" height="5" rx="1"/><rect x="2" y="9" width="5" height="5" rx="1"/><rect x="9" y="9" width="5" height="5" rx="1"/>' },
+  { id: 'templates', label: 'テンプレート', icon: '<rect x="2" y="2.5" width="12" height="11" rx="1.2"/><path d="M2 6h12M6 6v7.5"/>' },
+  { id: 'samples', label: 'サンプル', icon: ICONS.newFile },
+  { id: 'activity', label: '活動履歴', icon: '<circle cx="8" cy="8" r="6"/><path d="M8 4.5V8l2.5 1.5"/>' },
+];
+
+export function timeAgo(t: number): string {
+  const d = Date.now() - t;
+  const min = Math.round(d / 60000);
+  if (min < 1) return 'たった今';
+  if (min < 60) return `${min}分前`;
+  const hr = Math.round(min / 60);
+  if (hr < 24) return `${hr}時間前`;
+  const day = Math.floor(d / 86400000);
+  if (day === 1) return '昨日';
+  if (day < 7) return `${day}日前`;
+  const dt = new Date(t);
+  return `${dt.getMonth() + 1}月${dt.getDate()}日`;
+}
+
+// 制作物の見た目（最初のページを縮めて表示）
+function Thumb({ project, width = 1280 }: { project: DocProject; width?: number }) {
+  const [box, setBox] = useState<HTMLDivElement | null>(null);
+  const [w, setW] = useState(240);
+  useEffect(() => {
+    if (!box) return;
+    // 次の描画のときに受け取る（ResizeObserver の中で表示を変えると、ブラウザが警告を出すため）
+    let raf = 0;
+    const ro = new ResizeObserver(() => {
+      cancelAnimationFrame(raf);
+      raf = requestAnimationFrame(() => setW(box.clientWidth));
+    });
+    ro.observe(box);
+    return () => {
+      cancelAnimationFrame(raf);
+      ro.disconnect();
+    };
+  }, [box]);
+  const html = useMemo(() => {
+    const page = pageList(project)[0];
+    return page ? renderPage(project.files, page, { mode: 'thumb', assetUrl: assetUrlFor(project.assets, homeScope(project.id)) }).html : '';
+  }, [project]);
+  const z = w / width;
+  return (
+    <div className={h.thumb} ref={setBox}>
+      <iframe title="" tabIndex={-1} aria-hidden sandbox="allow-same-origin" srcDoc={html} loading="lazy" style={{ width, height: (w * 0.62) / z, transform: `scale(${z})` }} />
+    </div>
+  );
+}
+
+// ひな形の見た目（簡単な図）
+function StarterArt({ colors, blank }: { colors: [string, string, string]; blank?: boolean }) {
+  if (blank)
+    return (
+      <div className={h.art} data-blank>
+        <span>＋</span>
+      </div>
+    );
+  return (
+    <div className={h.art} style={{ background: colors[0] }}>
+      <i style={{ background: colors[1], width: '48%', height: 9, top: '24%' }} />
+      <i style={{ background: colors[1], opacity: 0.35, width: '36%', height: 5, top: '42%' }} />
+      <i style={{ background: colors[1], width: '20%', height: 9, top: '58%', borderRadius: 9 }} />
+      <i style={{ background: colors[2], width: '30%', height: '56%', top: '18%', left: 'auto', right: '10%', borderRadius: 4 }} />
+    </div>
+  );
+}
+
+export function Home() {
+  const [view, setView] = useState<View>('home');
+  const [projects, setProjects] = useState<DocProject[] | null>(null);
+  const [failed, setFailed] = useState<{ id: string; name: string; reason: string } | null>(null);
+  const [query, setQuery] = useState('');
+  const [filter, setFilter] = useState<'recent' | 'all'>('recent');
+  const [layout, setLayout] = useState<'grid' | 'list'>('grid');
+  const [sort, setSort] = useState<'updated' | 'name' | 'created'>('updated');
+  const [activity, setActivity] = useState<Activity[]>(loadActivity);
+  const [loadError, setLoadError] = useState('');
+
+  const reload = () =>
+    listProjects().then(
+      (list) => {
+        // 一覧にもうない制作物（削除したもの）の縮小表示の URL を解放する
+        const ids = new Set(list.map((p) => homeScope(p.id)));
+        releaseAssetUrls((s) => s.startsWith('home:') && !ids.has(s));
+        setProjects(list);
+        setActivity(loadActivity());
+      },
+      (e: unknown) => {
+        setProjects([]);
+        setLoadError(e instanceof Error ? e.message : String(e));
+      },
+    );
+  useEffect(() => {
+    reload();
+  }, []);
+
+  const create = async (make: () => DocProject, label: string) => {
+    const p = make();
+    try {
+      await putProject(p);
+      logActivity({ kind: 'create', projectId: p.id, name: p.name, detail: label });
+      useStudio.getState().openProject(p);
+    } catch (e) {
+      setLoadError(`作れませんでした：${classifySaveError(e).message}`);
+    }
+  };
+
+  // 開く（H-03：開けなかったら理由を示し、元の制作物はそのまま）
+  const open = async (id: string, name: string) => {
+    setFailed(null);
+    try {
+      // 前に開いていたときの保存が終わってから読む（古い内容を開かない）
+      await projectSaves.settled(id);
+      const p = await getProject(id);
+      if (!p) throw new Error('ブラウザの中に見つかりませんでした（削除されたか、別のブラウザで作ったものです）');
+      if (p.version !== 2 || !p.files) throw new Error('この制作物の形式を読めませんでした');
+      useStudio.getState().openProject(p);
+    } catch (e) {
+      setFailed({ id, name, reason: e instanceof Error ? e.message : String(e) });
+    }
+  };
+
+  const rename = async (p: DocProject) => {
+    const name = await promptDialog({ title: '名前を変える', input: { label: '名前', value: p.name } });
+    if (!name?.trim()) return;
+    try {
+      // 同じ制作物の保存と順番に。一覧を読んだあとに保存された内容を消さないよう、最新を読み直してから名前だけ変える
+      await projectSaves.serialize(p.id, async () => {
+        const cur = (await getProject(p.id)) ?? p;
+        await putProject({ ...cur, name: name.trim(), meta: { ...cur.meta, updatedAt: Date.now() } });
+      });
+      logActivity({ kind: 'rename', projectId: p.id, name: name.trim() });
+    } catch (e) {
+      setLoadError(`名前を変えられませんでした：${classifySaveError(e).message}`);
+    }
+    reload();
+  };
+  const duplicate = async (p: DocProject) => {
+    try {
+      await projectSaves.settled(p.id);
+      const cur = (await getProject(p.id)) ?? p;
+      const copy: DocProject = { ...cur, id: newId(), name: `${cur.name} のコピー`, meta: { ...cur.meta, createdAt: Date.now(), updatedAt: Date.now() } };
+      await putProject(copy);
+      logActivity({ kind: 'duplicate', projectId: copy.id, name: copy.name });
+    } catch (e) {
+      setLoadError(`複製できませんでした：${classifySaveError(e).message}`);
+    }
+    reload();
+  };
+  const remove = async (p: DocProject) => {
+    const c = await choiceDialog({ title: `「${p.name}」を削除しますか？`, message: 'ブラウザの中から削除します。元に戻せません。必要なら先に書き出してください。', ok: '削除', danger: true });
+    if (c !== 'ok') return;
+    await projectSaves.serialize(p.id, () => deleteProject(p.id));
+    logActivity({ kind: 'delete', projectId: p.id, name: p.name });
+    reload();
+  };
+
+  const q = query.trim().toLowerCase();
+  const list = (projects ?? [])
+    .filter((p) => !q || p.name.toLowerCase().includes(q))
+    .sort((a, b) => (sort === 'name' ? a.name.localeCompare(b.name, 'ja') : sort === 'created' ? b.meta.createdAt - a.meta.createdAt : b.meta.updatedAt - a.meta.updatedAt));
+  const shown = view === 'home' && filter === 'recent' && !q ? list.slice(0, 8) : list;
+  const starters = STARTERS.filter((x) => !q || x.name.toLowerCase().includes(q));
+
+  const projectGrid = (
+    <>
+      {failed && (
+        <div className={h.failed} role="alert">
+          <b>「{failed.name}」を開けませんでした。</b> {failed.reason}
+          <div className={h.failedBtns}>
+            <button type="button" onClick={() => open(failed.id, failed.name)}>
+              もう一度試す
+            </button>
+            <button type="button" onClick={() => setFailed(null)}>
+              一覧に戻る
+            </button>
+          </div>
+        </div>
+      )}
+      {projects === null ? (
+        <p className={h.muted}>読み込み中…</p>
+      ) : !list.length ? (
+        <div className={h.emptyState}>
+          <p>{q ? `「${query}」に合う制作物はありません。` : 'まだ制作物はありません。白紙から始めるか、サンプルを開いてみましょう。'}</p>
+          {!q && (
+            <div className={h.failedBtns}>
+              <button type="button" onClick={() => create(STARTERS[0].make, '白紙')}>
+                白紙から作る
+              </button>
+              <button type="button" onClick={() => create(coffeeProject, 'サンプル')}>
+                サンプルを開く
+              </button>
+            </div>
+          )}
+        </div>
+      ) : (
+        <div className={layout === 'grid' ? h.grid : h.list}>
+          {shown.map((p) => (
+            <div key={p.id} className={h.card} role="button" tabIndex={0} onClick={() => open(p.id, p.name)} onKeyDown={(e) => e.key === 'Enter' && open(p.id, p.name)}>
+              {layout === 'grid' && <Thumb project={p} />}
+              <div className={h.cardInfo}>
+                <b>{p.name}</b>
+                <span>{timeAgo(p.meta.updatedAt)}</span>
+                {layout === 'list' && <span>{pageList(p).length}ページ</span>}
+              </div>
+              <div className={h.cardMenu} onClick={(e) => e.stopPropagation()}>
+                <button type="button" onClick={() => rename(p)}>
+                  名前
+                </button>
+                <button type="button" onClick={() => duplicate(p)}>
+                  複製
+                </button>
+                <button type="button" onClick={() => remove(p)}>
+                  削除
+                </button>
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
+    </>
+  );
+
+  const starterRow = (items: typeof STARTERS) => (
+    <div className={h.starters}>
+      {items.map((x) => (
+        <button key={x.id} type="button" className={h.starter} onClick={() => create(x.make, x.name)}>
+          <StarterArt colors={x.colors} blank={x.id === 'blank'} />
+          <span>{x.name}</span>
+        </button>
+      ))}
+    </div>
+  );
+
+  return (
+    <div className={h.home}>
+      <nav className={h.nav} aria-label="ホームのメニュー">
+        <div className={h.brand}>
+          <img src={APP_ICON} alt="" />
+          PageEdit
+        </div>
+        <button type="button" className={h.newBtn} onClick={() => create(STARTERS[0].make, '白紙')}>
+          ＋ 新規作成
+        </button>
+        {NAV.map((n) => (
+          <button key={n.id} type="button" className={h.navBtn} aria-pressed={view === n.id} onClick={() => setView(n.id)}>
+            <Icon path={n.icon} size={16} />
+            {n.label}
+          </button>
+        ))}
+        <div style={{ flex: 1 }} />
+        <button type="button" className={h.navBtn} aria-pressed={view === 'settings'} onClick={() => setView('settings')}>
+          <Icon path={ICONS.gear} size={16} />
+          設定
+        </button>
+      </nav>
+      <main className={h.main}>
+        <div className={h.hero}>
+          <div className={h.shapes} aria-hidden>
+            {['#8b7cf6', '#f6ad55', '#68d391', '#f687b3', '#63b3ed', '#f6ad55'].map((c, n) => (
+              <span key={n} style={{ background: c, left: `${4 + n * 16}%`, animationDelay: `${-n * 3.1}s`, animationDuration: `${17 + (n % 3) * 4}s` }} />
+            ))}
+          </div>
+          <div className={h.glass} />
+          <h1 className={h.title}>PageEdit</h1>
+          <label className={h.searchBox}>
+            <Icon path={ICONS.search} size={16} />
+            <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="制作物・テンプレートを検索" aria-label="制作物・テンプレートを検索" />
+          </label>
+        </div>
+        <div className={h.content}>
+          {loadError && <div className={h.failed}>{loadError}</div>}
+          {view === 'home' && (
+            <>
+              <h2 className={h.h2}>新規作成</h2>
+              {starterRow(starters)}
+              <div className={h.sectionHead}>
+                <h2 className={h.h2}>最近の制作物</h2>
+                <div className={h.chips}>
+                  <button type="button" aria-pressed={filter === 'recent'} onClick={() => setFilter('recent')}>
+                    最近
+                  </button>
+                  <button type="button" aria-pressed={filter === 'all'} onClick={() => setFilter('all')}>
+                    すべて
+                  </button>
+                </div>
+                <Controls sort={sort} setSort={setSort} layout={layout} setLayout={setLayout} />
+              </div>
+              {projectGrid}
+            </>
+          )}
+          {view === 'projects' && (
+            <>
+              <div className={h.sectionHead}>
+                <h2 className={h.h2}>制作物（{list.length}）</h2>
+                <Controls sort={sort} setSort={setSort} layout={layout} setLayout={setLayout} />
+              </div>
+              {projectGrid}
+            </>
+          )}
+          {view === 'templates' && (
+            <>
+              <h2 className={h.h2}>テンプレート</h2>
+              <p className={h.muted}>HTML と CSS でできたひな形から始めます。中身はコードでも画面でも自由に変えられます。</p>
+              {starterRow(starters)}
+            </>
+          )}
+          {view === 'samples' && (
+            <>
+              <h2 className={h.h2}>サンプル</h2>
+              <p className={h.muted}>できあがったサイトの例です。開くと自分の制作物としてコピーされるので、自由に試せます。</p>
+              {starterRow(STARTERS.filter((x) => x.id !== 'blank'))}
+            </>
+          )}
+          {view === 'activity' && (
+            <>
+              <h2 className={h.h2}>活動履歴</h2>
+              {!activity.length && <p className={h.muted}>まだ記録はありません。制作物を作ったり開いたりすると、ここに並びます。</p>}
+              <ul className={h.activity}>
+                {activity.map((a, n) => {
+                  const exists = projects?.some((p) => p.id === a.projectId);
+                  return (
+                    <li key={n}>
+                      <span className={h.when}>{timeAgo(a.t)}</span>
+                      <span>{{ create: '作成', open: '開いた', export: '書き出し', delete: '削除', rename: '名前を変更', duplicate: '複製' }[a.kind]}</span>
+                      {exists ? (
+                        <button type="button" onClick={() => open(a.projectId, a.name)}>
+                          {a.name}
+                        </button>
+                      ) : (
+                        <span className={h.muted}>{a.name}</span>
+                      )}
+                      {a.detail && <span className={h.muted}>{a.detail}</span>}
+                    </li>
+                  );
+                })}
+              </ul>
+            </>
+          )}
+          {view === 'settings' && <Settings />}
+        </div>
+      </main>
+    </div>
+  );
+}
+
+function Controls({ sort, setSort, layout, setLayout }: { sort: string; setSort(v: 'updated' | 'name' | 'created'): void; layout: string; setLayout(v: 'grid' | 'list'): void }) {
+  return (
+    <div className={h.controls}>
+      <select value={sort} onChange={(e) => setSort(e.target.value as 'updated')} aria-label="並べ方">
+        <option value="updated">更新日順</option>
+        <option value="created">作成日順</option>
+        <option value="name">名前順</option>
+      </select>
+      <div className={h.chips}>
+        <button type="button" aria-pressed={layout === 'grid'} onClick={() => setLayout('grid')} aria-label="カードで表示">
+          ▦
+        </button>
+        <button type="button" aria-pressed={layout === 'list'} onClick={() => setLayout('list')} aria-label="一覧で表示">
+          ☰
+        </button>
+      </div>
+    </div>
+  );
+}
+
+function Settings() {
+  const codeFocus = useStudio((s) => s.codeFocus);
+  return (
+    <>
+      <h2 className={h.h2}>設定</h2>
+      <section className={h.settings}>
+        <h3>編集</h3>
+        <label>
+          <input type="checkbox" checked={codeFocus} onChange={(e) => useStudio.getState().setLayout({ codeFocus: e.target.checked })} />
+          Code Focus（コードのカーソル位置に対応する要素を、画面で琥珀色に示す）
+        </label>
+        <h3>保存</h3>
+        <p>制作物は、このブラウザの中に自動で保存します。ブラウザのデータを消すと消えることがあるので、大切なものは「書き出し」で zip にしておいてください。</p>
+        <h3>以前のエディター</h3>
+        <p>これまでの PageEdit（自由に配置するエディター）に戻せます。以前のエディターで作ったプロジェクトはそちらで開けます。</p>
+        <button
+          type="button"
+          onClick={() => switchEngine(false)}
+        >
+          以前のエディターに戻る
+        </button>
+      </section>
+    </>
+  );
+}

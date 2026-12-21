@@ -1,0 +1,560 @@
+// 新しい編集基盤（設計書 v1.1）のストア。
+// 元データはファイルの中身（project.files）だけ。キャンバス・コード・レイヤー・Style Trace は、どれもこのファイルを読み書きする。
+// 元に戻す／やり直すは、ファイルの中身の写し（画像の素材は入れない）を積む。どの編集方法の変更も同じ履歴に入る（UF-16）。
+import { create } from 'zustand';
+import { parseCss, type CssSheet, type StyleState } from '../doc/css';
+import { nodeStartingAt, parseHtml, type HDoc } from '../doc/html';
+import type { Scope } from '../doc/styleEdit';
+import { isCss, isHtml, pageList, type DocProject } from '../doc/types';
+import { loadPrefs, logActivity, putProject, savePrefs } from './docStorage';
+import { SaveQueue, type SaveError, type SaveStatus } from './saveQueue';
+import { cleanupRetired, scanRefs } from '../doc/assetRefs';
+import { brokenAssets } from '../doc/assetCheck';
+import { editScope, releaseAssetUrls } from '../doc/assetUrls';
+
+export type Device = 'pc' | 'tablet' | 'sp';
+export const DEVICE_WIDTH: Record<Device, number> = { pc: 1280, tablet: 768, sp: 390 };
+export const DEVICE_LABEL: Record<Device, string> = { pc: 'PC', tablet: 'タブレット', sp: 'スマホ' };
+// 画面幅ごとの書き込み先（PC は基本のスタイル）
+export const DEVICE_MEDIA: Record<Device, string | null> = { pc: null, tablet: '(max-width: 1023px)', sp: '(max-width: 767px)' };
+export const DEVICE_RANGE: Record<Device, string> = { pc: '1024px〜', tablet: '768〜1023px', sp: '〜767px' };
+export const deviceOf = (w: number): Device => (w <= 767 ? 'sp' : w <= 1023 ? 'tablet' : 'pc');
+
+export type LeftPanel = 'add' | 'pages' | 'layers' | 'files' | 'theme';
+// right：キャンバスの右に並べる／tab：右のパネルで Style Trace と切り替える（キャンバスを広く使える）／float：浮かせる
+export type CodeMode = 'right' | 'tab' | 'float';
+export type Pin = 'none' | 'bottom' | 'side';
+export type ChangeOrigin = 'canvas' | 'code' | 'history' | 'page';
+
+export interface FileError {
+  message: string;
+  offset: number;
+}
+
+interface Snapshot {
+  files: Record<string, string>;
+  page: string;
+  selected: string[];
+}
+
+interface Layout {
+  codeOpen: boolean;
+  codeMode: CodeMode;
+  codeWidth: number;
+  floatRect: { x: number; y: number; w: number; h: number };
+  pin: Pin;
+  leftPanel: LeftPanel | null;
+  leftBeforeCode: LeftPanel | null;
+  viewWidth: number;
+  codeFocus: boolean;
+  rightOpen: boolean; // 右のパネル（Style Trace・属性）を開いているか。畳むとキャンバスが広くなる
+  trayOpen: boolean; // 素材トレイ（キャンバスの下）を開いているか（AS-01）
+  trayHeight: number;
+  trayPin: boolean; // ピン留め：置いたあとも開いたまま（続けて置くとき）。外すと、1つ置いたら閉じる
+}
+
+export interface StudioState extends Layout {
+  screen: 'home' | 'editor';
+  project: DocProject | null;
+  page: string;
+  selected: string[];
+  hover: string | null;
+  activeFile: string;
+  openFiles: string[];
+  cursor: { file: string; offset: number; line: number; column: number } | null; // コードのカーソル（Code Focus の元）
+  reveal: { file: string; offset: number; seq: number } | null; // コードのこの位置を見せてほしい
+  quickOpen: boolean;
+  rightTab: 'style' | 'attrs' | 'code';
+  bodyWidth: number; // 画面の幅（コードの置き方を決める。0 = まだ測っていない）
+  trayAsset: string | null; // 素材トレイで詳しく見ている素材
+  cropping: string | null; // 切り抜き中の画像（要素のパス）
+  altReview: string | null; // 差し替えたので、代替テキストを見直してほしい画像
+  focusAlt: number; // 増えたら、代替テキストの入力欄へ移る
+  zoom: number | 'fit';
+  styleState: StyleState;
+  scope: Scope | null; // null = 自動（その要素だけに使われているクラスなら共通）
+  errors: Record<string, FileError[]>;
+  good: Record<string, string>; // 最後に正しく読めた中身（エラーの間はこれを表示する）
+  past: Snapshot[];
+  future: Snapshot[];
+  saveState: SaveStatus;
+  saveSession: number; // 今開いている制作物の保存の回（前の回の保存の結果を混ぜないため）
+  saveRetrying: boolean;
+  saveError: SaveError | null;
+  editingText: string | null;
+  preview: boolean;
+  lastChange: { prop: string; before: string; after: string } | null; // ステータスバーに出す直前の変更
+  layoutTick: number; // キャンバスの表示が変わった（枠の位置を測り直す）
+
+  openProject(p: DocProject): void;
+  // 編集画面を閉じてホームへ（保存の確認は呼び出し側で済ませておく。saveUi.ts の leaveEditor を使う）
+  closeEditor(): void;
+  setPage(page: string): void;
+  select(paths: string[]): void;
+  setHover(path: string | null): void;
+  // ファイルを書き換える。key が直前の変更と同じなら、元に戻すときに1回にまとめる（ドラッグ・入力中など）
+  applyFiles(files: Record<string, string>, opts?: { origin?: ChangeOrigin; key?: string; select?: { offset: number } | string[]; remove?: string[] }): void;
+  renameFile(from: string, to: string): void;
+  setAsset(path: string, dataUrl: string | null): void;
+  // 素材をまとめて置き換える（名前の変更など）。元に戻す履歴には入れない
+  setAssets(assets: Record<string, string>, retired: Record<string, string>): void;
+  setProjectName(name: string): void;
+  undo(): void;
+  redo(): void;
+  setLayout(patch: Partial<Layout>): void;
+  openCode(file?: string): void;
+  closeCode(): void;
+  setCodeMode(mode: CodeMode): void;
+  showRight(tab: 'style' | 'attrs' | 'code'): void;
+  openFile(file: string, reveal?: number): void;
+  closeFile(file: string): void;
+  setCursor(c: StudioState['cursor']): void;
+  revealAt(file: string, offset: number): void;
+  set(patch: Partial<StudioState>): void;
+  bumpLayout(): void;
+}
+
+const HISTORY_LIMIT = 200;
+const MERGE_MS = 1500;
+let lastKey: string | null = null;
+let lastTime = 0;
+let revealSeq = 0;
+
+// 解析の結果を使い回す（同じ中身なら同じ結果）
+const htmlCache = new Map<string, HDoc>();
+const cssCache = new Map<string, CssSheet>();
+function cached<T>(m: Map<string, T>, src: string, make: (s: string) => T): T {
+  let v = m.get(src);
+  if (!v) {
+    v = make(src);
+    if (m.size > 40) m.delete(m.keys().next().value as string);
+    m.set(src, v);
+  }
+  return v;
+}
+export const docOf = (src: string) => cached(htmlCache, src, parseHtml);
+export const sheetOf = (src: string) => cached(cssCache, src, parseCss);
+
+function checkFile(path: string, text: string): FileError[] {
+  if (isCss(path)) {
+    const e = sheetOf(text).error;
+    return e ? [e] : [];
+  }
+  if (isHtml(path)) return docOf(text).errors;
+  return [];
+}
+
+function checkAll(files: Record<string, string>, prevGood: Record<string, string>) {
+  const errors: Record<string, FileError[]> = {};
+  const good: Record<string, string> = {};
+  for (const [f, t] of Object.entries(files)) {
+    const e = checkFile(f, t);
+    if (e.length) {
+      errors[f] = e;
+      good[f] = prevGood[f] ?? t;
+    } else good[f] = t;
+  }
+  return { errors, good };
+}
+
+const prefs = loadPrefs();
+const savedLayout = (prefs.layout ?? {}) as Partial<Layout>;
+const DEFAULT_LAYOUT: Layout = {
+  codeOpen: false,
+  codeMode: 'right',
+  codeWidth: 520,
+  floatRect: { x: 0, y: 0, w: 520, h: 420 },
+  pin: 'none',
+  leftPanel: 'layers',
+  leftBeforeCode: null,
+  viewWidth: 1280,
+  codeFocus: true,
+  rightOpen: true,
+  trayOpen: false,
+  trayHeight: 230,
+  trayPin: false,
+};
+
+// 開いたときに知らせること（画面の準備ができてから出す）
+let openNotice: string | null = null;
+export function takeOpenNotice(): string | null {
+  const n = openNotice;
+  openNotice = null;
+  return n;
+}
+
+// 保存の順番と状態（制作物を開くたびに新しい回にする）
+export const projectSaves = new SaveQueue({
+  put: putProject,
+  onChange(session, state) {
+    const s = useStudio.getState();
+    if (session !== s.saveSession) return; // 前の回（別の制作物・開き直す前）の結果は、今の表示に混ぜない
+    if (s.saveState !== state.status || s.saveError !== state.error || s.saveRetrying !== state.retrying) useStudio.setState({ saveState: state.status, saveError: state.error, saveRetrying: state.retrying });
+  },
+});
+
+// --- 画面の広さに合わせたコードの置き方 ---
+// パネルの組み合わせでキャンバスが狭くなりすぎないようにする。保存している設定（codeMode・codeWidth）は変えず、
+// 表示のときだけ幅を縮める・右のパネルのタブに入れる。幅は Studio.module.css の値に合わせている
+export const MIN_CANVAS = 420; // キャンバスにいつも残す幅
+const MIN_CODE = 320; // 右固定のコードの最小の幅
+const PANEL = { rail: 58, left: 248, right: 288, folded: 36, gap: 8, pad: 16 };
+
+export interface CodeLayout {
+  mode: CodeMode; // 実際の置き方
+  width: number; // 右固定のコードの幅、またはタブのときの右のパネルの幅
+  auto: boolean; // 画面が狭いため、設定と違う置き方・幅にしている
+}
+
+export function codeLayout(l: Pick<Layout, 'codeMode' | 'codeWidth' | 'leftPanel' | 'rightOpen'>, bodyWidth: number): CodeLayout {
+  if (!bodyWidth || l.codeMode === 'float') return { mode: l.codeMode, width: l.codeWidth, auto: false };
+  // 左の帯・左のパネル・すき間を引いた残り
+  const side = PANEL.pad + PANEL.rail + PANEL.gap + (l.leftPanel ? PANEL.left + PANEL.gap : 0);
+  const tabWidth = (auto: boolean) => {
+    const w = Math.max(PANEL.right, Math.min(l.codeWidth, bodyWidth - side - PANEL.gap - MIN_CANVAS));
+    return { mode: 'tab' as const, width: w, auto: auto || w < l.codeWidth };
+  };
+  if (l.codeMode === 'tab') return tabWidth(false);
+  const right = l.rightOpen ? PANEL.right : PANEL.folded;
+  const room = bodyWidth - side - PANEL.gap - right - PANEL.gap - MIN_CANVAS;
+  if (room >= MIN_CODE) return { mode: 'right', width: Math.min(l.codeWidth, room), auto: room < l.codeWidth };
+  return tabWidth(true);
+}
+
+export const codeLayoutOf = (s: StudioState) => codeLayout(s, s.bodyWidth);
+
+export const useStudio = create<StudioState>()((set, get) => {
+  // 変わった制作物を保存に回す（少し待ってから、最新の状態を保存する）
+  const scheduleSave = () => {
+    const s = get();
+    if (s.project) projectSaves.change(s.saveSession, s.project);
+  };
+
+  const rememberWorkspace = () => {
+    const s = get();
+    if (!s.project) return;
+    const ws = loadPrefs().workspace ?? {};
+    ws[s.project.id] = { page: s.page, activeFile: s.activeFile, openFiles: s.openFiles, cursor: s.cursor ? { file: s.cursor.file, offset: s.cursor.offset } : null };
+    savePrefs({ workspace: ws, lastProject: s.project.id });
+  };
+
+  const snapshot = (): Snapshot => {
+    const s = get();
+    return { files: s.project!.files, page: s.page, selected: s.selected };
+  };
+
+  return {
+    ...DEFAULT_LAYOUT,
+    ...savedLayout,
+    screen: 'home',
+    project: null,
+    page: 'index.html',
+    selected: [],
+    hover: null,
+    activeFile: 'index.html',
+    openFiles: [],
+    cursor: null,
+    reveal: null,
+    quickOpen: false,
+    rightTab: 'style',
+    bodyWidth: 0,
+    trayAsset: null,
+    cropping: null,
+    altReview: null,
+    focusAlt: 0,
+    zoom: 'fit',
+    styleState: 'default',
+    scope: null,
+    errors: {},
+    good: {},
+    past: [],
+    future: [],
+    saveState: 'saved',
+    saveError: null,
+    saveSession: 0,
+    saveRetrying: false,
+    editingText: null,
+    preview: false,
+    lastChange: null,
+    layoutTick: 0,
+
+    openProject(opened) {
+      // ホームの縮小表示と、前に開いていた制作物の表示用 URL を解放する（画面を移るので、もう使わない）
+      releaseAssetUrls((s) => s.startsWith('home:') || (s.startsWith('edit:') && s !== editScope(opened.id)));
+      // 不要になった改名前の名前を整理する（条件を満たすものだけ。保存に失敗しても、保存してあるデータは元のまま）
+      const c = cleanupRetired(opened.files, opened.assets, opened.meta.retiredAssets, []);
+      const cleaned = c.removed.length > 0 || c.restored.length > 0 || Object.keys(c.retired).length !== Object.keys(opened.meta.retiredAssets ?? {}).length;
+      const p: DocProject = cleaned ? { ...opened, assets: c.assets, meta: { ...opened.meta, retiredAssets: c.retired } } : opened;
+      const ws = loadPrefs().workspace?.[p.id];
+      const pages = pageList(p);
+      const page = ws?.page && p.files[ws.page] !== undefined ? ws.page : p.meta.lastPage && p.files[p.meta.lastPage] !== undefined ? p.meta.lastPage : pages[0] ?? 'index.html';
+      const openFiles = (ws?.openFiles ?? [page]).filter((f) => p.files[f] !== undefined);
+      const activeFile = ws?.activeFile && p.files[ws.activeFile] !== undefined ? ws.activeFile : page;
+      const { errors, good } = checkAll(p.files, {});
+      lastKey = null;
+      const session = projectSaves.open(opened);
+      set({
+        saveSession: session, saveError: null, saveRetrying: false,
+        screen: 'editor', project: p, page, selected: [], hover: null, activeFile, openFiles: openFiles.length ? openFiles : [activeFile],
+        cursor: null, past: [], future: [], errors, good, saveState: 'saved', editingText: null, preview: false, lastChange: null, quickOpen: false, cropping: null, altReview: null, trayAsset: null,
+      });
+      if (cleaned) projectSaves.change(session, p);
+      logActivity({ kind: 'open', projectId: p.id, name: p.name });
+      rememberWorkspace();
+      // 見つからない素材があれば知らせる（素材トレイの「見つからない画像」で指定し直せる）
+      const broken = scanRefs(p.files, Object.keys(p.assets)).broken.length;
+      const bad = Object.keys(brokenAssets(p.assets)).length;
+      const notes = [
+        broken ? `見つからない画像が ${broken} 件あります（素材トレイの「見つからない画像」から指定し直せます）` : '',
+        bad ? `データが壊れている素材が ${bad} 件あります（素材トレイで「画像を選び直す」と直せます）` : '',
+      ].filter(Boolean);
+      if (notes.length) openNotice = notes.join('。');
+    },
+
+    closeEditor() {
+      rememberWorkspace();
+      // 編集画面とプレビューの表示用 URL を解放する
+      const open = get().project;
+      if (open) releaseAssetUrls(editScope(open.id));
+      projectSaves.close(get().saveSession);
+      set({ screen: 'home', project: null, selected: [], preview: false, saveSession: 0, saveState: 'saved', saveError: null, saveRetrying: false, past: [], future: [] });
+    },
+
+    setPage(page) {
+      const p = get().project;
+      if (!p || p.files[page] === undefined || page === get().page) return;
+      const openFiles = get().openFiles.includes(page) ? get().openFiles : [...get().openFiles, page];
+      const activeFile = isHtml(get().activeFile) ? page : get().activeFile;
+      set({ page, selected: [], hover: null, editingText: null, cropping: null, openFiles, activeFile, project: { ...p, meta: { ...p.meta, lastPage: page } } });
+      scheduleSave();
+      rememberWorkspace();
+    },
+
+    select(paths) {
+      const cur = get().selected;
+      if (cur.length === paths.length && cur.every((x, i) => x === paths[i])) return;
+      const s = get();
+      // ほかの要素を選んだら、切り抜きはやめる（確定していない調整は捨てる）
+      // 「共通・この要素だけ」は選び直すたびに自動に戻す（前の要素で選んだ範囲が、ほかの要素に及ばないように）
+      set({ selected: paths, lastChange: null, scope: null, cropping: s.cropping && paths.includes(s.cropping) ? s.cropping : null });
+    },
+
+    setHover(path) {
+      if (get().hover !== path) set({ hover: path });
+    },
+
+    applyFiles(changes, opts = {}) {
+      const s = get();
+      const p = s.project;
+      if (!p) return;
+      const files = { ...p.files, ...changes };
+      for (const r of opts.remove ?? []) delete files[r];
+      if (Object.keys(changes).every((f) => p.files[f] === changes[f]) && !opts.remove?.length) return;
+      const now = Date.now();
+      const merge = opts.origin !== 'history' && opts.key != null && opts.key === lastKey && now - lastTime < MERGE_MS;
+      const past = merge ? s.past : [...s.past, snapshot()].slice(-HISTORY_LIMIT);
+      lastKey = opts.key ?? null;
+      lastTime = now;
+      const { errors, good } = checkAll(files, s.good);
+      let selected = s.selected;
+      if (Array.isArray(opts.select)) selected = opts.select;
+      else if (opts.select) {
+        const n = nodeStartingAt(docOf(files[s.page]), opts.select.offset);
+        selected = n ? [n.path] : [];
+      } else if (changes[s.page] !== undefined) {
+        // 選んでいた要素がなくなったら選択を外す
+        const doc = docOf(errors[s.page] ? good[s.page] : files[s.page]);
+        selected = selected.filter((x) => doc.byPath.has(x));
+      }
+      const openFiles = s.openFiles.filter((f) => files[f] !== undefined);
+      set({
+        project: { ...p, files, meta: { ...p.meta, updatedAt: now } }, past, future: [], errors, good, selected,
+        openFiles: openFiles.length ? openFiles : [s.page], activeFile: files[s.activeFile] !== undefined ? s.activeFile : s.page,
+      });
+      scheduleSave();
+    },
+
+    renameFile(from, to) {
+      const s = get();
+      const p = s.project;
+      if (!p || p.files[from] === undefined || p.files[to] !== undefined) return;
+      const files: Record<string, string> = {};
+      for (const [k, v] of Object.entries(p.files)) files[k === from ? to : k] = v;
+      const order = p.meta.pageOrder?.map((x) => (x === from ? to : x));
+      set({
+        project: { ...p, files, meta: { ...p.meta, pageOrder: order, lastPage: p.meta.lastPage === from ? to : p.meta.lastPage, updatedAt: Date.now() } },
+        past: [...s.past, snapshot()].slice(-HISTORY_LIMIT), future: [],
+        page: s.page === from ? to : s.page,
+        activeFile: s.activeFile === from ? to : s.activeFile,
+        openFiles: s.openFiles.map((f) => (f === from ? to : f)),
+        good: Object.fromEntries(Object.entries(s.good).map(([k, v]) => [k === from ? to : k, v])),
+        errors: Object.fromEntries(Object.entries(s.errors).map(([k, v]) => [k === from ? to : k, v])),
+      });
+      lastKey = null;
+      scheduleSave();
+    },
+
+    setAsset(path, dataUrl) {
+      const p = get().project;
+      if (!p) return;
+      const assets = { ...p.assets };
+      const meta = { ...p.meta, updatedAt: Date.now() };
+      if (dataUrl === null) {
+        delete assets[path];
+        // 消した名前の「改名前の名前」の印も外す
+        if (meta.retiredAssets?.[path] !== undefined) {
+          meta.retiredAssets = { ...meta.retiredAssets };
+          delete meta.retiredAssets[path];
+        }
+      } else assets[path] = dataUrl;
+      set({ project: { ...p, assets, meta } });
+      scheduleSave();
+    },
+
+    setAssets(assets, retired) {
+      const p = get().project;
+      if (!p) return;
+      set({ project: { ...p, assets, meta: { ...p.meta, updatedAt: Date.now(), retiredAssets: retired } } });
+      scheduleSave();
+    },
+
+    setProjectName(name) {
+      const p = get().project;
+      if (!p || !name.trim()) return;
+      set({ project: { ...p, name: name.trim(), meta: { ...p.meta, updatedAt: Date.now() } } });
+      logActivity({ kind: 'rename', projectId: p.id, name: name.trim() });
+      scheduleSave();
+    },
+
+    undo() {
+      const s = get();
+      const prev = s.past[s.past.length - 1];
+      if (!prev || !s.project) return;
+      lastKey = null;
+      const { errors, good } = checkAll(prev.files, s.good);
+      set({
+        project: { ...s.project, files: prev.files }, past: s.past.slice(0, -1), future: [snapshot(), ...s.future].slice(0, HISTORY_LIMIT),
+        page: prev.files[prev.page] !== undefined ? prev.page : s.page, selected: prev.selected, errors, good, editingText: null, lastChange: null,
+        openFiles: s.openFiles.filter((f) => prev.files[f] !== undefined),
+        activeFile: prev.files[s.activeFile] !== undefined ? s.activeFile : prev.page,
+      });
+      scheduleSave();
+    },
+
+    redo() {
+      const s = get();
+      const next = s.future[0];
+      if (!next || !s.project) return;
+      lastKey = null;
+      const { errors, good } = checkAll(next.files, s.good);
+      set({
+        project: { ...s.project, files: next.files }, past: [...s.past, snapshot()], future: s.future.slice(1),
+        page: next.files[next.page] !== undefined ? next.page : s.page, selected: next.selected, errors, good, editingText: null, lastChange: null,
+        openFiles: s.openFiles.filter((f) => next.files[f] !== undefined),
+        activeFile: next.files[s.activeFile] !== undefined ? s.activeFile : next.page,
+      });
+      scheduleSave();
+    },
+
+    setLayout(patch) {
+      set(patch);
+      const s = get();
+      const layout: Layout = { codeOpen: s.codeOpen, codeMode: s.codeMode, codeWidth: s.codeWidth, floatRect: s.floatRect, pin: s.pin, leftPanel: s.leftPanel, leftBeforeCode: s.leftBeforeCode, viewWidth: s.viewWidth, codeFocus: s.codeFocus, rightOpen: s.rightOpen, trayOpen: s.trayOpen, trayHeight: s.trayHeight, trayPin: s.trayPin };
+      savePrefs({ layout: layout as unknown as Record<string, unknown> });
+    },
+
+    // コードを開く：左の一覧は畳んで（呼び出し口は残す）、キャンバスとコードを並べる（ED-01）
+    // 「タブ」のときは右のパネルのコードのタブを見せる
+    openCode(file) {
+      const s = get();
+      if (file) get().openFile(file);
+      if (codeLayoutOf(s).mode === 'tab') {
+        set({ rightTab: 'code' });
+        if (!s.rightOpen) get().setLayout({ rightOpen: true });
+      }
+      if (s.codeOpen) return;
+      get().setLayout({ codeOpen: true, leftBeforeCode: s.leftPanel, leftPanel: null });
+    },
+
+    // コードを閉じる：開いていたファイルとカーソルは覚えたまま、直前のパネル配置に戻す（ED-07）
+    closeCode() {
+      const s = get();
+      get().setLayout({ codeOpen: false, leftPanel: s.leftBeforeCode ?? s.leftPanel, leftBeforeCode: null });
+      set({ quickOpen: false, rightTab: s.rightTab === 'code' ? 'style' : s.rightTab });
+    },
+
+    // コードの置き場所を変える（右のパネルのタブも合わせる）
+    setCodeMode(mode) {
+      const s = get();
+      if (mode === s.codeMode) return;
+      if (mode === 'tab') {
+        get().setLayout({ codeMode: mode, rightOpen: true });
+        set({ rightTab: 'code' });
+      } else {
+        get().setLayout({ codeMode: mode });
+        if (s.rightTab === 'code') set({ rightTab: 'style' });
+      }
+    },
+
+    // 右のパネルを開いて、指定のタブを見せる
+    showRight(tab) {
+      const s = get();
+      if (tab === 'code' && !s.codeOpen) return get().openCode();
+      set({ rightTab: tab });
+      if (!s.rightOpen) get().setLayout({ rightOpen: true });
+    },
+
+    openFile(file, reveal) {
+      const s = get();
+      if (!s.project || s.project.files[file] === undefined) return;
+      set({ activeFile: file, openFiles: s.openFiles.includes(file) ? s.openFiles : [...s.openFiles, file] });
+      if (reveal !== undefined) get().revealAt(file, reveal);
+      rememberWorkspace();
+    },
+
+    closeFile(file) {
+      const s = get();
+      const openFiles = s.openFiles.filter((f) => f !== file);
+      const list = openFiles.length ? openFiles : [s.page];
+      set({ openFiles: list, activeFile: s.activeFile === file ? list[list.length - 1] : s.activeFile });
+      rememberWorkspace();
+    },
+
+    setCursor(c) {
+      set({ cursor: c });
+    },
+
+    revealAt(file, offset) {
+      set({ reveal: { file, offset, seq: ++revealSeq } });
+    },
+
+    set(patch) {
+      set(patch);
+    },
+
+    bumpLayout() {
+      set({ layoutTick: get().layoutTick + 1 });
+    },
+  };
+});
+
+// 表示するときに使う中身（エラーのあるファイルは、最後に正しかった中身）
+export function renderFiles(s: StudioState): Record<string, string> {
+  const p = s.project;
+  if (!p) return {};
+  if (!Object.keys(s.errors).length) return p.files;
+  return { ...p.files, ...Object.fromEntries(Object.keys(s.errors).map((f) => [f, s.good[f] ?? p.files[f]])) };
+}
+
+// 表示中のページの解析結果（エラーの間は最後に正しかった中身）
+export function pageDoc(s: StudioState): HDoc | null {
+  const p = s.project;
+  if (!p) return null;
+  const src = s.errors[s.page] ? s.good[s.page] : p.files[s.page];
+  return src === undefined ? null : docOf(src);
+}
+
+// 画面の変更をコードへ書くときに、エラーで止めるか（書きかけのコードを守る）
+export function blockedBy(s: StudioState, file: string): FileError | null {
+  return s.errors[file]?.[0] ?? null;
+}
