@@ -1,5 +1,5 @@
 // Page Flow のパネル：左のページ一覧、右の詳細（リンク元と行き先）、下のコード欄（HTML の行と href の簡易入力）
-import { useLayoutEffect, useRef } from 'react';
+import { useRef } from 'react';
 import { STATUS_LABEL, classify, targetOf, type LinkItem } from '../../../doc/links';
 import { useFlowView } from '../../../store/flowView';
 import { useMapView } from '../../../store/mapView';
@@ -10,6 +10,7 @@ import { destLabel } from './FlowList';
 import { PageThumb } from './PagesCanvas';
 import { applyDraft, dirtyDraft, disconnect, draftOf, openLinkInEditor, removeTent, revealPage, selectLink, selectPage, staleDraft } from './flowOps';
 import type { FlowModel } from './flowModel';
+import { useToastAbove } from './toastLift';
 import s from '../Studio.module.css';
 import m from './Map.module.css';
 import f from './Flow.module.css';
@@ -245,21 +246,7 @@ export function FlowCode({ model }: { model: FlowModel }) {
   const l = sel ? model.byId.get(sel) ?? null : null;
   const box = useRef<HTMLElement>(null);
   // 知らせ（画面下の黒い帯）がコード欄の「適用」を隠さないよう、コード欄の上に出す
-  useLayoutEffect(() => {
-    const el = box.current;
-    if (!el) return;
-    const root = document.documentElement;
-    const put = () => root.style.setProperty('--toast-bottom', `${Math.max(28, window.innerHeight - el.getBoundingClientRect().top + 12)}px`);
-    put();
-    const ro = new ResizeObserver(put);
-    ro.observe(el);
-    window.addEventListener('resize', put);
-    return () => {
-      ro.disconnect();
-      window.removeEventListener('resize', put);
-      root.style.removeProperty('--toast-bottom');
-    };
-  }, [open]);
+  useToastAbove(box, [open]);
   if (!open) return null;
   return (
     <section ref={box} className={f.code} aria-label="コード（選んだリンク）">

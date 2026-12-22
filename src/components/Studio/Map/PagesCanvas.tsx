@@ -10,6 +10,7 @@ import { ICONS } from '../../Shell/icons';
 import { Icon } from '../../common/Fields';
 import { commitMap, groupKey, isGroupKey, isMemoKey, memoKey, type MapModel } from './model';
 import { matches, openInEditor } from './ops';
+import { useToastAbove } from './toastLift';
 import m from './Map.module.css';
 
 const Z_MIN = 0.15;
@@ -21,7 +22,7 @@ export function PageThumb({ file, width, height }: { file: string; width: number
   const files = useStudio((s) => s.project!.files);
   const assets = useStudio((s) => s.project!.assets);
   const id = useStudio((s) => s.project!.id);
-  const html = useMemo(() => (files[file] === undefined ? '' : renderPage(files, file, { mode: 'thumb', assetUrl: assetUrlFor(assets, editScope(id)) }).html), [files, file, assets, id]);
+  const html = useMemo(() => (files[file] === undefined ? '' : renderPage(files, file, { mode: 'thumb', inert: true, assetUrl: assetUrlFor(assets, editScope(id)) }).html), [files, file, assets, id]);
   const z = width / 1280;
   return <iframe title="" tabIndex={-1} aria-hidden sandbox="allow-same-origin" srcDoc={html} style={{ width: 1280, height: height / z, transform: `scale(${z})` }} />;
 }
@@ -352,8 +353,10 @@ function ZoomBar({ onFit, vpRef }: { onFit(): void; vpRef: React.RefObject<HTMLD
     mv().patch({ view: { z, x: cx - ((cx - v.x) * z) / v.z, y: cy - ((cy - v.y) * z) / v.z } });
   };
   const stop = (e: RPointerEvent) => e.stopPropagation();
+  const bar = useRef<HTMLDivElement>(null);
+  useToastAbove(bar);
   return (
-    <div className={m.zoomBar} onPointerDown={stop}>
+    <div ref={bar} className={m.zoomBar} onPointerDown={stop}>
       <button type="button" className={m.tab} onClick={() => zoomBy(1 / 1.2)} title="縮小（-）" aria-label="縮小">
         −
       </button>

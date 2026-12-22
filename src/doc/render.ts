@@ -4,6 +4,7 @@
 // - <link rel="stylesheet"> をプロジェクトの CSS の中身に置き換える（data-pe-file でどのファイルか分かるようにし、CSS だけの変更は中身の差し替えで済ませる）
 // - 画像のパスを、素材の URL（blob:）に置き換える
 // - 編集中は <script> を動かさない（プレビューでは動かす）
+// - inert のときは onclick などの属性も外す（スクリプトを止めた枠で、ブラウザが毎回「Blocked script execution」を出さないように）
 import { isCss, resolvePath } from './types';
 import { parseHtml } from './html';
 
@@ -12,6 +13,7 @@ export interface RenderOptions {
   assetUrl: (path: string) => string | null;
   css?: Record<string, string>; // CSS の中身を差し替える（エラーのある CSS の代わりに、最後に正しかった中身を使う）
   annotate?: boolean; // プレビューでも data-pe を付ける（Page Flow の遷移テストで、押した要素がどのリンクかを知るため）
+  inert?: boolean; // スクリプトを止めた iframe で見せる（縮小表示・ページ詳細）。on〜 の属性を表示用の写しから外す（保存する HTML は変えない）
 }
 
 export interface Rendered {
@@ -73,6 +75,7 @@ export function renderPage(files: Record<string, string>, page: string, opts: Re
       const u = p ? opts.assetUrl(p) : null;
       if (loc && u) patches.push({ start: loc[0], end: loc[1], text: `${a}="${u}"` });
     }
+    if (opts.inert && opts.mode !== 'preview') for (const a of Object.keys(n.attrs)) if (/^on/i.test(a) && n.attrLoc[a]) patches.push({ start: n.attrLoc[a][0], end: n.attrLoc[a][1], text: '' });
     const st = n.attrLoc.style;
     if (st && /url\(/.test(n.attrs.style ?? '')) {
       patches.push({ start: st[0], end: st[1], text: `style="${rewriteCssUrls(n.attrs.style, page, opts.assetUrl).replace(/"/g, '&quot;')}"` });

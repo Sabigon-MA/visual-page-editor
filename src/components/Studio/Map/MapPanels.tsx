@@ -7,6 +7,7 @@ import { Icon } from '../../common/Fields';
 import { commitMap, groupKey, isGroupKey, isMemoKey, memoKey, type MapModel } from './model';
 import { deleteSelection, duplicate, groupSelection, matches, openInEditor, renamePage, select } from './ops';
 import { PageThumb } from './PagesCanvas';
+import { openInFiles } from './filesModel';
 import s from '../Studio.module.css';
 import m from './Map.module.css';
 
@@ -251,6 +252,9 @@ function PageDetail({ model, file }: { model: MapModel; file: string }) {
       <div className={m.actions}>
         <button type="button" className={`${s.btn} ${s.primary}`} onClick={() => openInEditor(file)} title="Editor でこのページを開く（Enter）">
           <Icon path={ICONS.open} size={14} /> Editor で開く
+        </button>
+        <button type="button" className={s.btn} onClick={() => openInFiles(file)} title="Files で、このページが読むファイル（CSS・画像など）と、このページへのリンクを見る">
+          Files で見る
         </button>
         <button type="button" className={s.btn} onClick={() => void renamePage(file)} title="ファイル名を変え、ほかのページからのリンクも書き換えます（1 回で元に戻せます）">
           名前を変える

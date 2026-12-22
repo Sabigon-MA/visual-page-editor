@@ -5,6 +5,7 @@ import { pageList } from '../../../doc/types';
 import { useCompView, type CompPrefs } from '../../../store/compView';
 import { docOf, renderFiles, sheetOf, useStudio } from '../../../store/studio';
 import type { MapModel } from './model';
+import { useMapView } from '../../../store/mapView';
 
 export interface CompModel {
   base: MapModel;
@@ -101,4 +102,14 @@ export function openCssInEditor(r: CssRef) {
   st().openCode(r.file);
   st().revealAt(r.file, r.start);
   st().setWorkspace('editor');
+}
+
+// Pages で、この部品を使うページを選んだ状態にする（見るだけ。Map の配置は変えない）
+export function showPagesOf(c: CompItem) {
+  const pages = c.pages.filter((p) => c.uses.some((u) => u.file === p));
+  if (!pages.length) return;
+  const mv = useMapView.getState();
+  mv.patch({ tab: 'pages' });
+  mv.select(pages);
+  useMapView.setState({ reveal: { key: pages[0], seq: (mv.reveal?.seq ?? 0) + 1 } });
 }

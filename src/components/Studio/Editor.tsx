@@ -15,6 +15,7 @@ import { traceOf, useFrame } from './bridge';
 import { cursorLabel } from './cursorLabel';
 import { LeftPanelView, RAIL } from './LeftPanels';
 import { AssetTray } from './AssetTray';
+import { useHistoryTip } from './undoToast';
 import { AttrPanel } from './AttrPanel';
 import { Preview } from './Preview';
 import { brokenAssets } from '../../doc/assetCheck';
@@ -123,6 +124,8 @@ function ToolBar() {
   const trayOpen = useStudio((st) => st.trayOpen);
   const st = useStudio.getState;
   const device = deviceOf(viewWidth);
+  const undoTip = useHistoryTip('undo');
+  const redoTip = useHistoryTip('redo');
   const setW = (w: number) => st().setLayout({ viewWidth: Math.min(1920, Math.max(320, Math.round(w) || 320)) });
   return (
     <div className={s.tools}>
@@ -133,10 +136,10 @@ function ToolBar() {
           </option>
         ))}
       </select>
-      <button type="button" className={s.iconBtn} onClick={() => st().undo()} disabled={!past} title="元に戻す（Ctrl + Z）" aria-label="元に戻す">
+      <button type="button" className={s.iconBtn} onClick={() => st().undo()} disabled={!past} title={undoTip} aria-label="元に戻す">
         <Icon path={ICONS.undo} />
       </button>
-      <button type="button" className={s.iconBtn} onClick={() => st().redo()} disabled={!future} title="やり直す（Ctrl + Y）" aria-label="やり直す">
+      <button type="button" className={s.iconBtn} onClick={() => st().redo()} disabled={!future} title={redoTip} aria-label="やり直す">
         <Icon path={ICONS.redo} />
       </button>
       <div className={s.devices}>

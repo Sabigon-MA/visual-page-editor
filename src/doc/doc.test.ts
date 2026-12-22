@@ -262,3 +262,19 @@ describe('Style Trace', () => {
     expect(parseCss(sp.files['css/base.css'] ?? sp.files['css/style.css']).rules.some((r) => r.media === '(max-width: 767px)' && r.decls.some((d) => d.value === '30px'))).toBe(true);
   });
 });
+
+describe('render inert', () => {
+  const src = '<!doctype html><html><body onload="go()"><a href="b.html" onclick="track()" class="x">b</a></body></html>';
+  it('drops on* attributes only in the display copy when inert', () => {
+    const files = { 'index.html': src };
+    const r = renderPage(files, 'index.html', { mode: 'thumb', inert: true, assetUrl: () => null });
+    expect(r.html).not.toMatch(/onclick|onload/);
+    expect(r.html).toContain('href="b.html"');
+    expect(r.html).toContain('class="x"');
+    expect(files['index.html']).toBe(src);
+  });
+  it('keeps on* attributes without inert and in preview', () => {
+    expect(renderPage({ 'index.html': src }, 'index.html', { mode: 'edit', assetUrl: () => null }).html).toContain('onclick="track()"');
+    expect(renderPage({ 'index.html': src }, 'index.html', { mode: 'preview', inert: true, assetUrl: () => null }).html).toContain('onclick="track()"');
+  });
+});

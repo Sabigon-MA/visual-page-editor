@@ -10,6 +10,7 @@ import { PageThumb } from './PagesCanvas';
 import { FW, HEAD, MAX_ROWS, flowBounds, flowLayout, rowY, rowsShown } from './flowLayout';
 import { connect, dirtyDraft, revealPage, selectLink, selectPage } from './flowOps';
 import type { FlowModel } from './flowModel';
+import { useToastAbove } from './toastLift';
 import s from '../Studio.module.css';
 import m from './Map.module.css';
 import f from './Flow.module.css';
@@ -388,8 +389,10 @@ function FlowZoomBar({ onFit, vpRef }: { onFit(): void; vpRef: React.RefObject<H
     const z = clampZ(v.z * k);
     fv().patch({ view: { z, x: cx - ((cx - v.x) * z) / v.z, y: cy - ((cy - v.y) * z) / v.z } });
   };
+  const bar = useRef<HTMLDivElement>(null);
+  useToastAbove(bar);
   return (
-    <div className={m.zoomBar} onPointerDown={(e) => e.stopPropagation()}>
+    <div ref={bar} className={m.zoomBar} onPointerDown={(e) => e.stopPropagation()}>
       <button type="button" className={m.tab} onClick={() => zoomBy(1 / 1.2)} title="縮小（-）" aria-label="縮小">
         −
       </button>

@@ -29,3 +29,12 @@ export function undoAction(): ToastAction {
 useStudio.subscribe((s, prev) => {
   if (s.editRev !== prev.editRev || s.saveSession !== prev.saveSession || s.project !== prev.project) useToast.getState().checkAction();
 });
+
+// 元に戻す／やり直すのボタンの説明：次に戻す（やり直す）操作の名前と、どの画面の操作か
+export function useHistoryTip(dir: 'undo' | 'redo'): string {
+  const e = useStudio((s) => (dir === 'undo' ? s.past[s.past.length - 1] : s.future[0]));
+  const head = dir === 'undo' ? '元に戻す（Ctrl + Z）' : 'やり直す（Ctrl + Y）';
+  if (!e) return `${head}：${dir === 'undo' ? '戻せる操作はありません' : 'やり直せる操作はありません'}`;
+  const where = e.ws === 'map' ? 'Map の操作' : 'Editor の操作';
+  return `${head}：${e.label ?? '編集'}（${where}）。Editor と Map で共通の履歴です`;
+}

@@ -23,7 +23,7 @@ function pageHtml(files: Record<string, string>, file: string, project: DocProje
   if (!m) htmlCache.set(files, (m = new Map()));
   let h = m.get(file);
   if (h === undefined) {
-    h = renderPage(files, file, { mode: 'edit', assetUrl: assetUrlFor(project.assets, editScope(project.id)) }).html;
+    h = renderPage(files, file, { mode: 'edit', inert: true, assetUrl: assetUrlFor(project.assets, editScope(project.id)) }).html;
     m.set(file, h);
   }
   return h;

@@ -4,10 +4,11 @@ import { useLayoutEffect, useRef } from 'react';
 import { TYPE_LABEL, type CompItem, type CompType, type CssRef } from '../../../doc/components';
 import { useCompView, type CompUseFilter } from '../../../store/compView';
 import { useMapView } from '../../../store/mapView';
-import { useStudio } from '../../../store/studio';
 import { CompThumb, KindBadge, StateBadge, usageText, useVisible } from './CompViews';
-import { currentUse, openCssInEditor, openUseInEditor, pageName, selectComp, showUse, type CompModel } from './compModel';
+import { currentUse, openCssInEditor, openUseInEditor, pageName, selectComp, showPagesOf, showUse, type CompModel } from './compModel';
 import { openInFiles } from './filesModel';
+import { useToastAbove } from './toastLift';
+import { StatusRight } from './StatusRight';
 import s from '../Studio.module.css';
 import m from './Map.module.css';
 import f from './Flow.module.css';
@@ -198,6 +199,9 @@ function ItemDetail({ model, item }: { model: CompModel; item: CompItem }) {
         <button type="button" className={s.btn} disabled={!u} onClick={() => u && openUseInEditor(u, true)} title="Editor で選び、Style Trace で効いている CSS を見る（S）">
           Style Trace
         </button>
+        <button type="button" className={s.btn} disabled={!item.pages.length} onClick={() => showPagesOf(item)} title="Pages で、この部品を使うページをまとめて選ぶ">
+          使用ページを Pages で見る
+        </button>
       </div>
       <div className={m.sec}>
         <div className={m.secHead}>
@@ -268,19 +272,7 @@ export function CompCode({ model }: { model: CompModel }) {
   const item = sel ? model.data.byKey.get(sel) ?? null : null;
   const box = useRef<HTMLElement>(null);
   // 知らせがコード欄を隠さないよう、コード欄の上に出す（Page Flow と同じ）
-  useLayoutEffect(() => {
-    const el = box.current;
-    if (!el) return;
-    const root = document.documentElement;
-    const put = () => root.style.setProperty('--toast-bottom', `${Math.max(28, window.innerHeight - el.getBoundingClientRect().top + 12)}px`);
-    put();
-    const ro = new ResizeObserver(put);
-    ro.observe(el);
-    return () => {
-      ro.disconnect();
-      root.style.removeProperty('--toast-bottom');
-    };
-  }, [open]);
+  useToastAbove(box, [open]);
   if (!open) return null;
   const u = currentUse(item, useId);
   const r: CssRef | null = item?.css[Math.min(cssAt, item.css.length - 1)] ?? null;
@@ -392,8 +384,6 @@ function Lines({ src, start, end }: { src: string; start: number; end: number })
 export function CompStatus({ model }: { model: CompModel }) {
   const sel = useCompView((x) => x.sel);
   const useId = useCompView((x) => x.use);
-  const errors = useStudio((x) => x.errors);
-  const errCount = Object.values(errors).reduce((a, e) => a + e.length, 0);
   const item = sel ? model.data.byKey.get(sel) ?? null : null;
   const u = currentUse(item, useId);
   const parts = model.data.items.filter((x) => x.kind === 'part').length;
@@ -420,13 +410,7 @@ export function CompStatus({ model }: { model: CompModel }) {
           </span>
         )}
       </span>
-      <span className={s.statusRight}>
-        <span style={{ display: 'flex', alignItems: 'center', gap: 5 }}>
-          <span className={s.dot} style={{ background: 'var(--s-ok)' }} />
-          同期済み
-        </span>
-        <span>エラー {errCount}</span>
-      </span>
+      <StatusRight></StatusRight>
     </footer>
   );
 }

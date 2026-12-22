@@ -9,6 +9,8 @@ import { bytesOf, formatBytes, formatOf, imageSize } from '../assetOps';
 import { currentScan, statusOf } from '../assetScan';
 import { findRef, openInEditor, openInFlow, openInPages, openInTray, pageName, refFile, selectFile, showRef, type AnyRef, type FilesModel } from './filesModel';
 import { StatusBadge, TypeMark } from './FilesViews';
+import { useToastAbove } from './toastLift';
+import { StatusRight } from './StatusRight';
 import s from '../Studio.module.css';
 import m from './Map.module.css';
 import f from './Flow.module.css';
@@ -254,22 +256,10 @@ export function FilesCode({ model }: { model: FilesModel }) {
   const node = sel ? model.data.byPath.get(sel) ?? null : null;
   const box = useRef<HTMLElement>(null);
   // 知らせがコード欄を隠さないよう、コード欄の上に出す（Page Flow・Components と同じ）
-  useLayoutEffect(() => {
-    const el = box.current;
-    if (!el) return;
-    const root = document.documentElement;
-    const put = () => root.style.setProperty('--toast-bottom', `${Math.max(28, window.innerHeight - el.getBoundingClientRect().top + 12)}px`);
-    put();
-    const ro = new ResizeObserver(put);
-    ro.observe(el);
-    return () => {
-      ro.disconnect();
-      root.style.removeProperty('--toast-bottom');
-    };
-  }, [open]);
+  useToastAbove(box, [open]);
   if (!open)
     return (
-      <button type="button" className={x.codeBar} onClick={() => fv().patch({ code: true })} title="コード欄を開く（C）">
+      <button ref={box as React.RefObject<HTMLButtonElement>} type="button" className={x.codeBar} onClick={() => fv().patch({ code: true })} title="コード欄を開く（C）">
         ▴ コード<span>{node ? `${node.path} のコードと、参照している行を示します` : 'ファイルを選ぶと、そのファイルのコードと、参照している行を示します'}</span>
       </button>
     );
@@ -343,8 +333,6 @@ export function FilesStatus({ model }: { model: FilesModel }) {
   const sel = useFileView((y) => y.sel);
   const refId = useFileView((y) => y.ref);
   const code = useFileView((y) => y.code);
-  const errors = useStudio((y) => y.errors);
-  const errCount = Object.values(errors).reduce((a, e) => a + e.length, 0);
   const node = sel ? model.data.byPath.get(sel) ?? null : null;
   const r = findRef(model, refId);
   return (
@@ -362,14 +350,9 @@ export function FilesStatus({ model }: { model: FilesModel }) {
         )}
         {!node && <span>{model.data.counts.all} ファイル</span>}
       </span>
-      <span className={s.statusRight}>
-        <span style={{ display: 'flex', alignItems: 'center', gap: 5 }}>
-          <span className={s.dot} style={{ background: 'var(--s-ok)' }} />
-          同期済み
-        </span>
-        <span>エラー {errCount}</span>
+      <StatusRight>
         <span>コード欄 {code ? 'オン' : 'オフ'}</span>
-      </span>
+      </StatusRight>
     </footer>
   );
 }

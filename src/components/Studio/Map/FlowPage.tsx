@@ -27,7 +27,7 @@ export function FlowPage({ model }: { model: FlowModel }) {
   const selItem = sel ? model.byId.get(sel) : null;
   const file = detail && project.files[detail] !== undefined ? detail : selItem?.file ?? pages[0];
   const items = useMemo(() => model.byFile.get(file) ?? [], [model.byFile, file]);
-  const html = useMemo(() => (file ? renderPage(model.files, file, { mode: 'edit', assetUrl: assetUrlFor(project.assets, editScope(project.id)) }).html : ''), [model.files, file, project.assets, project.id]);
+  const html = useMemo(() => (file ? renderPage(model.files, file, { mode: 'edit', inert: true, assetUrl: assetUrlFor(project.assets, editScope(project.id)) }).html : ''), [model.files, file, project.assets, project.id]);
   const frame = useRef<HTMLIFrameElement>(null);
   const box = useRef<HTMLDivElement>(null);
   const [size, setSize] = useState({ scale: 0.6, h: 800 });

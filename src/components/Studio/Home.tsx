@@ -58,7 +58,7 @@ function Thumb({ project, width = 1280 }: { project: DocProject; width?: number 
   }, [box]);
   const html = useMemo(() => {
     const page = pageList(project)[0];
-    return page ? renderPage(project.files, page, { mode: 'thumb', assetUrl: assetUrlFor(project.assets, homeScope(project.id)) }).html : '';
+    return page ? renderPage(project.files, page, { mode: 'thumb', inert: true, assetUrl: assetUrlFor(project.assets, homeScope(project.id)) }).html : '';
   }, [project]);
   const z = w / width;
   return (
