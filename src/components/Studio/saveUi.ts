@@ -4,6 +4,7 @@
 import { brokenAssets } from '../../doc/assetCheck';
 import { useEffect } from 'react';
 import { projectSaves, useStudio } from '../../store/studio';
+import { pendingDrafts, useFlowView } from '../../store/flowView';
 import { choiceDialog, confirmDialog } from '../Dialog/confirm';
 import { toast, useToast } from '../common/Toast';
 import { exportBackup } from './actions';
@@ -56,6 +57,19 @@ export async function leaveEditor(): Promise<boolean> {
   if (leaving) return false;
   const s = st();
   if (!s.project) return true;
+  // Page Flow の href の下書き（まだ HTML に書き込んでいない入力）は保存されないので、先に聞く
+  const drafts = pendingDrafts();
+  if (drafts.length) {
+    const ok = await confirmDialog({
+      title: '未確定の href の変更があります',
+      message: `Page Flow のコード欄に、まだ HTML に書き込んでいない変更が ${drafts.length} 件あります（${drafts.map((d) => `「${d.base.text}」→ ${d.value}`).slice(0, 3).join('、')}）。\n離れると、この下書きは消えます。残すときは「編集に戻る」を押し、Map の Page Flow で「適用」してください。`,
+      ok: '下書きを捨てて離れる',
+      cancel: '編集に戻る',
+      danger: true,
+    });
+    if (!ok) return false;
+    useFlowView.getState().set({ drafts: {} });
+  }
   leaving = true;
   try {
     // まず最新の変更まで保存する（保存中なら、それが終わるのを待つ）
@@ -112,7 +126,7 @@ export function useUnsavedGuard() {
   useEffect(() => {
     const onBefore = (e: BeforeUnloadEvent) => {
       const s = st();
-      if (!s.project || !projectSaves.dirty(s.saveSession)) return;
+      if (!s.project || (!projectSaves.dirty(s.saveSession) && !pendingDrafts().length)) return;
       e.preventDefault();
       e.returnValue = '';
     };

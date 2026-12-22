@@ -36,7 +36,7 @@ function read(projectId: string): Partial<MapPrefs> | null {
   const v = loadPrefs().map?.[projectId];
   if (!v || typeof v !== 'object') return null;
   const out: Partial<MapPrefs> = {};
-  if (v.tab === 'pages') out.tab = 'pages'; // まだ作っていない画面は開かない
+  if (v.tab === 'pages' || v.tab === 'flow') out.tab = v.tab; // まだ作っていない画面は開かない
   if (Array.isArray(v.sel)) out.sel = v.sel.filter((x): x is string => typeof x === 'string');
   const vw = v.view as MapViewPos | null;
   if (vw && [vw.x, vw.y, vw.z].every((n) => typeof n === 'number' && Number.isFinite(n)) && vw.z > 0) out.view = { x: vw.x, y: vw.y, z: vw.z };
@@ -54,7 +54,8 @@ function persist() {
     const s = useMapView.getState();
     if (!s.projectId) return;
     const all = loadPrefs().map ?? {};
-    all[s.projectId] = { tab: s.tab, sel: s.sel, view: s.view, collapsed: s.collapsed, left: s.left, right: s.right, lines: s.lines };
+    // ほかの画面（Page Flow など）が同じ場所に覚えている項目は残す
+    all[s.projectId] = { ...all[s.projectId], tab: s.tab, sel: s.sel, view: s.view, collapsed: s.collapsed, left: s.left, right: s.right, lines: s.lines };
     savePrefs({ map: all });
   }, 400);
 }

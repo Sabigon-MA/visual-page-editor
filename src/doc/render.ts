@@ -11,6 +11,7 @@ export interface RenderOptions {
   mode: 'edit' | 'preview' | 'thumb';
   assetUrl: (path: string) => string | null;
   css?: Record<string, string>; // CSS の中身を差し替える（エラーのある CSS の代わりに、最後に正しかった中身を使う）
+  annotate?: boolean; // プレビューでも data-pe を付ける（Page Flow の遷移テストで、押した要素がどのリンクかを知るため）
 }
 
 export interface Rendered {
@@ -62,7 +63,7 @@ export function renderPage(files: Record<string, string>, page: string, opts: Re
   }
   for (const n of doc.all) {
     if (n.implied || n.start < 0) continue;
-    if (opts.mode === 'edit' && !NO_ANNOTATE.has(n.tag)) {
+    if ((opts.mode === 'edit' || opts.annotate) && !NO_ANNOTATE.has(n.tag)) {
       const at = n.start + 1 + n.tag.length;
       patches.push({ start: at, end: at, text: ` data-pe="${n.path}"` });
     }

@@ -26,25 +26,41 @@ export function useMapModel(): MapModel {
   const read = useMemo(() => readMap(rawMap), [rawMap]);
   const links = useMemo(() => readLinks(files, docOf), [files]);
   const nodes = useMemo(() => mapNodes(project, read.data, (f) => pageLabel(project, f)), [files, order, read]);
-  const map = useMemo(() => {
-    const keys = new Set(nodes.map((n) => n.key));
-    // まだ保存していない・読めないときは、画面の中だけで並べる（開いただけでは制作物を変えない）
-    if (read.kind !== 'ok') return arrange(nodes, links, read.data);
-    return fillMissing(nodes, links, pruneMap(read.data, keys));
-  }, [nodes, links, read]);
-  const counts = useMemo(() => {
-    const outCount = new Map<string, number>();
-    const inCount = new Map<string, number>();
-    const broken = new Map<string, PageLink[]>();
-    for (const l of links) {
-      if (l.broken) broken.set(l.from, [...(broken.get(l.from) ?? []), l]);
-      else {
-        outCount.set(l.from, (outCount.get(l.from) ?? 0) + 1);
-        inCount.set(l.to, (inCount.get(l.to) ?? 0) + 1);
-      }
+  const map = useMemo(() => layoutOf(nodes, links, read), [nodes, links, read]);
+  const counts = useMemo(() => countLinks(links), [links]);
+  return assemble(project, read, links, nodes, map, counts);
+}
+
+// 画面を使わずに同じ情報を作る（試験や、画面の外の処理で使う）
+export function mapModelOf(project: DocProject): MapModel {
+  const read = readMap(project.meta.map);
+  const links = readLinks(project.files, docOf);
+  const nodes = mapNodes(project, read.data, (f) => pageLabel(project, f));
+  return assemble(project, read, links, nodes, layoutOf(nodes, links, read), countLinks(links));
+}
+
+function layoutOf(nodes: MapNode[], links: PageLink[], read: MapRead): MapData {
+  const keys = new Set(nodes.map((n) => n.key));
+  // まだ保存していない・読めないときは、画面の中だけで並べる（開いただけでは制作物を変えない）
+  if (read.kind !== 'ok') return arrange(nodes, links, read.data);
+  return fillMissing(nodes, links, pruneMap(read.data, keys));
+}
+
+function countLinks(links: PageLink[]) {
+  const outCount = new Map<string, number>();
+  const inCount = new Map<string, number>();
+  const broken = new Map<string, PageLink[]>();
+  for (const l of links) {
+    if (l.broken) broken.set(l.from, [...(broken.get(l.from) ?? []), l]);
+    else {
+      outCount.set(l.from, (outCount.get(l.from) ?? 0) + 1);
+      inCount.set(l.to, (inCount.get(l.to) ?? 0) + 1);
     }
-    return { outCount, inCount, broken };
-  }, [links]);
+  }
+  return { outCount, inCount, broken };
+}
+
+function assemble(project: DocProject, read: MapRead, links: PageLink[], nodes: MapNode[], map: MapData, counts: ReturnType<typeof countLinks>): MapModel {
   return {
     project, read, readOnly: read.kind === 'future' || read.kind === 'broken', links, nodes,
     byKey: new Map(nodes.map((n) => [n.key, n])), map, ...counts,

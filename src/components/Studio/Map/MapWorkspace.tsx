@@ -1,4 +1,4 @@
-// Map（構造の把握）。上部は Editor と共通。2 段目のタブで Pages・Components・Files・Page Flow を切り替える（段階 5-1 は Pages だけ）。
+// Map（構造の把握）。上部は Editor と共通。2 段目のタブで Pages・Components・Files・Page Flow を切り替える（今は Pages と Page Flow）。
 // 正本は HTML・CSS・JS。Map の配置・グループ・親子・メモ・構想は DocMeta.map に残し、書き出しには入れない
 import { useEffect, useRef, useState } from 'react';
 import { emptyMap } from '../../../doc/map';
@@ -14,21 +14,34 @@ import { DetailPanel, PageListPanel } from './MapPanels';
 import { isMemoKey, useMapModel, type MapModel } from './model';
 import { addConcept, addMemo, addRealPage, autoArrange, deleteSelection, groupSelection, matches, openInEditor, select } from './ops';
 import { PagesCanvas } from './PagesCanvas';
+import { useFlowView, type FlowMode } from '../../../store/flowView';
+import { useFlowModel, type FlowModel } from './flowModel';
+import { FlowCanvas } from './FlowCanvas';
+import { FlowList, matchesLink } from './FlowList';
+import { FlowPage } from './FlowPage';
+import { FlowCode, FlowDetail, FlowPageList } from './FlowPanels';
+import { DestPicker } from './DestPicker';
+import { FlowTest, endTest, resumeTest, startTest } from './FlowTest';
+import { disconnect, openLinkInEditor, revealPage, selectLink, selectPage } from './flowOps';
 import s from '../Studio.module.css';
 import m from './Map.module.css';
+import fl from './Flow.module.css';
 
 const TABS: { id: MapTab; label: string; icon: string; tip: string; ready: boolean }[] = [
   { id: 'pages', label: 'Pages', icon: ICONS.pages, tip: 'Pages：ページの構成（配置と親子）', ready: true },
   { id: 'components', label: 'Components', icon: ICONS.selectAll, tip: 'Components：部品と使用箇所（開発中。このあとの段階で使えるようになります）', ready: false },
   { id: 'files', label: 'Files', icon: ICONS.open, tip: 'Files：ファイルと参照関係（開発中。このあとの段階で使えるようになります）', ready: false },
-  { id: 'flow', label: 'Page Flow', icon: ICONS.link, tip: 'Page Flow：ページ間のリンク（開発中。次の段階で使えるようになります）', ready: false },
+  { id: 'flow', label: 'Page Flow', icon: ICONS.link, tip: 'Page Flow：ページ間のリンク（ボタンやリンクの行き先をつなぐ・点検する）', ready: true },
 ];
 
 const mv = () => useMapView.getState();
+const fv = () => useFlowView.getState();
 const st = () => useStudio.getState();
 
-function MapToolBar({ model }: { model: MapModel }) {
+function MapToolBar({ model, flow }: { model: MapModel; flow: FlowModel }) {
   const tab = useMapView((x) => x.tab);
+  const mode = useFlowView((x) => x.mode);
+  const code = useFlowView((x) => x.code);
   const left = useMapView((x) => x.left);
   const right = useMapView((x) => x.right);
   const q = useMapView((x) => x.q);
@@ -62,6 +75,24 @@ function MapToolBar({ model }: { model: MapModel }) {
         <Icon path={ICONS.redo} />
       </button>
       <span className={m.vsep} />
+      {tab === 'flow' ? (
+        <>
+          <div className={m.seg} role="group" aria-label="Page Flow の見方">
+            {FLOW_MODES.map(([k, t, key]) => (
+              <button key={k} type="button" aria-pressed={mode === k} onClick={() => fv().patch({ mode: k })} title={`${t}（${key}）`}>
+                {t}
+              </button>
+            ))}
+          </div>
+          <button type="button" className={s.btn} aria-pressed={code} onClick={() => fv().patch({ code: !code })} title="下のコード欄（選んだリンクの HTML と href）を開く・閉じる（C）">
+            <Icon path={ICONS.code} size={14} /> コード
+          </button>
+          <button type="button" className={`${s.btn} ${s.primary}`} onClick={() => startTest(flow)} title="訪問者としてリンクを押して移動してみる（T）。編集の履歴には入りません">
+            遷移テスト
+          </button>
+        </>
+      ) : (
+        <>
       <div className={m.menuWrap}>
         <button type="button" className={s.btn} onClick={() => setMenu(!menu)} aria-expanded={menu} disabled={model.readOnly} title="ページ・構想ページ・メモ・グループを追加">
           <Icon path={ICONS.plus} size={14} /> 追加 <Icon path={ICONS.chevron} size={11} />
@@ -86,20 +117,27 @@ function MapToolBar({ model }: { model: MapModel }) {
       <button type="button" className={s.btn} onClick={() => autoArrange(model)} disabled={model.readOnly} title="カードを並べ直します（グループごと・トップページからのリンクの深さ順）。元に戻せます">
         <Icon path={ICONS.flow} size={14} /> 自動整列
       </button>
+        </>
+      )}
       <span className={m.grow} />
       <label className={m.search}>
         <Icon path={ICONS.search} size={14} />
         <input
           id="map-search"
           value={q}
-          placeholder="ページ名・ファイル名で探す（/）"
-          aria-label="ページを探す"
+          placeholder={tab === 'flow' ? 'ページ・リンクの文字・href で探す（/）' : 'ページ名・ファイル名で探す（/）'}
+          aria-label={tab === 'flow' ? 'ページ・リンクを探す' : 'ページを探す'}
           onChange={(e) => mv().patch({ q: e.target.value })}
           onKeyDown={(e) => {
             if (e.key === 'Escape') {
               mv().patch({ q: '' });
               (e.target as HTMLInputElement).blur();
             } else if (e.key === 'Enter') {
+              if (tab === 'flow') {
+                const hit = flow.items.find((l) => matchesLink(l, q, flow));
+                if (hit) void selectLink(flow, hit.id, { reveal: true });
+                return;
+              }
               const hit = model.nodes.find((n) => matches(model, n.key, q));
               if (hit) select(hit.key);
             }
@@ -111,7 +149,7 @@ function MapToolBar({ model }: { model: MapModel }) {
           </button>
         )}
       </label>
-      <button type="button" className={s.iconBtn} onClick={showHelp} title="Map の操作（?）" aria-label="Map の操作">
+      <button type="button" className={s.iconBtn} onClick={() => (tab === 'flow' ? showFlowHelp() : showHelp())} title="Map の操作（?）" aria-label="Map の操作">
         ?
       </button>
       <button type="button" className={s.btn} aria-pressed={right} onClick={() => mv().patch({ right: !right })} title="詳細（右のパネル）を開く・閉じる（]）">
@@ -119,6 +157,25 @@ function MapToolBar({ model }: { model: MapModel }) {
       </button>
     </div>
   );
+}
+
+const FLOW_MODES: [FlowMode, string, string][] = [
+  ['graph', '全体図', 'G'],
+  ['list', 'リンク一覧', 'L'],
+  ['page', 'ページ詳細', 'P'],
+];
+
+function showFlowHelp() {
+  void confirmDialog({
+    title: 'Map（Page Flow）の操作',
+    message:
+      'リンクの行き先は HTML の href が正本です。つなぐ・外すと、その <a> の href だけを書き換えます（class・画像・ほかの属性・コメントはそのまま）。どの操作も 1 回の「元に戻す」で戻ります。\n\n' +
+      '・行の丸を行き先のカードへドラッグ：つなぐ（丸をクリックしてからカードを押しても同じ）\n・Enter：行き先を選ぶ（探す・# の場所・変更前後）\n・Delete：つなぎ先を外す（href 属性だけを外す）\n・Esc：つなぐのをやめる／選択をやめる\n' +
+      '・G／L／P：全体図・リンク一覧・ページ詳細　C：コード欄　E：Editor で開く　T：遷移テスト\n・↑↓：リンクを順に選ぶ　/：探す　[ ]：左右のパネル　F：全体を表示\n' +
+      '・構想ページへの仮接続は Map の中だけ。HTML・書き出しには入りません',
+    ok: '閉じる',
+    cancel: '閉じる',
+  });
 }
 
 function showHelp() {
@@ -131,6 +188,48 @@ function showHelp() {
     ok: '閉じる',
     cancel: '閉じる',
   });
+}
+
+function FlowStatus({ flow }: { flow: FlowModel }) {
+  const sel = useFlowView((x) => x.sel);
+  const page = useFlowView((x) => x.page);
+  const errors = useStudio((x) => x.errors);
+  const errCount = Object.values(errors).reduce((a, e) => a + e.length, 0);
+  const l = sel ? flow.byId.get(sel) : null;
+  return (
+    <footer className={s.status}>
+      <span className={m.viewName} title="今の画面">
+        <b>Page Flow</b>ページ間のリンク
+      </span>
+      <span style={{ display: 'flex', alignItems: 'center', gap: 8, minWidth: 0 }}>
+        <span className={s.dot} />
+        {l ? (
+          <>
+            <b style={{ color: 'var(--s-text)' }}>「{l.text}」</b>
+            <span className={s.mono}>
+              {l.file}:{l.line}
+            </span>
+            <span>→ {l.href === null ? '（行き先なし）' : l.href || '""'}</span>
+          </>
+        ) : page ? (
+          <b style={{ color: 'var(--s-text)' }}>{flow.base.byKey.get(page)?.name ?? page}</b>
+        ) : (
+          <span>
+            リンク {flow.counts.all}（未接続 {flow.counts.none}・リンク切れ {flow.counts.broken}・要確認 {flow.counts.check}）
+          </span>
+        )}
+      </span>
+      <span className={s.statusRight}>
+        {flow.errorFiles.size ? <span className={s.warnText}>⚠ コードにエラーのあるページは書き換えません</span> : (
+          <span style={{ display: 'flex', alignItems: 'center', gap: 5 }}>
+            <span className={s.dot} style={{ background: 'var(--s-ok)' }} />
+            同期済み
+          </span>
+        )}
+        <span>エラー {errCount}</span>
+      </span>
+    </footer>
+  );
 }
 
 function MapStatus({ model }: { model: MapModel }) {
@@ -190,9 +289,11 @@ function ReadOnlyNotice({ model }: { model: MapModel }) {
   );
 }
 
-function useMapShortcuts(model: MapModel) {
+function useMapShortcuts(model: MapModel, flow: FlowModel) {
   const ref = useRef(model);
   ref.current = model;
+  const flowRef = useRef(flow);
+  flowRef.current = flow;
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const s = st();
@@ -215,6 +316,7 @@ function useMapShortcuts(model: MapModel) {
         e.preventDefault();
         s.redo();
       } else if (mod) return;
+      else if (mv().tab === 'flow') flowKey(e, flowRef.current);
       else if (e.key === 'Delete' || e.key === 'Backspace') {
         e.preventDefault();
         void deleteSelection(model);
@@ -241,17 +343,98 @@ function useMapShortcuts(model: MapModel) {
   }, []);
 }
 
+// Page Flow のキー（文字の入力中・確認の画面が出ているときは呼ばれない）
+function flowKey(e: KeyboardEvent, flow: FlowModel) {
+  const v = fv();
+  const l = v.sel ? flow.byId.get(v.sel) ?? null : null;
+  const k = e.key.toLowerCase();
+  if (v.test && !v.test.paused) {
+    if (e.key === 'Escape') endTest();
+    return;
+  }
+  if (e.key === 'Delete' || e.key === 'Backspace') {
+    e.preventDefault();
+    if (l) void disconnect(flow, l);
+  } else if (e.key === 'Enter') {
+    if (l?.editable) {
+      e.preventDefault();
+      fv().set({ picker: l.id });
+    }
+  } else if (e.key === 'Escape') {
+    if (v.connecting) fv().set({ connecting: null });
+    else void selectLink(flow, null).then((ok) => ok && selectPage(null));
+  } else if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+    // 同じページの中で次・前のリンク（リンクを選んでいなければ、選んだページの最初のリンク）
+    const list = l ? flow.byFile.get(l.file) ?? [] : v.page ? flow.byFile.get(v.page) ?? [] : flow.items;
+    if (!list.length) return;
+    e.preventDefault();
+    const i = l ? list.indexOf(l) : -1;
+    const next = list[Math.min(list.length - 1, Math.max(0, i + (e.key === 'ArrowDown' ? 1 : -1)))];
+    void selectLink(flow, next.id).then((ok) => ok && revealPage(next.file));
+  } else if (e.key === '/') {
+    e.preventDefault();
+    document.getElementById('map-search')?.focus();
+  } else if (e.key === '[') mv().patch({ left: !mv().left });
+  else if (e.key === ']') mv().patch({ right: !mv().right });
+  else if (k === 'g') fv().patch({ mode: 'graph' });
+  else if (k === 'l') fv().patch({ mode: 'list' });
+  else if (k === 'p') fv().patch({ mode: 'page', ...(l ? { detail: l.file } : v.page && flow.base.project.files[v.page] !== undefined ? { detail: v.page } : {}) });
+  else if (k === 'c') fv().patch({ code: !v.code });
+  else if (k === 'e') {
+    if (l) openLinkInEditor(l);
+  } else if (k === 't') startTest(flow);
+  else if (k === 'f') fv().set({ fitSeq: v.fitSeq + 1 });
+  else if (e.key === '?') showFlowHelp();
+  else if (e.key === '+' || e.key === '=' || e.key === '-') {
+    const vw = v.view;
+    if (!vw) return;
+    const z = Math.min(2, Math.max(0.15, vw.z * (e.key === '-' ? 1 / 1.2 : 1.2)));
+    fv().patch({ view: { ...vw, z } });
+  }
+}
+
+// 遷移テストを「このリンクを直す」で止めているあいだの帯
+function PausedTest() {
+  const test = useFlowView((x) => x.test);
+  if (!test?.paused) return null;
+  return (
+    <div className={fl.paused} role="status">
+      遷移テストを一時停止中（直したら、同じ場所から続けられます）
+      <button type="button" onClick={resumeTest}>
+        テストに戻る
+      </button>
+      <button type="button" onClick={endTest}>
+        テストを終える
+      </button>
+    </div>
+  );
+}
+
 export function MapWorkspace() {
   const project = useStudio((x) => x.project)!;
   const left = useMapView((x) => x.left);
   const right = useMapView((x) => x.right);
   const sel = useMapView((x) => x.sel);
+  const tab = useMapView((x) => x.tab);
+  const mode = useFlowView((x) => x.mode);
   const model = useMapModel();
-  useMapShortcuts(model);
+  const flow = useFlowModel(model);
+  useMapShortcuts(model, flow);
   // 制作物を Map で開いた：前回の表示の状態（初めてなら Editor で編集中のページを選んだ状態）
   useEffect(() => {
     useMapView.getState().load(project.id, st().page);
+    useFlowView.getState().load(project.id);
   }, [project.id]);
+  // Editor でリンク（a 要素）を選んでいたら、Page Flow ではそのリンクを選んだ状態で開く
+  useEffect(() => {
+    const s0 = st();
+    if (s0.selected.length !== 1) return;
+    const hit = (flow.byFile.get(s0.page) ?? []).find((l) => l.path === s0.selected[0]);
+    if (hit && fv().sel !== hit.id) {
+      fv().patch({ sel: hit.id, page: hit.file, detail: hit.file });
+      revealPage(hit.file);
+    }
+  }, []);
   // 選んでいたものが消えていたら（削除・改名・元に戻す）、安全な選択に戻す
   useEffect(() => {
     const ok = (k: string) => model.byKey.has(k) || (isMemoKey(k) ? model.map.memos.some((x) => `m:${x.id}` === k) : k.startsWith('g:') && model.map.groups.some((g) => `g:${g.id}` === k));
@@ -266,16 +449,31 @@ export function MapWorkspace() {
   return (
     <div className={s.studio}>
       <TopBar />
-      <MapToolBar model={model} />
-      <div className={m.body}>
-        {left && <PageListPanel model={model} />}
-        <div className={m.canvasCol}>
-          <ReadOnlyNotice model={model} />
-          <PagesCanvas model={model} />
+      <MapToolBar model={model} flow={flow} />
+      {tab === 'flow' ? (
+        <div className={m.body} style={{ position: 'relative' }}>
+          {left && <FlowPageList model={flow} />}
+          <div className={m.canvasCol} style={{ position: 'relative' }}>
+            <ReadOnlyNotice model={model} />
+            {mode === 'list' ? <FlowList model={flow} /> : mode === 'page' ? <FlowPage model={flow} /> : <FlowCanvas model={flow} />}
+            <FlowCode model={flow} />
+            <PausedTest />
+          </div>
+          {right && <FlowDetail model={flow} />}
+          <FlowTest model={flow} />
         </div>
-        {right && <DetailPanel model={model} />}
-      </div>
-      <MapStatus model={model} />
+      ) : (
+        <div className={m.body}>
+          {left && <PageListPanel model={model} />}
+          <div className={m.canvasCol}>
+            <ReadOnlyNotice model={model} />
+            <PagesCanvas model={model} />
+          </div>
+          {right && <DetailPanel model={model} />}
+        </div>
+      )}
+      {tab === 'flow' ? <FlowStatus flow={flow} /> : <MapStatus model={model} />}
+      {tab === 'flow' && <DestPicker model={flow} />}
     </div>
   );
 }

@@ -28,6 +28,16 @@ export interface MapConcept {
   name: string;
   note?: string;
 }
+// 構想ページへの仮接続。from はリンク元のページ、to は構想（'c:…'）。
+// src はページの中のどのリンクからか（表示の文字と、同じ文字のリンクの何番目か）。古い形（src なし）はページ全体からの仮接続。
+// HTML に印は書かないので、文字が変わると見つからなくなる。そのときも消さずに「リンク元が見つからない」として残す
+export interface MapTentative {
+  from: string;
+  to: string;
+  src?: { text: string; nth: number };
+  [extra: string]: unknown; // この版が知らない項目は消さずに残す
+}
+
 export interface MapData {
   v: number;
   pos: Record<string, MapPos>;
@@ -35,7 +45,7 @@ export interface MapData {
   groups: MapGroup[];
   memos: MapMemo[];
   concepts: MapConcept[];
-  tentative: { from: string; to: string }[]; // 構想の仮接続（段階 5-2 で使う）
+  tentative: MapTentative[]; // 構想への仮接続（Page Flow。HTML には書かない）
   [extra: string]: unknown; // この版が知らない項目（新しい版で足されたもの）は消さずに残す
 }
 
@@ -92,7 +102,15 @@ export function readMap(raw: unknown): MapRead {
   const groups = list(raw.groups, (g) => str(g.id) && str(g.name) && Array.isArray(g.members), (g) => ({ id: g.id as string, name: g.name as string, members: (g.members as unknown[]).filter(str) }));
   const memos = list(raw.memos, (m) => str(m.id) && str(m.text) && num(m.x) && num(m.y), (m) => ({ id: m.id as string, text: m.text as string, x: m.x as number, y: m.y as number }));
   const concepts = list(raw.concepts, (c) => str(c.id) && str(c.name), (c) => ({ id: c.id as string, name: c.name as string, ...(str(c.note) && c.note ? { note: c.note } : {}) }));
-  const tentative = list(raw.tentative, (t) => str(t.from) && str(t.to), (t) => ({ from: t.from as string, to: t.to as string }));
+  const tentative = list(raw.tentative, (t) => str(t.from) && str(t.to), (t) => {
+    const out: MapTentative = { ...t, from: t.from as string, to: t.to as string };
+    const sv = t.src;
+    if (sv !== undefined && !(isObj(sv) && typeof sv.text === 'string' && typeof sv.nth === 'number' && Number.isInteger(sv.nth) && sv.nth >= 0)) {
+      delete out.src; // 読めない手がかりは外す（ページ全体からの仮接続として残す）
+      dropped++;
+    }
+    return out;
+  });
   // 1 つのページは、多くても 1 つのグループに入る（重なっていたら先のグループを残す）
   const seen = new Set<string>();
   for (const g of groups) g.members = g.members.filter((m) => !seen.has(m) && (seen.add(m), true));
@@ -155,7 +173,7 @@ export function renameKey(map: MapData, from: string, to: string): MapData {
     pos: Object.fromEntries(Object.entries(map.pos).map(([k, v]) => [r(k), v])),
     parent: Object.fromEntries(Object.entries(map.parent).map(([k, p]) => [r(k), r(p)])),
     groups: map.groups.map((g) => ({ ...g, members: g.members.map(r) })),
-    tentative: map.tentative.map((t) => ({ from: r(t.from), to: r(t.to) })),
+    tentative: map.tentative.map((t) => ({ ...t, from: r(t.from), to: r(t.to) })),
   };
 }
 

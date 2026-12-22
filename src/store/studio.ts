@@ -123,7 +123,8 @@ export interface StudioState extends Layout {
   setHover(path: string | null): void;
   // ファイルを書き換える。key が直前の変更と同じなら、元に戻すときに1回にまとめる（ドラッグ・入力中など）
   // map：Map の情報も同じ 1 回の変更として書き換える（読める Map 情報があるときだけ）。order：ページの並び順も変える。label：履歴の通知に出す名前
-  applyFiles(files: Record<string, string>, opts?: { origin?: ChangeOrigin; key?: string; select?: { offset: number } | string[]; remove?: string[]; map?: (m: MapData) => MapData; order?: string[]; label?: string }): void;
+  // mapBase：まだ Map 情報がない制作物で map を使うときの、元にする配置（画面に出している配置）
+  applyFiles(files: Record<string, string>, opts?: { origin?: ChangeOrigin; key?: string; select?: { offset: number } | string[]; remove?: string[]; map?: (m: MapData) => MapData; mapBase?: MapData; order?: string[]; label?: string }): void;
   // ファイル名を変える。changes（ほかのファイルのリンクの書き換え）・Map 情報・並び順と合わせて、1 回の変更にする
   renameFile(from: string, to: string, changes?: Record<string, string>): void;
   // Map の作業情報を書き換える（1 回の元に戻すになる）。view：自動整列の前の表示（元に戻すときに戻す）
@@ -153,11 +154,13 @@ const HISTORY_LIMIT = 200;
 let noteSeq = 0;
 
 // 読める Map 情報があるときだけ書き換える（まだ無い・新しい版・壊れているときは、そのまま残す）
-function editMap(meta: DocMeta, fn: (m: MapData) => MapData): DocMeta {
+// base：まだ Map 情報がないときに使う、画面に出している配置（Map の初めての変更で、全体を書き込む）
+function editMap(meta: DocMeta, fn: (m: MapData) => MapData, base?: MapData): DocMeta {
   const r = readMap(meta.map);
-  if (r.kind !== 'ok') return meta;
-  const next = fn(r.data);
-  return next === r.data ? meta : { ...meta, map: next };
+  const data = r.kind === 'ok' ? r.data : r.kind === 'none' && base ? base : null;
+  if (!data) return meta;
+  const next = fn(data);
+  return next === data && r.kind === 'ok' ? meta : { ...meta, map: next };
 }
 const MERGE_MS = 1500;
 let lastKey: string | null = null;
@@ -413,7 +416,7 @@ export const useStudio = create<StudioState>()((set, get) => {
       let meta: DocMeta = { ...p.meta, updatedAt: now };
       if (opts.order) meta.pageOrder = opts.order;
       if (removed.length || created.length) meta = editMap(meta, (m) => removeKeys(m, [...removed, ...created]));
-      if (opts.map) meta = editMap(meta, opts.map);
+      if (opts.map) meta = editMap(meta, opts.map, opts.mapBase);
       lastKey = opts.key ?? null;
       lastTime = now;
       const { errors, good } = checkAll(files, s.good);
