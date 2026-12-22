@@ -1,0 +1,384 @@
+// Files の左（フォルダの木と絞り込み）と中央（選んだファイルを中心に、参照元・参照先の 3 列）。見るだけで、何も書き換えない
+import { useLayoutEffect, useRef, useState } from 'react';
+import { isBroken, isUnknown, reasonOf, STATUS_TEXT, TYPE_LABEL, TYPE_MARK, type FileNode, type FileType } from '../../../doc/files';
+import { useFileView, type FileFilter } from '../../../store/fileView';
+import { useMapView } from '../../../store/mapView';
+import { useStudio } from '../../../store/studio';
+import { goBack, pageName, selectFile, showRef, visibleFiles, type FilesModel } from './filesModel';
+import s from '../Studio.module.css';
+import m from './Map.module.css';
+import x from './Files.module.css';
+
+const fv = () => useFileView.getState();
+
+export function TypeMark({ type }: { type: FileType }) {
+  return (
+    <span className={`${x.mark} ${x[`t_${type}`]}`} title={TYPE_LABEL[type]} aria-hidden>
+      {TYPE_MARK[type]}
+    </span>
+  );
+}
+
+// 状態の札（色だけに頼らず、記号と文字を添える）
+export function StatusBadge({ node, short = false }: { node: FileNode; short?: boolean }) {
+  if (node.status === 'missing') return <span className={`${x.badge} ${x.b_missing}`} title={reasonOf(node)}>⚠ 見つかりません</span>;
+  if (node.status === 'unknown') return <span className={`${x.badge} ${x.b_unknown}`} title={reasonOf(node)}>?{short ? '' : ' 参照不明'}</span>;
+  if (node.status === 'unused') return <span className={`${x.badge} ${x.b_unused}`} title={reasonOf(node)}>未使用</span>;
+  if (short) {
+    if (node.brokenOut) return <span className={`${x.badge} ${x.b_missing}`} title={reasonOf(node)}>⚠ {node.brokenOut}</span>;
+    if (node.dynamic.length) return <span className={`${x.badge} ${x.b_unknown}`} title="確定できない読み込みがあります（JavaScript）">?</span>;
+    return null;
+  }
+  return <span className={`${x.badge} ${x.b_used}`}>{STATUS_TEXT.used}</span>;
+}
+
+const FILTERS: [FileFilter, string, string][] = [
+  ['all', 'すべて', ''],
+  ['missing', '参照切れ', '見つからないファイルと、見つからないファイルを読んでいるファイル'],
+  ['unknown', '参照不明', '確かめられない読み込み（JavaScript など）があるもの。未使用とは分けています'],
+  ['unused', '未使用', 'どのファイルからも参照されていないもの（自動では消しません）'],
+];
+
+const dirOf = (p: string) => (p.includes('/') ? p.slice(0, p.lastIndexOf('/')) : '');
+
+export function FileTree({ model }: { model: FilesModel }) {
+  const v = useFileView();
+  const q = useMapView((y) => y.q);
+  const list = visibleFiles(model, v, q);
+  const c = model.data.counts;
+  const groups = new Map<string, FileNode[]>();
+  for (const n of list) groups.set(dirOf(n.path), [...(groups.get(dirOf(n.path)) ?? []), n]);
+  const dirs = [...groups.keys()].sort((a, b) => (a === '' ? -1 : b === '' ? 1 : a.localeCompare(b)));
+  const types = (['html', 'css', 'js', 'image', 'other'] as const).filter((t) => c[t] > 0);
+  const toggle = (d: string) => fv().patch({ closed: v.closed.includes(d) ? v.closed.filter((y) => y !== d) : [...v.closed, d] });
+  const count = (k: FileFilter) => (k === 'missing' ? c.missing : k === 'unknown' ? c.unknown : k === 'unused' ? c.unused : null);
+  return (
+    <aside className={`${m.panel} ${m.left}`} aria-label="ファイル">
+      <div className={m.panelHead}>
+        ファイル <span className={m.n}>{c.all}</span>
+        <span className={m.grow} />
+        <button type="button" className={s.iconBtn} onClick={() => useMapView.getState().patch({ left: false })} title="閉じる（[）" aria-label="ファイルの一覧を閉じる">
+          ×
+        </button>
+      </div>
+      <div className={x.filters}>
+        <div className={x.chips} role="group" aria-label="使用状況で絞り込む">
+          {FILTERS.map(([k, t, tip]) => (
+            <button key={k} type="button" aria-pressed={v.filter === k} onClick={() => fv().patch({ filter: k })} title={tip || undefined}>
+              {t} {count(k) !== null && <b className={k === 'missing' && c.missing ? x.warnNum : k === 'unknown' && c.unknown ? x.unkNum : undefined}>{count(k)}</b>}
+            </button>
+          ))}
+        </div>
+        <select value={v.type} onChange={(e) => fv().patch({ type: e.target.value as FileType | 'all' })} aria-label="種類で絞り込む" className={x.select}>
+          <option value="all">すべての種類</option>
+          {types.map((t) => (
+            <option key={t} value={t}>
+              {TYPE_LABEL[t]}（{c[t]}）
+            </option>
+          ))}
+        </select>
+      </div>
+      <div className={m.panelBody} role="tree" aria-label="フォルダとファイル">
+        {dirs.map((d) => {
+          const open = !!q || !v.closed.includes(d);
+          const items = groups.get(d)!;
+          return (
+            <div key={d || '/'} role="group">
+              {d && (
+                <button type="button" className={m.groupRow} onClick={() => toggle(d)} aria-expanded={open} title={open ? 'たたむ' : 'ひらく'}>
+                  <span className={m.twisty}>{open ? '▼' : '▶'}</span>
+                  {d}
+                  <span className={m.n} style={{ fontWeight: 400, color: 'var(--s-text3)' }}>
+                    {items.length}
+                  </span>
+                </button>
+              )}
+              {open &&
+                items.map((n) => (
+                  <button
+                    key={n.path}
+                    type="button"
+                    role="treeitem"
+                    className={`${m.row} ${d ? '' : m.top} ${x.treeRow}`}
+                    aria-selected={v.sel === n.path}
+                    onClick={() => selectFile(n.path)}
+                    title={n.exists ? n.path : `${n.path}（見つかりません）`}
+                    data-file={n.path}
+                  >
+                    <TypeMark type={n.type} />
+                    <span className={`${m.name} ${n.exists ? '' : x.gone}`}>{n.name}</span>
+                    <StatusBadge node={n} short />
+                  </button>
+                ))}
+            </div>
+          );
+        })}
+        {!list.length && <div className={m.hint}>{q ? `「${q}」に合うファイルはありません` : '条件に合うファイルはありません'}</div>}
+      </div>
+      <div className={m.panelFoot}>
+        <span>表示 {list.length}</span>
+        <span>ファイル {c.all}</span>
+        {c.missing > 0 && <span className={s.warnText}>参照切れ {c.missing}</span>}
+      </div>
+    </aside>
+  );
+}
+
+// 中央
+export function FilesCenter({ model }: { model: FilesModel }) {
+  const sel = useFileView((y) => y.sel);
+  const node = sel ? model.data.byPath.get(sel) ?? null : null;
+  return <div className={x.wrap}>{node ? <Relations model={model} node={node} /> : <Overview model={model} />}</div>;
+}
+
+// 何も選んでいないとき：種類の数と、確かめたいファイル（参照切れ・参照不明・未使用）
+function Overview({ model }: { model: FilesModel }) {
+  const d = model.data;
+  const box = (title: string, cls: string, list: FileNode[], empty: string, as?: 'unknown') => (
+    <div className={x.box}>
+      <div className={`${x.boxHead} ${cls}`}>
+        {title} {list.length}
+      </div>
+      {list.slice(0, 8).map((n) => (
+        <button key={n.path} type="button" className={x.boxRow} onClick={() => selectFile(n.path)}>
+          <span className={x.boxName}>
+            <TypeMark type={n.type} /> <span className={n.exists ? '' : x.gone}>{n.path}</span>
+          </span>
+          <span className={x.boxWhy}>{reasonOf(n, as)}</span>
+        </button>
+      ))}
+      {list.length > 8 && <div className={m.hint}>ほか {list.length - 8} 件（左の絞り込みで見られます）</div>}
+      {!list.length && <div className={m.hint}>{empty}</div>}
+    </div>
+  );
+  return (
+    <div className={x.scroll}>
+      <div className={x.ovTitle}>ファイルを選ぶと、そのファイルを中心に、参照元と参照先を示します</div>
+      <div className={m.hint} style={{ padding: 0 }}>
+        左の一覧から選ぶか、名前で探してください（/）。図のカードをクリックすると、関係をたどれます。ここでは何も書き換えません。
+      </div>
+      <div className={x.typeCounts}>
+        {(['html', 'css', 'js', 'image', 'other'] as const)
+          .filter((t) => d.counts[t] > 0)
+          .map((t) => (
+            <span key={t}>
+              <TypeMark type={t} /> {TYPE_LABEL[t]} <b>{d.counts[t]}</b>
+            </span>
+          ))}
+      </div>
+      <div className={x.boxes}>
+        {box('参照切れ', x.warnNum, d.nodes.filter(isBroken).sort((a, b) => Number(a.exists) - Number(b.exists)), '見つからないファイルはありません')}
+        {box('参照不明', x.unkNum, d.nodes.filter(isUnknown), '確かめられない読み込みはありません', 'unknown')}
+        {box('未使用', '', d.nodes.filter((n) => n.status === 'unused'), '未使用のファイルはありません')}
+      </div>
+    </div>
+  );
+}
+
+type Side = 'in' | 'out';
+interface Card {
+  key: string;
+  file: string;
+  side: Side;
+  line: 'direct' | 'indirect' | 'unknown' | 'missing';
+  refs: { id: string; line: number }[];
+  note: string;
+}
+
+// 選んだファイルを中心にした 3 列。線は色に加えて実線・点線・破線で区別する
+function Relations({ model, node }: { model: FilesModel; node: FileNode }) {
+  const back = useFileView((y) => y.back);
+  const refId = useFileView((y) => y.ref);
+  const area = useRef<HTMLDivElement>(null);
+  const [paths, setPaths] = useState<{ d: string; kind: string; hot: boolean }[]>([]);
+  const d = model.data;
+  const prev = back[back.length - 1];
+
+  const group = (list: { file: string; id: string; line: number }[], side: Side, line: Card['line'], note: (file: string, n: number) => string): Card[] => {
+    const by = new Map<string, { id: string; line: number }[]>();
+    for (const r of list) by.set(r.file, [...(by.get(r.file) ?? []), { id: r.id, line: r.line }]);
+    return [...by].map(([file, refs]) => ({ key: `${side}:${line}:${file}`, file, side, line, refs, note: note(file, refs.length) }));
+  };
+  const live = node.refsIn.filter((r) => d.byPath.get(r.from)?.exists);
+  const ins: Card[] = [
+    ...group(live.map((r) => ({ file: r.from, id: r.id, line: r.line })), 'in', 'direct', (_f, n) => `${n} か所`),
+    ...node.indirect.map((p) => ({ key: `in:indirect:${p.page}`, file: p.page, side: 'in' as const, line: 'indirect' as const, refs: [], note: `${p.via} を通して` })),
+    ...group(node.mentions.map((u) => ({ file: u.file, id: u.id, line: u.line })), 'in', 'unknown', (f, n) => (node.mentions.some((u) => u.file === f && u.built) ? '名前を組み立てて読むかも' : `名前が ${n} か所`)),
+  ];
+  const outs: Card[] = [
+    ...group(node.refsOut.filter((r) => !r.missing).map((r) => ({ file: r.to, id: r.id, line: r.line })), 'out', 'direct', (_f, n) => `${n} か所`),
+    ...group(node.refsOut.filter((r) => r.missing).map((r) => ({ file: r.to, id: r.id, line: r.line })), 'out', 'missing', () => '見つかりません'),
+  ];
+
+  // 線を引く（カードの位置から）
+  useLayoutEffect(() => {
+    const el = area.current;
+    if (!el) return;
+    const draw = () => {
+      const base = el.getBoundingClientRect();
+      const mid = el.querySelector<HTMLElement>('[data-center]');
+      if (!mid) return;
+      const c = mid.getBoundingClientRect();
+      const out: { d: string; kind: string; hot: boolean }[] = [];
+      el.querySelectorAll<HTMLElement>('[data-line]').forEach((card) => {
+        const r = card.getBoundingClientRect();
+        const y1 = r.top + r.height / 2 - base.top;
+        const y2 = c.top + Math.min(c.height / 2, 60) - base.top;
+        const left = card.dataset.side === 'in';
+        const x1 = (left ? r.right : r.left) - base.left;
+        const x2 = (left ? c.left : c.right) - base.left;
+        const k = (x2 - x1) / 2;
+        out.push({ d: `M${x1},${y1} C${x1 + k},${y1} ${x2 - k},${y2} ${x2},${y2}`, kind: card.dataset.line!, hot: card.dataset.hot === 'true' });
+      });
+      setPaths(out);
+    };
+    draw();
+    const ro = new ResizeObserver(draw);
+    ro.observe(el);
+    el.querySelectorAll('[data-line],[data-center]').forEach((c) => ro.observe(c));
+    return () => ro.disconnect();
+  }, [node, refId, model]);
+
+  const card = (c: Card) => {
+    const target = d.byPath.get(c.file);
+    const hot = c.refs.some((r) => r.id === refId);
+    return (
+      <div key={c.key} className={`${x.card} ${x[`l_${c.line}`]}`} data-line={c.line} data-side={c.side} data-hot={hot} aria-current={hot || undefined}>
+        <button type="button" className={x.cardMain} onClick={() => selectFile(c.file)} title={`${c.file} を中心にする（参照をたどる）`}>
+          {target && <TypeMark type={target.type} />}
+          <span className={x.cardText}>
+            <b className={target?.exists === false ? x.gone : ''}>{c.file.split('/').pop()}</b>
+            <small>{target?.type === 'html' && target.exists ? `${pageName(model, c.file)}・${c.file}` : c.file}</small>
+          </span>
+        </button>
+        <div className={x.cardFoot}>
+          <span className={c.line === 'missing' ? s.warnText : ''}>{c.note}</span>
+          {c.refs.slice(0, 4).map((r) => (
+            <button key={r.id} type="button" className={x.lineChip} aria-pressed={r.id === refId} onClick={() => showRef(r.id)} title="この行をコード欄に示す">
+              {r.line} 行
+            </button>
+          ))}
+          {c.refs.length > 4 && <span>…</span>}
+        </div>
+      </div>
+    );
+  };
+
+  const crumbs = node.path.split('/');
+  return (
+    <>
+      <div className={x.head}>
+        <button type="button" className={s.btn} onClick={goBack} disabled={!prev} title={prev ? `${prev} に戻る（Backspace）` : '戻る先はありません'}>
+          ← {prev ? prev.split('/').pop() : '戻る'}
+        </button>
+        <button type="button" className={s.btn} onClick={() => selectFile(null)} title="選択をやめて、全体の様子に戻る（Esc）">
+          全体
+        </button>
+        <span className={x.crumb}>
+          {crumbs.map((p, i) => (
+            <span key={i}>
+              {i > 0 && <i>›</i>}
+              {i === crumbs.length - 1 ? <b>{p}</b> : p}
+            </span>
+          ))}
+        </span>
+      </div>
+      <div className={x.legend}>
+        <span>
+          <i className={x.lgDirect} />
+          直接の参照
+        </span>
+        <span>
+          <i className={x.lgIndirect} />
+          間接（CSS 経由）
+        </span>
+        <span>
+          <i className={x.lgUnknown} />
+          参照不明
+        </span>
+        <span>
+          <i className={x.lgMissing} />
+          見つかりません
+        </span>
+        <span style={{ color: 'var(--s-text3)' }}>ページ間のリンクの流れは Page Flow で見られます</span>
+      </div>
+      <div className={x.scroll}>
+        <div className={x.rel} ref={area}>
+          <svg className={x.wires} aria-hidden>
+            {paths.map((p, i) => (
+              <path key={i} d={p.d} className={`${x.wire} ${x[`w_${p.kind}`]} ${p.hot ? x.wHot : ''}`} />
+            ))}
+          </svg>
+          <div className={x.col}>
+            <div className={x.colHead}>
+              参照元（このファイルを読む） <span>{ins.length}</span>
+            </div>
+            {ins.map(card)}
+            {!ins.length && <div className={x.empty}>{node.entry ? 'トップページです。ほかのファイルからは読まれていません' : 'このファイルを読んでいるファイルはありません'}</div>}
+          </div>
+          <CenterCard model={model} node={node} />
+          <div className={x.col}>
+            <div className={x.colHead}>
+              参照先（このファイルが読む） <span>{outs.length}</span>
+            </div>
+            {outs.map(card)}
+            {node.dynamic.length > 0 && (
+              <div className={`${x.card} ${x.l_unknown}`} data-line="unknown" data-side="out" data-hot={node.dynamic.some((y) => y.id === refId)}>
+                <div className={x.cardMain} style={{ cursor: 'default' }}>
+                  <span className={`${x.badge} ${x.b_unknown}`}>?</span>
+                  <span className={x.cardText}>
+                    <b>確定できない読み込み</b>
+                    <small>JavaScript が実行中に決めるため、何を読むか確かめられません</small>
+                  </span>
+                </div>
+                <div className={x.cardFoot}>
+                  {node.dynamic.slice(0, 6).map((y) => (
+                    <button key={y.id} type="button" className={x.lineChip} aria-pressed={y.id === refId} onClick={() => showRef(y.id)} title={y.snippet}>
+                      {y.line} 行
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
+            {!outs.length && !node.dynamic.length && <div className={x.empty}>{node.type === 'image' ? '画像はほかのファイルを読みません。' : node.exists ? 'このファイルが読んでいるファイルはありません' : 'ファイルが見つからないため、中身は分かりません'}</div>}
+          </div>
+        </div>
+      </div>
+    </>
+  );
+}
+
+function CenterCard({ model, node }: { model: FilesModel; node: FileNode }) {
+  const project = useStudio((y) => y.project)!;
+  const data = project.assets[node.path];
+  return (
+    <div className={x.center} data-center>
+      {node.type === 'image' && data ? (
+        <img className={x.centerImg} src={data} alt="" />
+      ) : node.exists && model.files[node.path] !== undefined ? (
+        <pre className={x.peek}>{model.files[node.path].split('\n').slice(0, 9).join('\n')}</pre>
+      ) : (
+        <div className={x.goneBox}>⚠ このファイルは見つかりません</div>
+      )}
+      <div className={x.centerName}>
+        <TypeMark type={node.type} />
+        <b className={node.exists ? '' : x.gone}>{node.name}</b>
+        <StatusBadge node={node} />
+      </div>
+      <div className={x.centerStats}>
+        <div>
+          <b>{node.pages.length}</b>直接使うページ
+        </div>
+        {node.indirect.length > 0 && (
+          <div>
+            <b>{node.indirect.length}</b>間接（CSS 経由）
+          </div>
+        )}
+        <div>
+          <b>{node.places}</b>参照されている箇所
+        </div>
+      </div>
+      {node.status !== 'used' && <div className={x.why}>{reasonOf(node)}</div>}
+    </div>
+  );
+}

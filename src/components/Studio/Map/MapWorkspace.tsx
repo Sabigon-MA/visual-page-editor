@@ -1,4 +1,4 @@
-// Map（構造の把握）。上部は Editor と共通。2 段目のタブで Pages・Components・Files・Page Flow を切り替える（今は Pages と Page Flow）。
+// Map（構造の把握）。上部は Editor と共通。2 段目のタブで Pages・Components・Files・Page Flow を切り替える。
 // 正本は HTML・CSS・JS。Map の配置・グループ・親子・メモ・構想は DocMeta.map に残し、書き出しには入れない
 import { useEffect, useRef, useState } from 'react';
 import { emptyMap } from '../../../doc/map';
@@ -27,6 +27,10 @@ import { useCompView, type CompMode } from '../../../store/compView';
 import { backToList, currentUse, openUseInEditor, selectComp, showUse, stepUse, useCompModel, visibleComps, type CompModel } from './compModel';
 import { CompGrid, CompList, CompPage } from './CompViews';
 import { CompCode, CompDetail, CompFilters, CompStatus } from './CompPanels';
+import { useFileView } from '../../../store/fileView';
+import { findRef, goBack, openInEditor as openFileInEditor, openInTray, refFile, selectFile, useFilesModel, visibleFiles, type FilesModel } from './filesModel';
+import { FileTree, FilesCenter } from './FilesViews';
+import { FileDetail, FilesCode, FilesStatus } from './FilesPanels';
 import s from '../Studio.module.css';
 import m from './Map.module.css';
 import fl from './Flow.module.css';
@@ -34,19 +38,21 @@ import fl from './Flow.module.css';
 const TABS: { id: MapTab; label: string; icon: string; tip: string; ready: boolean }[] = [
   { id: 'pages', label: 'Pages', icon: ICONS.pages, tip: 'Pages：ページの構成（配置と親子）', ready: true },
   { id: 'components', label: 'Components', icon: ICONS.selectAll, tip: 'Components：部品と共通スタイル、その使用箇所（見るだけ。変更は Editor で）', ready: true },
-  { id: 'files', label: 'Files', icon: ICONS.open, tip: 'Files：ファイルと参照関係（開発中。このあとの段階で使えるようになります）', ready: false },
+  { id: 'files', label: 'Files', icon: ICONS.open, tip: 'Files：ファイルと参照関係（どのファイルがどこで使われているか。見るだけ。変更は Editor で）', ready: true },
   { id: 'flow', label: 'Page Flow', icon: ICONS.link, tip: 'Page Flow：ページ間のリンク（ボタンやリンクの行き先をつなぐ・点検する）', ready: true },
 ];
 
 const mv = () => useMapView.getState();
 const cv = () => useCompView.getState();
 const fv = () => useFlowView.getState();
+const filev = () => useFileView.getState();
 const st = () => useStudio.getState();
 
-function MapToolBar({ model, flow, comp }: { model: MapModel; flow: FlowModel; comp: CompModel }) {
+function MapToolBar({ model, flow, comp, files }: { model: MapModel; flow: FlowModel; comp: CompModel; files: FilesModel }) {
   const tab = useMapView((x) => x.tab);
   const cmode = useCompView((x) => x.mode);
   const ccode = useCompView((x) => x.code);
+  const fcode = useFileView((x) => x.code);
   const csel = useCompView((x) => x.sel);
   const mode = useFlowView((x) => x.mode);
   const code = useFlowView((x) => x.code);
@@ -83,7 +89,11 @@ function MapToolBar({ model, flow, comp }: { model: MapModel; flow: FlowModel; c
         <Icon path={ICONS.redo} />
       </button>
       <span className={m.vsep} />
-      {tab === 'components' ? (
+      {tab === 'files' ? (
+        <button type="button" className={s.btn} aria-pressed={fcode} onClick={() => filev().patch({ code: !fcode })} title="下のコード欄（このファイル・使用箇所の行）を開く・閉じる（C）">
+          <Icon path={ICONS.code} size={14} /> コード
+        </button>
+      ) : tab === 'components' ? (
         <>
           <div className={m.seg} role="group" aria-label="Components の見方">
             {COMP_MODES.map(([k, t, key]) => (
@@ -158,14 +168,19 @@ function MapToolBar({ model, flow, comp }: { model: MapModel; flow: FlowModel; c
         <input
           id="map-search"
           value={q}
-          placeholder={tab === 'components' ? '部品名・クラス名で探す（/）' : tab === 'flow' ? 'ページ・リンクの文字・href で探す（/）' : 'ページ名・ファイル名で探す（/）'}
-          aria-label={tab === 'components' ? '部品を探す' : tab === 'flow' ? 'ページ・リンクを探す' : 'ページを探す'}
+          placeholder={tab === 'files' ? 'ファイル名・パスで探す（/）' : tab === 'components' ? '部品名・クラス名で探す（/）' : tab === 'flow' ? 'ページ・リンクの文字・href で探す（/）' : 'ページ名・ファイル名で探す（/）'}
+          aria-label={tab === 'files' ? 'ファイルを探す' : tab === 'components' ? '部品を探す' : tab === 'flow' ? 'ページ・リンクを探す' : 'ページを探す'}
           onChange={(e) => mv().patch({ q: e.target.value })}
           onKeyDown={(e) => {
             if (e.key === 'Escape') {
               mv().patch({ q: '' });
               (e.target as HTMLInputElement).blur();
             } else if (e.key === 'Enter') {
+              if (tab === 'files') {
+                const hit = visibleFiles(files, filev(), q)[0];
+                if (hit) selectFile(hit.path);
+                return;
+              }
               if (tab === 'components') {
                 const hit = visibleComps(comp, cv(), q)[0];
                 if (hit) selectComp(hit.key);
@@ -187,7 +202,7 @@ function MapToolBar({ model, flow, comp }: { model: MapModel; flow: FlowModel; c
           </button>
         )}
       </label>
-      <button type="button" className={s.iconBtn} onClick={() => (tab === 'components' ? showCompHelp() : tab === 'flow' ? showFlowHelp() : showHelp())} title="Map の操作（?）" aria-label="Map の操作">
+      <button type="button" className={s.iconBtn} onClick={() => (tab === 'files' ? showFilesHelp() : tab === 'components' ? showCompHelp() : tab === 'flow' ? showFlowHelp() : showHelp())} title="Map の操作（?）" aria-label="Map の操作">
         ?
       </button>
       <button type="button" className={s.btn} aria-pressed={right} onClick={() => mv().patch({ right: !right })} title="詳細（右のパネル）を開く・閉じる（]）">
@@ -208,6 +223,19 @@ const COMP_MODES: [CompMode, string, string][] = [
   ['list', 'リスト', 'L'],
   ['page', 'ページで見る', 'P'],
 ];
+
+function showFilesHelp() {
+  void confirmDialog({
+    title: 'Map（Files）の操作',
+    message:
+      'Files は見るための画面です。選ぶ・たどる・コードを見るだけでは、HTML・CSS・JS・画像は何も変わりません。直すときは Editor・素材トレイで行います。\n\n' +
+      '・使用中：ほかのファイルから確かに読まれている（トップページは常に使用中）\n・未使用：どこからも読まれていない（自動では消しません）\n・参照切れ：読んでいるのにファイルが見つからない\n・参照不明：JavaScript などから読まれるかもしれず確かめられない（未使用とは分けています）\n\n' +
+      '・クリック：選ぶ　カードを押す：そのファイルを中心にする（参照をたどる）　Backspace：前のファイルに戻る\n・行の札（33 行）：その行をコード欄に示す　← →：前・次の使用箇所\n' +
+      '・Esc：使用箇所の選択をやめる／全体に戻る　↑↓：ファイルを順に選ぶ\n・E：Editor で開く　T：素材トレイで見る（画像）　C：コード欄　/：探す　[ ]：左右のパネル',
+    ok: '閉じる',
+    cancel: '閉じる',
+  });
+}
 
 function showCompHelp() {
   void confirmDialog({
@@ -346,13 +374,15 @@ function ReadOnlyNotice({ model }: { model: MapModel }) {
   );
 }
 
-function useMapShortcuts(model: MapModel, flow: FlowModel, comp: CompModel) {
+function useMapShortcuts(model: MapModel, flow: FlowModel, comp: CompModel, files: FilesModel) {
   const ref = useRef(model);
   ref.current = model;
   const compRef = useRef(comp);
   compRef.current = comp;
   const flowRef = useRef(flow);
   flowRef.current = flow;
+  const filesRef = useRef(files);
+  filesRef.current = files;
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const s = st();
@@ -366,7 +396,8 @@ function useMapShortcuts(model: MapModel, flow: FlowModel, comp: CompModel) {
         void saveNow();
         return;
       }
-      if (typing || document.querySelector('[role="dialog"]')) return;
+      // 確認の画面が出ているあいだは受けない（Monaco の検索の小窓も role="dialog" で、使ったあと隠れたまま残るので数えない）
+      if (typing || document.querySelector('[role="dialog"]:not(.editor-widget)')) return;
       const model = ref.current;
       if (mod && k === 'z' && !e.shiftKey) {
         e.preventDefault();
@@ -377,6 +408,7 @@ function useMapShortcuts(model: MapModel, flow: FlowModel, comp: CompModel) {
       } else if (mod) return;
       else if (mv().tab === 'flow') flowKey(e, flowRef.current);
       else if (mv().tab === 'components') compKey(e, compRef.current);
+      else if (mv().tab === 'files') filesKey(e, filesRef.current);
       else if (e.key === 'Delete' || e.key === 'Backspace') {
         e.preventDefault();
         void deleteSelection(model);
@@ -490,6 +522,48 @@ function compKey(e: KeyboardEvent, comp: CompModel) {
   else if (e.key === '?') showCompHelp();
 }
 
+// Files のキー（文字の入力中・確認の画面が出ているときは呼ばれない）。どれも見るだけで、制作物は変えない
+function filesKey(e: KeyboardEvent, files: FilesModel) {
+  const v = filev();
+  const node = v.sel ? files.data.byPath.get(v.sel) ?? null : null;
+  const r = findRef(files, v.ref);
+  const k = e.key.toLowerCase();
+  if (e.key === 'Escape') {
+    if (v.ref) filev().patch({ ref: null });
+    else selectFile(null);
+  } else if (e.key === 'Backspace') {
+    e.preventDefault();
+    goBack();
+  } else if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+    const list = visibleFiles(files, v, mv().q);
+    if (!list.length) return;
+    e.preventDefault();
+    const i = node ? list.indexOf(node) : -1;
+    const next = list[Math.min(list.length - 1, Math.max(0, i + (e.key === 'ArrowDown' ? 1 : -1)))];
+    selectFile(next.path);
+    document.querySelector(`[data-file="${CSS.escape(next.path)}"]`)?.scrollIntoView({ block: 'nearest' });
+  } else if ((e.key === 'ArrowRight' || e.key === 'ArrowLeft') && node) {
+    // 前・次の使用箇所（確かな参照・参照不明の順）
+    const ids = [...node.refsIn.filter((x) => files.files[x.from] !== undefined).map((x) => x.id), ...node.mentions.map((x) => x.id)];
+    if (!ids.length) return;
+    e.preventDefault();
+    const i = v.ref ? ids.indexOf(v.ref) : -1;
+    const next = ids[(i + (e.key === 'ArrowRight' ? 1 : -1) + ids.length) % ids.length] ?? ids[0];
+    filev().patch({ ref: next, code: true, codeTab: 'ref' });
+  } else if (e.key === 'Enter' || k === 'e') {
+    if (r) openFileInEditor(refFile(r), r.ref.start);
+    else if (node?.exists && !node.asset) openFileInEditor(node.path);
+  } else if (k === 't') {
+    if (node?.type === 'image') openInTray(node.path);
+  } else if (k === 'c') filev().patch({ code: !v.code });
+  else if (e.key === '/') {
+    e.preventDefault();
+    document.getElementById('map-search')?.focus();
+  } else if (e.key === '[') mv().patch({ left: !mv().left });
+  else if (e.key === ']') mv().patch({ right: !mv().right });
+  else if (e.key === '?') showFilesHelp();
+}
+
 // 遷移テストを「このリンクを直す」で止めているあいだの帯
 function PausedTest() {
   const test = useFlowView((x) => x.test);
@@ -517,13 +591,15 @@ export function MapWorkspace() {
   const model = useMapModel();
   const flow = useFlowModel(model);
   const comp = useCompModel(model);
+  const files = useFilesModel(model);
   const cmode = useCompView((x) => x.mode);
-  useMapShortcuts(model, flow, comp);
+  useMapShortcuts(model, flow, comp, files);
   // 制作物を Map で開いた：前回の表示の状態（初めてなら Editor で編集中のページを選んだ状態）
   useEffect(() => {
     useMapView.getState().load(project.id, st().page);
     useFlowView.getState().load(project.id);
     useCompView.getState().load(project.id);
+    useFileView.getState().load(project.id);
   }, [project.id]);
   // Editor でリンク（a 要素）を選んでいたら、Page Flow ではそのリンクを選んだ状態で開く
   useEffect(() => {
@@ -549,8 +625,17 @@ export function MapWorkspace() {
   return (
     <div className={s.studio}>
       <TopBar />
-      <MapToolBar model={model} flow={flow} comp={comp} />
-      {tab === 'components' ? (
+      <MapToolBar model={model} flow={flow} comp={comp} files={files} />
+      {tab === 'files' ? (
+        <div className={m.body}>
+          {left && <FileTree model={files} />}
+          <div className={m.canvasCol}>
+            <FilesCenter model={files} />
+            <FilesCode model={files} />
+          </div>
+          {right && <FileDetail model={files} />}
+        </div>
+      ) : tab === 'components' ? (
         <div className={m.body}>
           {left && <CompFilters model={comp} />}
           <div className={m.canvasCol}>
@@ -581,7 +666,7 @@ export function MapWorkspace() {
           {right && <DetailPanel model={model} />}
         </div>
       )}
-      {tab === 'components' ? <CompStatus model={comp} /> : tab === 'flow' ? <FlowStatus flow={flow} /> : <MapStatus model={model} />}
+      {tab === 'files' ? <FilesStatus model={files} /> : tab === 'components' ? <CompStatus model={comp} /> : tab === 'flow' ? <FlowStatus flow={flow} /> : <MapStatus model={model} />}
       {tab === 'flow' && <DestPicker model={flow} />}
     </div>
   );

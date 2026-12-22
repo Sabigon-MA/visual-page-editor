@@ -7,6 +7,7 @@ import { useMapView } from '../../../store/mapView';
 import { useStudio } from '../../../store/studio';
 import { CompThumb, KindBadge, StateBadge, usageText, useVisible } from './CompViews';
 import { currentUse, openCssInEditor, openUseInEditor, pageName, selectComp, showUse, type CompModel } from './compModel';
+import { openInFiles } from './filesModel';
 import s from '../Studio.module.css';
 import m from './Map.module.css';
 import f from './Flow.module.css';
@@ -242,6 +243,16 @@ function ItemDetail({ model, item }: { model: CompModel; item: CompItem }) {
         ))}
         {!item.css.length && <div className={m.hint}>クラス名・タグ名が出てくる CSS はありません</div>}
         {item.kind === 'part' && item.css.length > 0 && <div className={m.hint}>クラス名・タグ名が出てくるルールです。要素に実際に効いている指定は Style Trace で確かめられます</div>}
+      </div>
+      <div className={m.sec}>
+        <div className={m.secHead}>関係するファイル</div>
+        <div className={c.badges}>
+          {[...new Set([...item.css.map((r) => r.file), ...item.pages])].map((p) => (
+            <button key={p} type="button" className={s.btn} onClick={() => openInFiles(p)} title={`Files で ${p} の参照関係を見る`}>
+              {p}
+            </button>
+          ))}
+        </div>
       </div>
     </div>
   );
