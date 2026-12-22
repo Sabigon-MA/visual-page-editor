@@ -9,21 +9,17 @@ import { appendToHead, escapeText, insertNode, moveNode, nodeHtml, removeNode, s
 import { pageHtml } from '../../doc/samples';
 import { missingCss, type Snippet } from '../../doc/snippets';
 import { isHtml, pageList, resolvePath, type DocProject } from '../../doc/types';
+import { dirOf, placeCopy, renameHref } from '../../doc/map';
 import { logActivity } from '../../store/docStorage';
 import { blockedBy, docOf, pageDoc, useStudio } from '../../store/studio';
 import { choiceDialog, promptDialog } from '../Dialog/confirm';
+import { undoAction } from './undoToast';
 import { toast } from '../common/Toast';
 import { insertImages } from './imageOps';
 
 const st = () => useStudio.getState();
 
 // ページの HTML を書き換えられるか（コードにエラーがある間は、書きかけのコードを守るため画面からは書き換えない）
-// 通知の「元に戻す」。押したときに、別の制作物に移っていたり開き直していたりしたら何もしない
-function undoAction() {
-  const session = st().saveSession;
-  return { label: '元に戻す', run: () => (st().project && st().saveSession === session ? st().undo() : toast('別の制作物に移ったため、元に戻せません')) };
-}
-
 export function canEditPage(): boolean {
   const s = st();
   const e = blockedBy(s, s.page);
@@ -184,15 +180,16 @@ function slugify(name: string): string {
   return ascii || 'page';
 }
 
-export async function addPage() {
+// 作ったファイル名を返す（やめたときは null）
+export async function addPage(): Promise<string | null> {
   const s = st();
   const name = await promptDialog({ title: '新しいページ', message: 'ページの名前と、ファイル名（英数字）を決めます。', input: { label: 'ページの名前', value: '新しいページ' } });
-  if (!name) return;
+  if (!name) return null;
   const files = s.project!.files;
   let base = slugify(name);
   if (base === 'page' || base === 'index') {
     const f = await promptDialog({ title: 'ファイル名', message: '英数字で入力します（about → about.html）。', input: { label: 'ファイル名', value: 'page' } });
-    if (!f) return;
+    if (!f) return null;
     base = slugify(f);
   }
   let file = `${base}.html`;
@@ -201,22 +198,25 @@ export async function addPage() {
   const doc = docOf(files[s.page]);
   const links = doc.stylesheets.map((l) => `<link rel="stylesheet" href="${l.href}">`).join('\n  ');
   const html = pageHtml(name, `  <main class="section">\n    <h1>${escapeText(name)}</h1>\n  </main>`).replace('<link rel="stylesheet" href="css/style.css">', links || '<link rel="stylesheet" href="css/style.css">');
+  // ファイルと並び順を 1 回の変更にする（元に戻すと両方戻る）
   const order = [...pageList(s.project!), file];
-  s.applyFiles({ [file]: html }, { origin: 'page' });
-  st().set({ project: { ...st().project!, meta: { ...st().project!.meta, pageOrder: order } } });
-  st().setPage(file);
+  s.applyFiles({ [file]: html }, { origin: 'page', order, label: `${file} の追加` });
+  if (st().workspace === 'editor') st().setPage(file);
   toast(`${file} を作りました`);
+  return file;
 }
 
-export async function duplicatePage(page: string) {
+// 複製したファイル名を返す。Map 情報があれば、元のページの隣・同じグループ・同じ親に置く
+export async function duplicatePage(page: string): Promise<string> {
   const s = st();
   const files = s.project!.files;
   const base = page.replace(/\.html?$/i, '');
   let file = `${base}-copy.html`;
   for (let i = 2; files[file] !== undefined; i++) file = `${base}-copy-${i}.html`;
-  s.applyFiles({ [file]: files[page] }, { origin: 'page' });
-  st().setPage(file);
+  s.applyFiles({ [file]: files[page] }, { origin: 'page', map: (m) => placeCopy(m, page, file), label: `${page} の複製` });
+  if (st().workspace === 'editor') st().setPage(file);
   toast(`${file} を作りました`);
+  return file;
 }
 
 // ページを指しているリンク（href="about.html"）の数
@@ -242,7 +242,8 @@ export async function deletePage(page: string) {
   const c = await choiceDialog({ title: `${page} を削除しますか？`, message: msg, ok: '削除', danger: true });
   if (c !== 'ok') return;
   if (s.page === page) st().setPage(pages.find((p) => p !== page)!);
-  st().applyFiles({}, { origin: 'page', remove: [page] });
+  // Map の配置・所属・親子も一緒に外す（元に戻すと戻る）
+  st().applyFiles({}, { origin: 'page', remove: [page], label: `${page} の削除` });
   toast(`${page} を削除しました`, undoAction());
 }
 
@@ -256,17 +257,23 @@ export async function renamePage(page: string) {
     toast(`${file} はすでにあります`);
     return;
   }
+  // 別のフォルダへの移動は、ページの中の相対パス（CSS・画像・リンク）まで書き換える必要があり、今の仕組みでは安全にできない
+  if (dirOf(file) !== dirOf(page)) {
+    toast('別のフォルダへの移動はまだできません。ページの中の CSS・画像・リンクの相対パスを安全に書き換えられないためです。同じフォルダの中で名前だけ変えてください');
+    return;
+  }
   const changes: Record<string, string> = {};
   for (const f of Object.keys(s.project!.files).filter(isHtml)) {
     let html = s.project!.files[f];
     const doc = docOf(html);
-    const hits = doc.all.filter((x) => x.tag === 'a' && x.attrs.href && resolvePath(f, x.attrs.href.split('#')[0] || '') === page).sort((a, b) => b.start - a.start);
-    for (const n of hits) html = setAttr(html, n, 'href', n.attrs.href.replace(/^[^#]*/, (m) => m.replace(/[^/]*$/, file.split('/').pop()!)));
+    const hits = doc.all.filter((x) => x.tag === 'a' && x.attrs.href && resolvePath(f, x.attrs.href) === page).sort((a, b) => b.start - a.start);
+    // ?plan=summer や #price は残し、ファイル名の部分だけ書き換える
+    for (const n of hits) html = setAttr(html, n, 'href', renameHref(n.attrs.href, file.split('/').pop()!));
     if (hits.length) changes[f] = html;
   }
-  if (Object.keys(changes).length) s.applyFiles(changes, { origin: 'page' });
-  st().renameFile(page, file);
-  toast(`${file} に変えました${Object.keys(changes).length ? '（リンクも書き換えました）' : ''}`);
+  // リンクの書き換え・ファイル名・Map 情報・並び順を、1 回の変更にする（途中の状態は保存にも履歴にも残らない）
+  st().renameFile(page, file, changes);
+  toast(`${file} に変えました${Object.keys(changes).length ? '（リンクも書き換えました）' : ''}`, undoAction());
 }
 
 // --- ファイル ---
@@ -337,11 +344,38 @@ export async function exportZip() {
   toast(skipped.length ? `サイト一式を zip で書き出しました（壊れていて読めない素材 ${skipped.length} 件は入れていません）` : 'サイト一式を zip で書き出しました');
 }
 
-// 保存できないときの控え：今の編集内容のファイルと、すべての素材をそのまま zip にする
+// 控えに入れる復旧用の情報（サイトのファイルと名前がぶつからない場所に置く）
+export const RECOVERY_FORMAT = 'pageedit-recovery';
+export const RECOVERY_VERSION = 1;
+export function recoveryPath(p: DocProject): string {
+  const taken = (dir: string) => Object.keys(p.files).concat(Object.keys(p.assets)).some((f) => f === dir || f.startsWith(`${dir}/`));
+  let dir = '_pageedit-recovery';
+  for (let i = 2; taken(dir); i++) dir = `_pageedit-recovery-${i}`;
+  return `${dir}/recovery.json`;
+}
+export function recoveryJson(p: DocProject): string {
+  return JSON.stringify(
+    {
+      format: RECOVERY_FORMAT,
+      version: RECOVERY_VERSION,
+      note: 'PageEdit の控えに入れた復旧用の情報です（サイトには使いません）。今の PageEdit には、この控えから編集を再開する機能はまだありません。',
+      project: { id: p.id, name: p.name },
+      exportedAt: new Date().toISOString(),
+      pageOrder: pageList(p),
+      lastPage: p.meta.lastPage ?? null,
+      map: p.meta.map ?? null,
+    },
+    null,
+    2,
+  );
+}
+
+// 保存できないときの控え：今の編集内容（保存できていない最新の変更を含む）のファイルと、すべての素材をそのまま zip にする。
+// Map の作業情報とページの並び順は、復旧用の情報（_pageedit-recovery/recovery.json）として入れる
 export function exportBackup() {
   const p = st().project;
   if (!p) return;
-  const { zip, skipped } = zipProject(p.files, p.assets, Object.keys(p.assets));
+  const { zip, skipped } = zipProject({ ...p.files, [recoveryPath(p)]: recoveryJson(p) }, p.assets, Object.keys(p.assets));
   const d = new Date();
   const stamp = `${d.getFullYear()}${String(d.getMonth() + 1).padStart(2, '0')}${String(d.getDate()).padStart(2, '0')}-${String(d.getHours()).padStart(2, '0')}${String(d.getMinutes()).padStart(2, '0')}`;
   saveAs(new Blob([zip as BlobPart], { type: 'application/zip' }), `${fileName(p.name)}-控え-${stamp}.zip`);

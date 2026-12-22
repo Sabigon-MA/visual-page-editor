@@ -26,13 +26,15 @@ import s from './Studio.module.css';
 // コードエディタ（Monaco）は大きいので、コードを開いたときに読み込む
 const CodePanel = lazy(() => import('./CodePanel').then((m) => ({ default: m.CodePanel })));
 
-function TopBar() {
+// 上部（Editor と Map で共通）
+export function TopBar() {
   const project = useStudio((st) => st.project)!;
   const saveState = useStudio((st) => st.saveState);
   const saveError = useStudio((st) => st.saveError);
   const saveRetrying = useStudio((st) => st.saveRetrying);
   const assets = useStudio((st) => st.project!.assets);
   const bad = Object.keys(brokenAssets(assets));
+  const workspace = useStudio((st) => st.workspace);
   const [menu, setMenu] = useState(false);
   const st = useStudio.getState;
   const rename = async () => {
@@ -65,10 +67,10 @@ function TopBar() {
         )}
       </div>
       <nav className={s.workspaces} aria-label="ワークスペース">
-        <button type="button" aria-pressed="true">
+        <button type="button" aria-pressed={workspace === 'editor'} onClick={() => st().setWorkspace('editor')} title="Editor：ページを編集する">
           Editor
         </button>
-        <button type="button" disabled title="Map（構造と画面遷移）は、このあとの段階で使えるようになります">
+        <button type="button" aria-pressed={workspace === 'map'} onClick={() => st().setWorkspace('map')} title="Map：サイトの構成（ページの配置と親子・リンク）を見渡す">
           Map
         </button>
         <button type="button" disabled title="History（保存地点・制作案）は、このあとの段階で使えるようになります">
@@ -314,7 +316,7 @@ function useShortcuts() {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const st = useStudio.getState();
-      if (st.screen !== 'editor' || st.preview) return;
+      if (st.screen !== 'editor' || st.workspace !== 'editor' || st.preview) return;
       const t = e.target as HTMLElement | null;
       const typing = !!t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT' || t.isContentEditable || !!t.closest?.('.monaco-editor'));
       const mod = e.ctrlKey || e.metaKey;
@@ -366,7 +368,7 @@ function useShortcuts() {
     // 貼り付け：画像なら画像を足す（IM-03）。それ以外はコピーした要素。入力欄やコードの中では普通の貼り付け
     const onPaste = (e: ClipboardEvent) => {
       const st = useStudio.getState();
-      if (st.screen !== 'editor' || st.preview) return;
+      if (st.screen !== 'editor' || st.workspace !== 'editor' || st.preview) return;
       const t = e.target as HTMLElement | null;
       if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.isContentEditable || t.closest?.('.monaco-editor'))) return;
       if (pasteImages(e)) return;

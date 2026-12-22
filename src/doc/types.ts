@@ -22,6 +22,10 @@ export interface DocMeta {
   // 素材の名前を変えたときに、元に戻すために残した古い名前 → 新しい名前（AS-05）。
   // 書き出しには入れず、開き直したときに不要なら整理する。古いデータには無い（無ければ空として扱う）
   retiredAssets?: Record<string, string>;
+  // Map の作業情報（カードの配置・グループ・親子・メモ・構想ページ）。形は doc/map.ts の MapData。
+  // 古いデータには無い（無ければ Map を開いたときに画面の中だけで初期状態を作る）。書き出しには入れない。
+  // 新しい版で作られた・壊れた値でも消さないよう、ここでは中身を決めつけず、読むときに readMap で確かめる
+  map?: unknown;
 }
 
 export const isHtml = (path: string) => /\.html?$/i.test(path);

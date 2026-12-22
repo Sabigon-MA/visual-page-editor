@@ -5,7 +5,8 @@ import { create } from 'zustand';
 import { parseCss, type CssSheet, type StyleState } from '../doc/css';
 import { nodeStartingAt, parseHtml, type HDoc } from '../doc/html';
 import type { Scope } from '../doc/styleEdit';
-import { isCss, isHtml, pageList, type DocProject } from '../doc/types';
+import { isCss, isHtml, pageList, type DocMeta, type DocProject } from '../doc/types';
+import { readMap, removeKeys, renameKey, type MapData } from '../doc/map';
 import { loadPrefs, logActivity, putProject, savePrefs } from './docStorage';
 import { SaveQueue, type SaveError, type SaveStatus } from './saveQueue';
 import { cleanupRetired, scanRefs } from '../doc/assetRefs';
@@ -24,17 +25,40 @@ export type LeftPanel = 'add' | 'pages' | 'layers' | 'files' | 'theme';
 // right：キャンバスの右に並べる／tab：右のパネルで Style Trace と切り替える（キャンバスを広く使える）／float：浮かせる
 export type CodeMode = 'right' | 'tab' | 'float';
 export type Pin = 'none' | 'bottom' | 'side';
-export type ChangeOrigin = 'canvas' | 'code' | 'history' | 'page';
+export type ChangeOrigin = 'canvas' | 'code' | 'history' | 'page' | 'map';
+export type Workspace = 'editor' | 'map';
+// 自動整列の前の表示位置と倍率（元に戻すときに一緒に戻す）
+export interface MapViewPos {
+  x: number;
+  y: number;
+  z: number;
+}
 
 export interface FileError {
   message: string;
   offset: number;
 }
 
+// 元に戻す／やり直すの 1 回分。Editor と Map で 1 本の履歴を使う（Map の作業情報とページの並び順も一緒に戻す）
 interface Snapshot {
   files: Record<string, string>;
   page: string;
   selected: string[];
+  map: unknown; // DocMeta.map（そのままの値）
+  order: string[] | undefined; // DocMeta.pageOrder
+  // この状態から次の状態にした操作（通知に出す）。どちらの画面の操作か
+  label?: string;
+  ws?: Workspace;
+  view?: MapViewPos; // 自動整列の前の表示
+}
+
+// 直前に元に戻した／やり直した操作（画面が通知を出す）
+export interface HistoryNote {
+  dir: 'undo' | 'redo';
+  label?: string;
+  ws?: Workspace;
+  view?: MapViewPos;
+  seq: number;
 }
 
 interface Layout {
@@ -55,6 +79,8 @@ interface Layout {
 
 export interface StudioState extends Layout {
   screen: 'home' | 'editor';
+  workspace: Workspace; // 編集画面の中の Editor／Map
+  historyNote: HistoryNote | null;
   project: DocProject | null;
   page: string;
   selected: string[];
@@ -77,6 +103,9 @@ export interface StudioState extends Layout {
   good: Record<string, string>; // 最後に正しく読めた中身（エラーの間はこれを表示する）
   past: Snapshot[];
   future: Snapshot[];
+  // 編集の回数（元に戻す履歴に関わる変更のたびに増える。ズーム・選択では増えない）。
+  // 通知の「元に戻す」が、出したときの操作をまだ指しているかを確かめるのに使う
+  editRev: number;
   saveState: SaveStatus;
   saveSession: number; // 今開いている制作物の保存の回（前の回の保存の結果を混ぜないため）
   saveRetrying: boolean;
@@ -93,8 +122,14 @@ export interface StudioState extends Layout {
   select(paths: string[]): void;
   setHover(path: string | null): void;
   // ファイルを書き換える。key が直前の変更と同じなら、元に戻すときに1回にまとめる（ドラッグ・入力中など）
-  applyFiles(files: Record<string, string>, opts?: { origin?: ChangeOrigin; key?: string; select?: { offset: number } | string[]; remove?: string[] }): void;
-  renameFile(from: string, to: string): void;
+  // map：Map の情報も同じ 1 回の変更として書き換える（読める Map 情報があるときだけ）。order：ページの並び順も変える。label：履歴の通知に出す名前
+  applyFiles(files: Record<string, string>, opts?: { origin?: ChangeOrigin; key?: string; select?: { offset: number } | string[]; remove?: string[]; map?: (m: MapData) => MapData; order?: string[]; label?: string }): void;
+  // ファイル名を変える。changes（ほかのファイルのリンクの書き換え）・Map 情報・並び順と合わせて、1 回の変更にする
+  renameFile(from: string, to: string, changes?: Record<string, string>): void;
+  // Map の作業情報を書き換える（1 回の元に戻すになる）。view：自動整列の前の表示（元に戻すときに戻す）
+  // force：読めない Map 情報を、利用者がはっきり選んで作り直すときだけ
+  applyMap(map: MapData, opts: { label: string; key?: string; view?: MapViewPos; force?: boolean }): void;
+  setWorkspace(w: Workspace): void;
   setAsset(path: string, dataUrl: string | null): void;
   // 素材をまとめて置き換える（名前の変更など）。元に戻す履歴には入れない
   setAssets(assets: Record<string, string>, retired: Record<string, string>): void;
@@ -115,6 +150,15 @@ export interface StudioState extends Layout {
 }
 
 const HISTORY_LIMIT = 200;
+let noteSeq = 0;
+
+// 読める Map 情報があるときだけ書き換える（まだ無い・新しい版・壊れているときは、そのまま残す）
+function editMap(meta: DocMeta, fn: (m: MapData) => MapData): DocMeta {
+  const r = readMap(meta.map);
+  if (r.kind !== 'ok') return meta;
+  const next = fn(r.data);
+  return next === r.data ? meta : { ...meta, map: next };
+}
 const MERGE_MS = 1500;
 let lastKey: string | null = null;
 let lastTime = 0;
@@ -238,15 +282,24 @@ export const useStudio = create<StudioState>()((set, get) => {
     savePrefs({ workspace: ws, lastProject: s.project.id });
   };
 
-  const snapshot = (): Snapshot => {
+  const snapshot = (label?: string, view?: MapViewPos): Snapshot => {
     const s = get();
-    return { files: s.project!.files, page: s.page, selected: s.selected };
+    return { files: s.project!.files, page: s.page, selected: s.selected, map: s.project!.meta.map, order: s.project!.meta.pageOrder, label, ws: s.workspace, view };
+  };
+  // 履歴の写しを今の制作物に戻す（Map の情報と並び順も戻す）
+  const restoreMeta = (meta: DocMeta, snap: Snapshot): DocMeta => {
+    const m = { ...meta, pageOrder: snap.order, map: snap.map };
+    if (snap.order === undefined) delete m.pageOrder;
+    if (snap.map === undefined) delete m.map;
+    return m;
   };
 
   return {
     ...DEFAULT_LAYOUT,
     ...savedLayout,
     screen: 'home',
+    workspace: 'editor',
+    historyNote: null,
     project: null,
     page: 'index.html',
     selected: [],
@@ -269,6 +322,7 @@ export const useStudio = create<StudioState>()((set, get) => {
     good: {},
     past: [],
     future: [],
+    editRev: 0,
     saveState: 'saved',
     saveError: null,
     saveSession: 0,
@@ -295,7 +349,7 @@ export const useStudio = create<StudioState>()((set, get) => {
       const session = projectSaves.open(opened);
       set({
         saveSession: session, saveError: null, saveRetrying: false,
-        screen: 'editor', project: p, page, selected: [], hover: null, activeFile, openFiles: openFiles.length ? openFiles : [activeFile],
+        screen: 'editor', workspace: 'editor', historyNote: null, project: p, page, selected: [], hover: null, activeFile, openFiles: openFiles.length ? openFiles : [activeFile],
         cursor: null, past: [], future: [], errors, good, saveState: 'saved', editingText: null, preview: false, lastChange: null, quickOpen: false, cropping: null, altReview: null, trayAsset: null,
       });
       if (cleaned) projectSaves.change(session, p);
@@ -317,7 +371,7 @@ export const useStudio = create<StudioState>()((set, get) => {
       const open = get().project;
       if (open) releaseAssetUrls(editScope(open.id));
       projectSaves.close(get().saveSession);
-      set({ screen: 'home', project: null, selected: [], preview: false, saveSession: 0, saveState: 'saved', saveError: null, saveRetrying: false, past: [], future: [] });
+      set({ screen: 'home', workspace: 'editor', project: null, selected: [], preview: false, saveSession: 0, saveState: 'saved', saveError: null, saveRetrying: false, past: [], future: [] });
     },
 
     setPage(page) {
@@ -352,7 +406,14 @@ export const useStudio = create<StudioState>()((set, get) => {
       if (Object.keys(changes).every((f) => p.files[f] === changes[f]) && !opts.remove?.length) return;
       const now = Date.now();
       const merge = opts.origin !== 'history' && opts.key != null && opts.key === lastKey && now - lastTime < MERGE_MS;
-      const past = merge ? s.past : [...s.past, snapshot()].slice(-HISTORY_LIMIT);
+      const past = merge ? s.past : [...s.past, snapshot(opts.label)].slice(-HISTORY_LIMIT);
+      // 消したページ・新しく作ったページの Map 情報を外す（同じ名前で作り直しても、前のページの配置や所属が混ざらないように）
+      const removed = (opts.remove ?? []).filter(isHtml);
+      const created = Object.keys(changes).filter((f) => isHtml(f) && p.files[f] === undefined);
+      let meta: DocMeta = { ...p.meta, updatedAt: now };
+      if (opts.order) meta.pageOrder = opts.order;
+      if (removed.length || created.length) meta = editMap(meta, (m) => removeKeys(m, [...removed, ...created]));
+      if (opts.map) meta = editMap(meta, opts.map);
       lastKey = opts.key ?? null;
       lastTime = now;
       const { errors, good } = checkAll(files, s.good);
@@ -368,27 +429,30 @@ export const useStudio = create<StudioState>()((set, get) => {
       }
       const openFiles = s.openFiles.filter((f) => files[f] !== undefined);
       set({
-        project: { ...p, files, meta: { ...p.meta, updatedAt: now } }, past, future: [], errors, good, selected,
+        project: { ...p, files, meta }, past, future: [], editRev: s.editRev + 1, errors, good, selected,
         openFiles: openFiles.length ? openFiles : [s.page], activeFile: files[s.activeFile] !== undefined ? s.activeFile : s.page,
       });
       scheduleSave();
     },
 
-    renameFile(from, to) {
+    renameFile(from, to, changes = {}) {
       const s = get();
       const p = s.project;
       if (!p || p.files[from] === undefined || p.files[to] !== undefined) return;
       const files: Record<string, string> = {};
-      for (const [k, v] of Object.entries(p.files)) files[k === from ? to : k] = v;
+      for (const [k, v] of Object.entries({ ...p.files, ...changes })) files[k === from ? to : k] = v;
       const order = p.meta.pageOrder?.map((x) => (x === from ? to : x));
+      // 古い Map 情報に同じ名前（to）が残っていたら外してから、キーを付け替える
+      const meta = editMap({ ...p.meta, pageOrder: order, lastPage: p.meta.lastPage === from ? to : p.meta.lastPage, updatedAt: Date.now() }, (m) => renameKey(removeKeys(m, [to]), from, to));
+      if (order === undefined) delete meta.pageOrder;
+      const { errors, good } = checkAll(files, Object.fromEntries(Object.entries(s.good).map(([k, v]) => [k === from ? to : k, v])));
       set({
-        project: { ...p, files, meta: { ...p.meta, pageOrder: order, lastPage: p.meta.lastPage === from ? to : p.meta.lastPage, updatedAt: Date.now() } },
-        past: [...s.past, snapshot()].slice(-HISTORY_LIMIT), future: [],
+        project: { ...p, files, meta },
+        past: [...s.past, snapshot(`${from} の名前の変更`)].slice(-HISTORY_LIMIT), future: [], editRev: s.editRev + 1,
         page: s.page === from ? to : s.page,
         activeFile: s.activeFile === from ? to : s.activeFile,
         openFiles: s.openFiles.map((f) => (f === from ? to : f)),
-        good: Object.fromEntries(Object.entries(s.good).map(([k, v]) => [k === from ? to : k, v])),
-        errors: Object.fromEntries(Object.entries(s.errors).map(([k, v]) => [k === from ? to : k, v])),
+        good, errors,
       });
       lastKey = null;
       scheduleSave();
@@ -433,7 +497,8 @@ export const useStudio = create<StudioState>()((set, get) => {
       lastKey = null;
       const { errors, good } = checkAll(prev.files, s.good);
       set({
-        project: { ...s.project, files: prev.files }, past: s.past.slice(0, -1), future: [snapshot(), ...s.future].slice(0, HISTORY_LIMIT),
+        historyNote: { dir: 'undo', label: prev.label, ws: prev.ws, view: prev.view, seq: ++noteSeq },
+        project: { ...s.project, files: prev.files, meta: restoreMeta(s.project.meta, prev) }, past: s.past.slice(0, -1), future: [{ ...snapshot(prev.label), ws: prev.ws, view: prev.view }, ...s.future].slice(0, HISTORY_LIMIT), editRev: s.editRev + 1,
         page: prev.files[prev.page] !== undefined ? prev.page : s.page, selected: prev.selected, errors, good, editingText: null, lastChange: null,
         openFiles: s.openFiles.filter((f) => prev.files[f] !== undefined),
         activeFile: prev.files[s.activeFile] !== undefined ? s.activeFile : prev.page,
@@ -448,12 +513,35 @@ export const useStudio = create<StudioState>()((set, get) => {
       lastKey = null;
       const { errors, good } = checkAll(next.files, s.good);
       set({
-        project: { ...s.project, files: next.files }, past: [...s.past, snapshot()], future: s.future.slice(1),
+        historyNote: { dir: 'redo', label: next.label, ws: next.ws, seq: ++noteSeq },
+        project: { ...s.project, files: next.files, meta: restoreMeta(s.project.meta, next) }, past: [...s.past, { ...snapshot(next.label), ws: next.ws, view: next.view }], future: s.future.slice(1), editRev: s.editRev + 1,
         page: next.files[next.page] !== undefined ? next.page : s.page, selected: next.selected, errors, good, editingText: null, lastChange: null,
         openFiles: s.openFiles.filter((f) => next.files[f] !== undefined),
         activeFile: next.files[s.activeFile] !== undefined ? s.activeFile : next.page,
       });
       scheduleSave();
+    },
+
+    applyMap(map, opts) {
+      const s = get();
+      const p = s.project;
+      if (!p) return;
+      const kind = readMap(p.meta.map).kind;
+      if (kind !== 'none' && kind !== 'ok' && !opts.force) return; // 新しい版・壊れた情報は書き換えない
+      const now = Date.now();
+      const merge = opts.key != null && opts.key === lastKey && now - lastTime < MERGE_MS;
+      lastKey = opts.key ?? null;
+      lastTime = now;
+      set({
+        project: { ...p, meta: { ...p.meta, map, updatedAt: now } },
+        past: merge ? s.past : [...s.past, snapshot(opts.label, opts.view)].slice(-HISTORY_LIMIT), future: [], editRev: s.editRev + 1,
+      });
+      scheduleSave();
+    },
+
+    setWorkspace(w) {
+      if (get().workspace === w || !get().project) return;
+      set({ workspace: w, editingText: null, cropping: null, quickOpen: false, preview: false });
     },
 
     setLayout(patch) {

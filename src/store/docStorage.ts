@@ -86,6 +86,8 @@ export interface StudioPrefs {
   lastProject?: string;
   layout?: Record<string, unknown>;
   workspace?: Record<string, { page?: string; activeFile?: string; openFiles?: string[]; cursor?: { file: string; offset: number } | null }>;
+  // Map の表示の状態（制作物ごと）：開いていたタブ・選択・表示位置と倍率・たたんだグループ・パネル。編集の履歴と制作物には入れない
+  map?: Record<string, Record<string, unknown>>;
 }
 
 export function loadPrefs(): StudioPrefs {

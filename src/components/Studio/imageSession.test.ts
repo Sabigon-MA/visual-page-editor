@@ -17,6 +17,7 @@ vi.mock('../common/Toast', () => ({
     toasts.push(m);
     if (a) actions.push(a);
   },
+  useToast: { getState: () => ({ hide: () => {}, checkAction: () => {} }) },
 }));
 
 const { useStudio, docOf } = await import('../../store/studio');
