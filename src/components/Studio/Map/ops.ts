@@ -1,14 +1,14 @@
 // Map の操作（ツールバー・一覧・詳細・キーボードから共通に使う）。
 // 構想ページ・メモ・グループ・親子は Map の中だけの情報で、HTML は変えない。
 // 実際のページの追加・複製・削除・改名は、Editor と同じ処理（actions.ts）を使う
-import { CARD_W, CONCEPT_H, MEMO_H, MEMO_W, arrange, conceptKey, freeSpot, isConceptKey, mapId, packGroup, removeKeys, setGroup, type MapData } from '../../../doc/map';
+import { CARD_H, CARD_W, CONCEPT_H, MEMO_H, MEMO_W, arrange, cardH, conceptKey, freeSpot, isConceptKey, mapId, overlapsOthers, packGroup, removeKeys, setGroup, type MapData } from '../../../doc/map';
 import { useMapView } from '../../../store/mapView';
 import { useStudio } from '../../../store/studio';
 import { promptDialog } from '../../Dialog/confirm';
 import { toast } from '../../common/Toast';
 import { addPage, deletePage, duplicatePage, renamePage } from '../actions';
 import { undoAction } from '../undoToast';
-import { commitMap, groupKey, isGroupKey, isMemoKey, memoKey, type MapModel } from './model';
+import { commitMap, groupKey, isGroupKey, isMemoKey, mapModelOf, memoKey, type MapModel } from './model';
 
 const st = () => useStudio.getState();
 const mv = () => useMapView.getState();
@@ -37,13 +37,38 @@ function spot(model: MapModel, w: number, h: number): { x: number; y: number } {
   return freeSpot(model.map, at, w, h);
 }
 
+// カードをほかのカードに重ねて置いたら、重ならない場所を提案する（押したときだけ動かす。1 回の元に戻すで戻る）
+export function suggestFreeSpot(key: string) {
+  const s = useStudio.getState();
+  if (!s.project) return;
+  const model = mapModelOf(s.project);
+  const p = model.map.pos[key];
+  if (!p || model.readOnly || !overlapsOthers(model.map, key)) return;
+  const spot = freeSpot(model.map, p, CARD_W, cardH(key), new Set([key]));
+  const { editRev, saveSession } = s;
+  const alive = () => {
+    const t = useStudio.getState();
+    return t.editRev === editRev && t.saveSession === saveSession;
+  };
+  toast('ほかのカードと重なっています', {
+    label: '重ならない場所へずらす',
+    alive,
+    run: () => {
+      if (!alive()) return;
+      if (commitMap(mapModelOf(useStudio.getState().project!), (m) => ({ ...m, pos: { ...m.pos, [key]: spot } }), 'カードを重ならない場所へずらす')) toast('重ならない場所へずらしました', undoAction());
+    },
+  });
+}
+
 export function select(key: string) {
   mv().select([key]);
   useMapView.setState({ reveal: { key, seq: (mv().reveal?.seq ?? 0) + 1 } });
 }
 
-export async function addRealPage() {
-  const file = await addPage();
+// 新しいページは、選んでいるカードの近く（選んでいなければ見ている所）の空いた場所に置く
+export async function addRealPage(model: MapModel) {
+  const at = model.readOnly ? null : spot(model, CARD_W, CARD_H);
+  const file = await addPage(at ? { at: (f) => (m) => ({ ...m, pos: { ...m.pos, [f]: at } }), mapBase: model.map } : undefined);
   if (file) select(file);
 }
 
@@ -82,7 +107,7 @@ export async function groupSelection(model: MapModel) {
     const packed = packGroup(next, members);
     moved = packed.moved;
     return packed.map;
-  }, `グループ「${name.trim()}」の作成`);
+  }, `グループ「${name.trim()}」の作成`, { view: mv().view ?? undefined });
   if (!ok) return;
   mv().select([groupKey(id)]);
   if (moved) {

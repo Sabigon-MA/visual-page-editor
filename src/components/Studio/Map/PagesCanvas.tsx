@@ -1,7 +1,7 @@
 // Pages のキャンバス：ページのカード（縮小画像）・グループの枠・親子の線・リンクの矢印・メモ。
 // カードを動かしても、所属・親子・ファイル名・HTML のリンクは変えない（配置だけを変える）
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type PointerEvent as RPointerEvent } from 'react';
-import { CARD_H, CARD_W, CONCEPT_H, MEMO_H, MEMO_W, cardH, groupBox, type MapData } from '../../../doc/map';
+import { CARD_H, CARD_W, CONCEPT_H, MEMO_H, MEMO_W, cardH, groupBox, intrudersOf, type MapData } from '../../../doc/map';
 import { renderPage } from '../../../doc/render';
 import { assetUrlFor, editScope } from '../../../doc/assetUrls';
 import { useStudio } from '../../../store/studio';
@@ -9,13 +9,18 @@ import { useMapView, type LinkLines } from '../../../store/mapView';
 import { ICONS } from '../../Shell/icons';
 import { Icon } from '../../common/Fields';
 import { commitMap, groupKey, isGroupKey, isMemoKey, memoKey, type MapModel } from './model';
-import { matches, openInEditor } from './ops';
+import { matches, openInEditor, select, suggestFreeSpot } from './ops';
 import { useToastAbove } from './toastLift';
+import { startView } from './viewFit';
 import m from './Map.module.css';
 
 const Z_MIN = 0.15;
 const Z_MAX = 2;
 const clampZ = (z: number) => Math.min(Z_MAX, Math.max(Z_MIN, z));
+// 文字が読める最小の倍率（最初の表示に使う）と、これより小さいとカードを「名前と状態」だけにする倍率。
+// どちらもカードの位置と大きさは変えない
+const READABLE = 0.7;
+const FAR = 0.5;
 
 // ページの縮小画像（ホームと同じ描き方。スクリプトは動かさない）
 export function PageThumb({ file, width, height }: { file: string; width: number; height: number }) {
@@ -56,6 +61,7 @@ export function PagesCanvas({ model }: { model: MapModel }) {
   const q = useMapView((s) => s.q);
   const fitSeq = useMapView((s) => s.fitSeq);
   const reveal = useMapView((s) => s.reveal);
+  const hotLink = useMapView((s) => s.hotLink);
   const mv = useMapView.getState;
   const [drag, setDrag] = useState<Drag | null>(null);
   const [panning, setPanning] = useState(false);
@@ -64,19 +70,23 @@ export function PagesCanvas({ model }: { model: MapModel }) {
   const keys = model.nodes.map((n) => n.key);
 
   // 全体が見えるように合わせる
-  const fitNow = () => {
+  // 最初に開いたときは、全体が小さくなりすぎるなら、文字が読める倍率でトップページの周りを見せる
+  const fitNow = (start = false) => {
     const el = vp.current;
     const b = bounds(model.map, keys);
     if (!el || !b) return;
     const W = el.clientWidth;
     const H = el.clientHeight;
     const z = clampZ(Math.min(1, (W - 60) / b.w, (H - 90) / b.h));
-    mv().patch({ view: { x: (W - b.w * z) / 2 - b.x * z, y: Math.max(16, (H - 50 - b.h * z) / 2) - b.y * z, z } });
+    const fit = { x: (W - b.w * z) / 2 - b.x * z, y: Math.max(16, (H - 50 - b.h * z) / 2) - b.y * z, z };
+    const tk = model.map.pos['index.html'] ? 'index.html' : keys.find((k) => model.map.pos[k]);
+    const top = tk ? { ...model.map.pos[tk], w: CARD_W, h: cardH(tk) } : null;
+    mv().patch({ view: start ? startView(b, top, W, READABLE, fit) : fit });
   };
   // 表示位置がまだないときだけ合わせる（開き直したときは前回の表示位置を使う）。
   // 判定は最新の状態で行う（描いた時点の値だと、読み込んだ表示位置を上書きしてしまうことがある）
   useLayoutEffect(() => {
-    if (!mv().view) fitNow();
+    if (!mv().view) fitNow(true);
   }, [view === null]);
   // 「全体」を押したときだけ合わせる（Editor から戻って描き直したときには合わせない）
   const fitDone = useRef(fitSeq);
@@ -180,11 +190,12 @@ export function PagesCanvas({ model }: { model: MapModel }) {
     if (!d || !d.moved) return;
     const ks = new Set(d.keys);
     const r = (n: number) => Math.round(n);
-    commitMap(model, (map) => ({
+    const ok = commitMap(model, (map) => ({
       ...map,
       pos: Object.fromEntries(Object.entries(map.pos).map(([k, p]) => [k, ks.has(k) ? { x: r(p.x + d.dx), y: r(p.y + d.dy) } : p])),
       memos: map.memos.map((x) => (ks.has(memoKey(x.id)) ? { ...x, x: r(x.x + d.dx), y: r(x.y + d.dy) } : x)),
     }), d.keys.length > 1 ? `${d.keys.length} 枚のカードの移動` : isMemoKey(d.keys[0]) ? 'メモの移動' : 'カードの移動');
+    if (ok && d.keys.length === 1 && !isMemoKey(d.keys[0])) suggestFreeSpot(d.keys[0]);
   };
   const dragProps = { onPointerMove: onDragMove, onPointerUp: onDragUp, onPointerCancel: () => setDrag(null) };
 
@@ -206,8 +217,10 @@ export function PagesCanvas({ model }: { model: MapModel }) {
     const my = (y1 + y2) / 2;
     return <path key={`t${c}`} d={`M${x1},${y1} C${x1},${my} ${x2},${my} ${x2},${y2}`} stroke="#a9a4bd" strokeWidth={1.6} fill="none" />;
   });
+  // 右の詳細のリンクの行で選んだ線は、線の表示の設定にかかわらず出し、いちばん上に太く描く
   const linkLines = model.links
-    .filter((l) => !l.broken && showLink(l.from, l.to, lines))
+    .filter((l) => !l.broken && (showLink(l.from, l.to, lines) || hotLink === `${l.from}>${l.to}`))
+    .sort((a, b) => Number(hotLink === `${a.from}>${a.to}`) - Number(hotLink === `${b.from}>${b.to}`))
     .map((l) => {
       const a = box(l.from);
       const b = box(l.to);
@@ -223,11 +236,13 @@ export function PagesCanvas({ model }: { model: MapModel }) {
       const y2 = b.y + b.h / 2 + off;
       const c = same ? 48 + Math.abs(y2 - y1) / 6 : Math.max(40, Math.abs(x2 - x1) / 2);
       const c2 = same ? -c : right ? c : -c;
-      const hot = selPages.has(l.from) || selPages.has(l.to);
-      return <path key={`l${l.from}>${l.to}`} d={`M${x1},${y1} C${x1 + (right ? c : -c)},${y1} ${x2 - c2},${y2} ${x2},${y2}`} stroke={hot ? '#4338ca' : '#b4aee6'} strokeWidth={hot ? 1.8 : 1.2} fill="none" markerEnd={hot ? 'url(#mapArrowHot)' : 'url(#mapArrow)'} />;
+      const one = hotLink === `${l.from}>${l.to}`;
+      const hot = one || (!hotLink && (selPages.has(l.from) || selPages.has(l.to)));
+      return <path key={`l${l.from}>${l.to}`} d={`M${x1},${y1} C${x1 + (right ? c : -c)},${y1} ${x2 - c2},${y2} ${x2},${y2}`} stroke={hot ? '#4338ca' : '#b4aee6'} strokeWidth={one ? 3.5 / Math.max(0.5, v.z) : hot ? 1.8 : 1.2} fill="none" markerEnd={hot ? 'url(#mapArrowHot)' : 'url(#mapArrow)'} />;
     });
 
   const showThumb = v.z >= 0.3;
+  const far = v.z < FAR;
   const dim = (k: string) => !!q.trim() && !matches(model, k, q);
   const selected = new Set(sel);
 
@@ -253,6 +268,11 @@ export function PagesCanvas({ model }: { model: MapModel }) {
               <div className={m.groupHead} onPointerDown={(e) => startDrag(e, k, g.members)} {...dragProps} title="グループ（Map の中だけの整理）。見出しをドラッグすると、まとめて動かせます">
                 <Icon path={ICONS.group} size={13} />
                 {g.name} <span className={m.n}>{g.members.length}</span>
+                {intrudersOf(model.map, g.members).length > 0 && (
+                  <span className={`${m.badge} ${m.warn}`} title="グループに入っていないカードが枠の中に見えます。グループを選ぶと、詰めて並べ直せます">
+                    ⚠ ほかのカード
+                  </span>
+                )}
               </div>
             </div>
           );
@@ -287,6 +307,15 @@ export function PagesCanvas({ model }: { model: MapModel }) {
               onDoubleClick={() => (n.file ? openInEditor(n.file) : mv().patch({ right: true, focusSeq: mv().focusSeq + 1 }))}
               title={n.file ? `${n.name}（${n.file}）\nダブルクリックで Editor で開く` : `構想ページ「${n.name}」（まだ HTML はありません）`}
             >
+              {far ? (
+                <div className={m.far} style={{ fontSize: 13 / v.z }}>
+                  <b>{concept ? `構想：${n.name}` : n.name}</b>
+                  {n.key === 'index.html' && <span>⌂ トップ</span>}
+                  {n.file && <span>→ {model.outCount.get(n.file) ?? 0}　← {model.inCount.get(n.file) ?? 0}</span>}
+                  {broken > 0 && <span className={m.farWarn}>⚠ リンク切れ {broken}</span>}
+                </div>
+              ) : (
+              <>
               {concept ? (
                 <div className={`${m.thumb} ${m.thumbEmpty}`} style={{ height: 40, borderStyle: 'dashed' }}>HTML はまだありません</div>
               ) : (
@@ -311,6 +340,8 @@ export function PagesCanvas({ model }: { model: MapModel }) {
               ) : (
                 <div className={m.cardFile}>構想（HTML・リンクには影響しません）</div>
               )}
+              </>
+              )}
             </div>
           );
         })}
@@ -334,7 +365,8 @@ export function PagesCanvas({ model }: { model: MapModel }) {
           );
         })}
       </div>
-      <ZoomBar onFit={fitNow} vpRef={vp} />
+      {!drag?.moved && <EdgeTags model={model} map={dm} view={v} sel={selPages} vpRef={vp} />}
+      <ZoomBar onFit={() => fitNow()} vpRef={vp} />
       {!keys.length && <div className={m.notice} style={{ position: 'absolute', left: 20, top: 20 }}>この制作物には HTML のページがありません。</div>}
     </div>
   );
@@ -394,3 +426,52 @@ function ZoomBar({ onFit, vpRef }: { onFit(): void; vpRef: React.RefObject<HTMLD
   );
 }
 
+// 選んだページのリンクの相手が画面の外にあるとき、画面の端にその名前の札を出す（押すとそこへ移る）
+function EdgeTags({ model, map, view, sel, vpRef }: { model: MapModel; map: MapData; view: { x: number; y: number; z: number }; sel: Set<string>; vpRef: React.RefObject<HTMLDivElement | null> }) {
+  const [size, setSize] = useState<{ w: number; h: number } | null>(null);
+  useEffect(() => {
+    const el = vpRef.current;
+    if (!el) return;
+    const ro = new ResizeObserver(() => setSize({ w: el.clientWidth, h: el.clientHeight }));
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [vpRef]);
+  if (!size || !sel.size || sel.size > 3) return null;
+  const { w: W, h: H } = size;
+  const seen = new Set<string>();
+  const tags: { key: string; text: string; x: number; y: number }[] = [];
+  const slots = new Map<string, number>();
+  for (const l of model.links) {
+    if (l.broken) continue;
+    const out = sel.has(l.from);
+    const other = out ? l.to : l.from;
+    if ((!out && !sel.has(l.to)) || sel.has(other) || seen.has(`${out}${other}`)) continue;
+    const p = map.pos[other];
+    if (!p) continue;
+    const r = { x: p.x * view.z + view.x, y: p.y * view.z + view.y, w: CARD_W * view.z, h: cardH(other) * view.z };
+    if (r.x + r.w > 0 && r.x < W && r.y + r.h > 0 && r.y < H - 60) continue; // 見えている
+    seen.add(`${out}${other}`);
+    const x = Math.min(W - 170, Math.max(8, r.x + r.w / 2 - 60));
+    const side = r.y + r.h <= 0 ? 'top' : r.y >= H - 60 ? 'bottom' : r.x + r.w <= 0 ? 'left' : 'right';
+    let y = Math.min(H - 110, Math.max(8, r.y + r.h / 2 - 12));
+    if (side === 'top') y = 8;
+    if (side === 'bottom') y = H - 110;
+    // 同じ所に重なる札は少しずつずらす
+    const slot = `${side}:${side === 'top' || side === 'bottom' ? Math.round(x / 140) : Math.round(y / 30)}`;
+    const n = slots.get(slot) ?? 0;
+    slots.set(slot, n + 1);
+    if (side === 'top' || side === 'bottom') y += (side === 'top' ? 1 : -1) * n * 28;
+    else y += n * 28;
+    tags.push({ key: other, text: `${out ? '→' : '←'} ${model.byKey.get(other)?.name ?? other}`, x: side === 'left' ? 8 : side === 'right' ? W - 170 : x, y });
+    if (tags.length >= 12) break;
+  }
+  return (
+    <>
+      {tags.map((t) => (
+        <button key={t.text} type="button" className={m.edgeTag} style={{ left: t.x, top: t.y }} onPointerDown={(e) => e.stopPropagation()} onClick={() => select(t.key)} title={`画面の外にある「${model.byKey.get(t.key)?.name ?? t.key}」へ移る`}>
+          {t.text}
+        </button>
+      ))}
+    </>
+  );
+}

@@ -9,7 +9,7 @@ import { appendToHead, escapeText, insertNode, moveNode, nodeHtml, removeNode, s
 import { pageHtml } from '../../doc/samples';
 import { missingCss, type Snippet } from '../../doc/snippets';
 import { isHtml, pageList, resolvePath, type DocProject } from '../../doc/types';
-import { dirOf, placeCopy, renameHref } from '../../doc/map';
+import { dirOf, placeCopy, renameHref, type MapData } from '../../doc/map';
 import { logActivity } from '../../store/docStorage';
 import { blockedBy, docOf, pageDoc, useStudio } from '../../store/studio';
 import { choiceDialog, promptDialog } from '../Dialog/confirm';
@@ -181,7 +181,8 @@ function slugify(name: string): string {
 }
 
 // 作ったファイル名を返す（やめたときは null）
-export async function addPage(): Promise<string | null> {
+// place：Map から追加するときの置き場所（ファイルと同じ 1 回の変更で Map 情報に書く。元に戻すと両方戻る）
+export async function addPage(place?: { at: (file: string) => (m: MapData) => MapData; mapBase: MapData }): Promise<string | null> {
   const s = st();
   const name = await promptDialog({ title: '新しいページ', message: 'ページの名前と、ファイル名（英数字）を決めます。', input: { label: 'ページの名前', value: '新しいページ' } });
   if (!name) return null;
@@ -200,7 +201,7 @@ export async function addPage(): Promise<string | null> {
   const html = pageHtml(name, `  <main class="section">\n    <h1>${escapeText(name)}</h1>\n  </main>`).replace('<link rel="stylesheet" href="css/style.css">', links || '<link rel="stylesheet" href="css/style.css">');
   // ファイルと並び順を 1 回の変更にする（元に戻すと両方戻る）
   const order = [...pageList(s.project!), file];
-  s.applyFiles({ [file]: html }, { origin: 'page', order, label: `${file} の追加` });
+  s.applyFiles({ [file]: html }, { origin: 'page', order, label: `${file} の追加`, ...(place ? { map: place.at(file), mapBase: place.mapBase } : {}) });
   if (st().workspace === 'editor') st().setPage(file);
   toast(`${file} を作りました`);
   return file;

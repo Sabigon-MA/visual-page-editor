@@ -112,7 +112,7 @@ function PagesPanel() {
           <span className={s.sub}>{p}</span>
         </div>
       ))}
-      <button type="button" className={s.btn} style={{ margin: '10px 4px', width: 'calc(100% - 8px)', justifyContent: 'center' }} onClick={addPage}>
+      <button type="button" className={s.btn} style={{ margin: '10px 4px', width: 'calc(100% - 8px)', justifyContent: 'center' }} onClick={() => void addPage()}>
         ＋ ページを追加
       </button>
     </div>

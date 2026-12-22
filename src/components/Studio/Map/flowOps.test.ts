@@ -23,7 +23,7 @@ const { readMap, emptyMap } = await import('../../../doc/map');
 const { targetOf } = await import('../../../doc/links');
 const { mapModelOf } = await import('./model');
 const { flowModelOf } = await import('./flowModel');
-const { connect, disconnect, applyDraft, removeTent, dirtyDraft, staleDraft } = await import('./flowOps');
+const { connect, disconnect, applyDraft, removeTent, dirtyDraft, staleDraft, selectLink } = await import('./flowOps');
 
 const st = () => useStudio.getState();
 const html = (title: string, body = '') => `<!DOCTYPE html>\n<html><head><title>${title}</title></head><body>\n${body}\n</body></html>`;
@@ -184,6 +184,19 @@ describe('href の下書き', () => {
     expect(dirtyDraft(model(), id)).toBeNull();
     expect(applyDraft(model(), id)).toBe(false);
     expect(files()['index.html']).toBe(INDEX);
+  });
+  it('選択を外すだけなら聞かずに下書きを残し、別のリンクへ移るときは聞く', async () => {
+    const id = link('index.html', '予約', 0).id;
+    useFlowView.getState().patch({ sel: id });
+    draft(id, 'faq.html');
+    expect(await selectLink(model(), null)).toBe(true);
+    expect(useFlowView.getState().sel).toBeNull();
+    expect(useFlowView.getState().drafts[id]?.value).toBe('faq.html');
+    expect(files()['index.html']).toBe(INDEX);
+    useFlowView.getState().patch({ sel: id });
+    answers.choice = ['cancel'];
+    expect(await selectLink(model(), link('index.html', '客室を見る').id)).toBe(false);
+    expect(useFlowView.getState().sel).toBe(id);
   });
   it('別のリンクへつなぐ前に聞き、「編集に戻る」なら何もしない', async () => {
     const id = link('index.html', '予約', 0).id;

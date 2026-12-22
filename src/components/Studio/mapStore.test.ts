@@ -177,6 +177,17 @@ describe('ページの削除・追加・複製', () => {
     expect(st().project!.files['news.html']).toBeUndefined();
     expect(st().project!.meta.pageOrder).toEqual(['index.html', 'about.html', 'rooms.html']);
   });
+  it('Map から追加したページは、指定した場所に置き、ファイルと一緒に 1 回で元に戻せる', async () => {
+    seedMap();
+    answers.prompt = ['news'];
+    const f = await addPage({ at: (file) => (m) => ({ ...m, pos: { ...m.pos, [file]: { x: 40, y: 260 } } }), mapBase: mapOf() });
+    expect(f).toBe('news.html');
+    expect(mapOf().pos['news.html']).toEqual({ x: 40, y: 260 });
+    expect(mapOf().pos['about.html']).toEqual({ x: 300, y: 0 });
+    st().undo();
+    expect(st().project!.files['news.html']).toBeUndefined();
+    expect(mapOf().pos['news.html']).toBeUndefined();
+  });
   it('複製は元のページの隣・同じグループに置く', async () => {
     seedMap();
     const f = await duplicatePage('about.html');

@@ -200,8 +200,12 @@ export function hrefTo(from: string, to: string, hash = ''): string {
 }
 
 // 行き先を別のページに変えたときの href。同じページを選び直したときは、?plan=… や #… を残す
+// （同じページでページの中の場所だけ選び直したときは、?plan=… を残して # だけ替える）
 export function nextHref(item: Pick<LinkItem, 'file' | 'href' | 'to'>, to: string, hash?: string): string {
-  if (hash === undefined && item.href && item.to === to) return item.href;
+  if (item.href && item.to === to) {
+    if (hash === undefined) return item.href;
+    return item.href.replace(/#.*$/, '') + `#${encodeURI(hash)}`;
+  }
   return hrefTo(item.file, to, hash ?? '');
 }
 

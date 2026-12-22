@@ -1,6 +1,6 @@
 // Pages の左（ページ一覧）と右（選んだものの詳細）
 import { useEffect, useRef, useState } from 'react';
-import { conceptKey, descendants, groupOf, setGroup, setParent } from '../../../doc/map';
+import { conceptKey, descendants, groupOf, intrudersOf, packGroup, setGroup, setParent } from '../../../doc/map';
 import { useMapView } from '../../../store/mapView';
 import { ICONS } from '../../Shell/icons';
 import { Icon } from '../../common/Fields';
@@ -10,6 +10,8 @@ import { PageThumb } from './PagesCanvas';
 import { openInFiles } from './filesModel';
 import s from '../Studio.module.css';
 import m from './Map.module.css';
+import { toast } from '../../common/Toast';
+import { undoAction } from '../undoToast';
 
 const mv = () => useMapView.getState();
 
@@ -188,7 +190,7 @@ function Organize({ model, k }: { model: MapModel; k: string }) {
       </label>
       <label className={m.field}>
         グループ（カードの位置は変わりません）
-        <select value={group} onChange={(e) => commitMap(model, (x) => setGroup(x, k, e.target.value || null), e.target.value ? 'グループへの所属の変更' : 'グループから外す')} disabled={model.readOnly}>
+        <select value={group} onChange={(e) => commitMap(model, (x) => setGroup(x, k, e.target.value || null), e.target.value ? 'グループへの所属の変更' : 'グループから外す', { view: mv().view ?? undefined })} disabled={model.readOnly}>
           <option value="">なし</option>
           {model.map.groups.map((g) => (
             <option key={g.id} value={g.id}>
@@ -205,6 +207,14 @@ function LinkList({ model, file }: { model: MapModel; file: string }) {
   const out = model.links.filter((l) => l.from === file);
   const inn = model.links.filter((l) => l.to === file && !l.broken);
   const name = (f: string) => model.byKey.get(f)?.name ?? f;
+  // 行にフォーカス（Tab キー）・ポインターがあるあいだ、その線を 1 本だけ強調する
+  const hot = (key: string) => ({
+    onFocus: () => useMapView.setState({ hotLink: key }),
+    onBlur: () => useMapView.setState({ hotLink: null }),
+    onMouseEnter: () => useMapView.setState({ hotLink: key }),
+    onMouseLeave: () => useMapView.setState({ hotLink: null }),
+  });
+  useEffect(() => () => useMapView.setState({ hotLink: null }), [file]);
   return (
     <>
       <div className={m.sec}>
@@ -213,7 +223,7 @@ function LinkList({ model, file }: { model: MapModel; file: string }) {
         </div>
         {out.length === 0 && <span className={m.hint}>ありません</span>}
         {out.map((l) => (
-          <button key={l.to} type="button" className={m.linkRow} onClick={() => !l.broken && select(l.to)} title={l.broken ? `${l.to} が見つかりません` : `${name(l.to)} を選ぶ`}>
+          <button key={l.to} type="button" className={m.linkRow} {...(l.broken ? {} : hot(`${l.from}>${l.to}`))} onClick={() => !l.broken && select(l.to)} title={l.broken ? `${l.to} が見つかりません` : `${name(l.to)} を選ぶ`}>
             {l.broken ? <span className={`${m.badge} ${m.warn}`}>⚠ リンク切れ</span> : <span>→</span>}
             <span className={m.name}>{l.broken ? l.to : name(l.to)}</span>
             {l.count > 1 && <span className={m.hint}>{l.count} か所</span>}
@@ -226,13 +236,13 @@ function LinkList({ model, file }: { model: MapModel; file: string }) {
         </div>
         {inn.length === 0 && <span className={m.hint}>{file === 'index.html' ? 'ありません（トップページ）' : 'ほかのページからのリンクはありません'}</span>}
         {inn.map((l) => (
-          <button key={l.from} type="button" className={m.linkRow} onClick={() => select(l.from)}>
+          <button key={l.from} type="button" className={m.linkRow} {...hot(`${l.from}>${l.to}`)} onClick={() => select(l.from)}>
             <span>←</span>
             <span className={m.name}>{name(l.from)}</span>
             {l.count > 1 && <span className={m.hint}>{l.count} か所</span>}
           </button>
         ))}
-        <span className={m.hint}>リンクは HTML の &lt;a href&gt; から読み取っています。直すのは Page Flow（開発中）です。</span>
+        <span className={m.hint}>リンクは HTML の &lt;a href&gt; から読み取っています。直すのは Page Flow です。</span>
       </div>
     </>
   );
@@ -335,6 +345,7 @@ function MemoDetail({ model, k }: { model: MapModel; k: string }) {
 function GroupDetail({ model, k }: { model: MapModel; k: string }) {
   const g = model.map.groups.find((x) => groupKey(x.id) === k);
   if (!g) return null;
+  const inside = intrudersOf(model.map, g.members);
   return (
     <div className={m.detail}>
       <TextField k={k} label="グループの名前" value={g.name} onCommit={(v) => v.trim() && commitMap(model, (mp) => ({ ...mp, groups: mp.groups.map((y) => (y.id === g.id ? { ...y, name: v } : y)) }), 'グループの名前の変更', { key: `group:${g.id}` })} readOnly={model.readOnly} />
@@ -348,6 +359,14 @@ function GroupDetail({ model, k }: { model: MapModel; k: string }) {
           </button>
         ))}
       </div>
+      {inside.length > 0 && (
+        <div className={m.notice}>
+          ⚠ グループの枠に、グループに入っていないカードが {inside.length} 枚入って見えます（{inside.slice(0, 3).map((x) => (x.startsWith('m:') ? 'メモ' : model.byKey.get(x)?.name ?? x)).join('、')}{inside.length > 3 ? ' など' : ''}）。
+          <button type="button" className={s.btn} disabled={model.readOnly} onClick={() => commitMap(model, (mp) => packGroup(mp, g.members).map, `グループ「${g.name}」のカードを詰めて並べ直す`) && toast('グループのカードを詰めて並べ直しました', undoAction())} title="グループのカードだけを、ほかのカードと重ならない場所に詰めて並べます（1 回で元に戻せます）">
+            詰めて並べ直す
+          </button>
+        </div>
+      )}
       <div className={m.note}>グループは Map の中だけの整理です。フォルダやファイル名、リンクは変わりません。</div>
       <div className={m.actions}>
         <button type="button" className={`${s.btn} ${m.danger}`} onClick={() => void deleteSelection(model)} title="グループをやめます。中のカードはそのまま残ります">
@@ -368,7 +387,7 @@ function MultiDetail({ model }: { model: MapModel }) {
         <button type="button" className={s.btn} onClick={() => void groupSelection(model)} disabled={!cards.length || model.readOnly}>
           <Icon path={ICONS.group} size={13} /> グループにまとめる
         </button>
-        <button type="button" className={s.btn} onClick={() => commitMap(model, (mp) => cards.reduce((acc, k) => setGroup(acc, k, null), mp), 'グループから外す')} disabled={!cards.length || model.readOnly}>
+        <button type="button" className={s.btn} onClick={() => commitMap(model, (mp) => cards.reduce((acc, k) => setGroup(acc, k, null), mp), 'グループから外す', { view: mv().view ?? undefined })} disabled={!cards.length || model.readOnly}>
           グループから外す
         </button>
       </div>

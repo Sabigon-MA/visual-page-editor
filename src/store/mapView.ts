@@ -23,6 +23,7 @@ interface MapViewState extends MapPrefs {
   fitSeq: number; // 増えたら全体が見えるように合わせる
   focusSeq: number; // 増えたら、選んだものの入力欄へ
   reveal: { key: string; seq: number } | null; // このカードが見える位置へ動かす
+  hotLink: string | null; // 1 本だけ強調する線（'from>to'。右の詳細のリンクの行にフォーカス・ポインターがあるとき。保存しない）
   // 制作物を Map で開いた。初めてなら、覚えている状態（なければ Editor で編集中のページを選んだ状態）にする
   load(projectId: string, editorPage: string): void;
   patch(p: Partial<MapPrefs & { q: string; focusSeq: number }>): void;
@@ -67,12 +68,13 @@ export const useMapView = create<MapViewState>()((set, get) => ({
   fitSeq: 0,
   focusSeq: 0,
   reveal: null,
+  hotLink: null,
   load(projectId, editorPage) {
     if (get().projectId === projectId) return;
     const saved = read(projectId);
     // 1366 幅などでは右のパネルを最初は閉じて、キャンバスを広くする
     const right = saved?.right ?? window.innerWidth >= 1500;
-    set({ ...DEFAULTS, right, ...saved, sel: saved?.sel ?? [editorPage], projectId, q: '', reveal: null });
+    set({ ...DEFAULTS, right, ...saved, sel: saved?.sel ?? [editorPage], projectId, q: '', reveal: null, hotLink: null });
   },
   patch(p) {
     set(p);

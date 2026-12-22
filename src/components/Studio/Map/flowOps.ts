@@ -64,10 +64,12 @@ async function leaveDraft(model: FlowModel, linkId: string | null, what: string)
   return false;
 }
 
-// リンクを選ぶ（下書きがあれば先に聞く）
+// リンクを選ぶ（別のリンクに移るときは、下書きがあれば先に聞く）。
+// 選択を外すだけ（linkId が null）なら聞かない。下書きはリンクごとに残り、一覧・カードの印からまた開ける
 export async function selectLink(model: FlowModel, linkId: string | null, opts: { mode?: FlowMode; reveal?: boolean } = {}): Promise<boolean> {
   const cur = fv().sel;
-  if (cur !== linkId && !(await leaveDraft(model, cur, '別のリンクに移る'))) return false;
+  if (cur !== linkId && linkId !== null && !(await leaveDraft(model, cur, '別のリンクに移る'))) return false;
+  if (cur && linkId === null && dirtyDraft(model, cur)) toast('href の下書きは残しています（まだ HTML には書いていません）。「● 未確定」の印のリンクを選ぶと続けられます');
   const l = linkId ? model.byId.get(linkId) : null;
   fv().patch({ sel: linkId, page: l ? l.file : fv().page, ...(opts.mode ? { mode: opts.mode } : {}) });
   if (l && opts.reveal) revealPage(l.file);

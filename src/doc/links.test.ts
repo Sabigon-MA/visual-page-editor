@@ -124,6 +124,7 @@ describe('相対パス', () => {
     expect(nextHref(l, 'rooms/sea.html')).toBe('rooms/sea.html?plan=summer#price');
     expect(nextHref(l, 'about.html')).toBe('about.html');
     expect(nextHref(l, 'about.html', 'intro')).toBe('about.html#intro');
+    expect(nextHref(l, 'rooms/sea.html', 'access')).toBe('rooms/sea.html?plan=summer#access');
   });
   it('# の候補は id を持つ要素', () => {
     expect(anchorsOf(files['about.html']).map((a) => a.id)).toEqual(['intro']);

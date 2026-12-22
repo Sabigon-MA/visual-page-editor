@@ -148,7 +148,7 @@ function MapToolBar({ model, flow, comp, files }: { model: MapModel; flow: FlowM
         </button>
         {menu && (
           <div className={m.menu} onMouseLeave={() => setMenu(false)}>
-            <button type="button" onClick={closeMenu(addRealPage)}>
+            <button type="button" onClick={closeMenu(() => addRealPage(model))}>
               新しいページ<small>HTML のファイルを作ります（Editor の「ページを追加」と同じ）</small>
             </button>
             <button type="button" onClick={closeMenu(() => addConcept(model))}>
@@ -337,6 +337,11 @@ function MapStatus({ model }: { model: MapModel }) {
       </span>
       <StatusRight>
         {model.readOnly && <span className={s.warnText}>⚠ Map 情報は表示だけ（変更できません）</span>}
+        {model.read.kind === 'none' && (
+          <span title="Map を開いただけでは保存しません。今の並びは自動で決めているため、Editor やコードでページを足すと並び直ることがあります。カードを 1 枚動かす・グループを作るなど、Map を一度変えると、今の並びで保存されます">
+            配置は自動（カードを動かすと固定）
+          </span>
+        )}
       </StatusRight>
     </footer>
   );

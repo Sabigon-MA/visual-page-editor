@@ -33,6 +33,30 @@
   border-color: var(--s-accent);
   box-shadow: 0 0 0 2px var(--s-accent-bg);
 }
+/* 縮小したときのカード（名前と状態の数だけ。文字の大きさは倍率に合わせて JS で決める） */
+.far {
+  display: flex;
+  flex-direction: column;
+  gap: 0.3em;
+  padding: 0.5em 0.6em;
+  min-width: 0;
+  overflow: hidden;
+  line-height: 1.25;
+  cursor: pointer;
+}
+.far b {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  word-break: break-all;
+}
+.far > span {
+  color: var(--s-text2);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
 .head {
   display: flex;
   flex-direction: column;

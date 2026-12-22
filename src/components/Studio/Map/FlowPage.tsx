@@ -2,6 +2,7 @@
 // 描き方はキャンバスと同じ renderPage（スクリプトは動かさない）。要素は data-pe の道筋で HTML のリンクと対応する
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { assetUrlFor, editScope } from '../../../doc/assetUrls';
+import { STATUS_LABEL, type LinkItem } from '../../../doc/links';
 import { renderPage } from '../../../doc/render';
 import { pageList } from '../../../doc/types';
 import { useFlowView } from '../../../store/flowView';
@@ -15,6 +16,18 @@ const fv = () => useFlowView.getState();
 const W = 1280;
 
 const COLORS: Record<string, string> = { ok: '#1d9e75', none: '#9a96ab', broken: '#c2410c', check: '#d18a12', tent: '#7c6fe0' };
+const TAG_ID = '__pe-flow-tag';
+
+// 名札に書く行き先
+function destText(model: FlowModel, l: LinkItem): string {
+  const tent = model.tentOf.get(l.id);
+  if (tent) return `構想：${model.base.byKey.get(tent.to)?.name ?? '構想'}（仮接続）`;
+  if (l.href === null) return '行き先なし';
+  if (l.status === 'broken') return `${l.href}（見つかりません）`;
+  if (l.to) return `${model.base.byKey.get(l.to)?.name ?? l.to}（${l.to}${l.hash ? `#${l.hash}` : ''}${l.status !== 'ok' ? `・${STATUS_LABEL[l.status]}` : ''}）`;
+  return `${l.href}（${STATUS_LABEL[l.status]}）`;
+}
+
 const FRAME_CSS = `[data-flow]{outline:2px dashed var(--fc);outline-offset:2px;cursor:pointer!important;border-radius:2px}
 [data-flow]:hover{outline-style:solid;background-color:rgba(67,56,202,.06)}
 [data-flow-sel]{outline:3px solid #4338ca!important;outline-offset:3px;background-color:rgba(227,155,45,.18)!important}`;
@@ -76,14 +89,22 @@ export function FlowPage({ model }: { model: FlowModel }) {
     const d = frame.current?.contentDocument;
     if (!d) return;
     d.querySelectorAll('[data-flow-sel]').forEach((x) => x.removeAttribute('data-flow-sel'));
+    d.getElementById(TAG_ID)?.remove();
     const id = fv().sel;
     const el = id ? d.querySelector(`[data-flow="${CSS.escape(id)}"]`) : null;
-    if (!el) return;
+    const l = id ? ref.current.model.byId.get(id) : null;
+    if (!el || !l) return;
     el.setAttribute('data-flow-sel', '');
     const sc = box.current;
     const r = el.getBoundingClientRect();
+    // 選んだリンクの下に、文字と行き先の名札を出す（同じ文字のボタンが並んでいても、どれを選んだか分かるように）
+    const z = sc ? Math.min(1, (sc.clientWidth - 32) / W) : 1;
+    const tag = d.createElement('div');
+    tag.id = TAG_ID;
+    tag.textContent = `「${l.text}」→ ${destText(ref.current.model, l)}`;
+    tag.style.cssText = `position:absolute;left:${Math.max(4, r.left + d.defaultView!.scrollX)}px;top:${r.bottom + d.defaultView!.scrollY + 8}px;z-index:2147483647;pointer-events:none;background:#4338ca;color:#fff;font:600 ${12 / z}px/1.4 system-ui,sans-serif;padding:${3 / z}px ${8 / z}px;border-radius:${6 / z}px;white-space:nowrap;max-width:${W - 16}px;overflow:hidden;text-overflow:ellipsis;box-shadow:0 2px 6px rgba(0,0,0,.25)`;
+    d.body?.appendChild(tag);
     if (sc) {
-      const z = Math.min(1, (sc.clientWidth - 32) / W);
       const top = r.top * z + 16;
       if (top < sc.scrollTop + 20 || top > sc.scrollTop + sc.clientHeight - 60) sc.scrollTo({ top: Math.max(0, top - sc.clientHeight / 3) });
     }

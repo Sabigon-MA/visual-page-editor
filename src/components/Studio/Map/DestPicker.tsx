@@ -28,6 +28,13 @@ export function previewTag(item: LinkItem, href: string | null): string | null {
   return out.slice(n.start, n.tagEnd + (out.length - src.length));
 }
 
+// href の「?…」「#…」の部分（なければ空）
+export function droppedParts(href: string): string {
+  const q = /\?[^#]*/.exec(href)?.[0] ?? '';
+  const h = /#.*/.exec(href)?.[0] ?? '';
+  return [q && `「${q}」`, h && `「${h}」`].filter(Boolean).join('と');
+}
+
 export function DestPicker({ model }: { model: FlowModel }) {
   const linkId = useFlowView((x) => x.picker);
   const item = linkId ? model.byId.get(linkId) ?? null : null;
@@ -59,6 +66,8 @@ function Picker({ model, item }: { model: FlowModel; item: LinkItem }) {
   const href = cur && !cur.concept ? nextHref(item, cur.key, hash) : null;
   const after = cur && !cur.concept ? previewTag(item, href) : cur?.concept ? previewTag(item, null) : null;
   const anchors = cur && !cur.concept ? anchorsOf(model.files[cur.key] ?? '', docOf) : [];
+  // 別のページへ付け替えると、今の href の ? と # は引き継がない（同じページなら残す）。何が外れるかを書いておく
+  const dropped = cur && !cur.concept && cur.key !== current && item.href ? droppedParts(item.href) : '';
 
   const choose = async (c: Cand | null, h?: string) => {
     if (!c) return;
@@ -91,9 +100,10 @@ function Picker({ model, item }: { model: FlowModel; item: LinkItem }) {
           <input ref={input} value={q} onChange={(e) => setQ(e.target.value)} placeholder="ページ名・ファイル名で探す（↑↓ で選び、Enter で決定）" aria-label="行き先のページを探す" />
         </div>
         <div className={f.pickerBody}>
+          {/* ポインターを動かしたときだけ候補を選ぶ（開いた直後にポインターの下にある候補で、今の行き先の選択が変わらないように） */}
           <div className={f.cands} role="listbox" aria-label="行き先の候補">
             {cands.map((c, i) => (
-              <button key={c.key} type="button" role="option" className={f.cand} aria-selected={i === at} onMouseEnter={() => setAt(i)} onClick={() => void choose(c, i === at ? hash : undefined)}>
+              <button key={c.key} type="button" role="option" className={f.cand} aria-selected={i === at} onMouseMove={() => i !== at && setAt(i)} onClick={() => void choose(c, i === at ? hash : undefined)}>
                 <span className={f.mini}>{c.concept ? <span style={{ fontSize: 10, color: 'var(--s-text3)', padding: 4, display: 'block' }}>構想</span> : <PageThumb file={c.key} width={72} height={46} />}</span>
                 <span className={f.info}>
                   <b>{c.concept ? `構想：${c.name}` : c.name}</b>
@@ -121,6 +131,14 @@ function Picker({ model, item }: { model: FlowModel; item: LinkItem }) {
               </>
             )}
             {cur?.concept && <div className={f.mono} style={{ fontFamily: 'inherit' }}>構想ページへの仮接続は Map の中だけに残ります。HTML の href は{item.href !== null ? '外します（確認が出ます）' : '書きません'}。</div>}
+            <h4>href の変更</h4>
+            <div className={f.diff}>
+              <span>変更前</span>
+              <code>{item.href ?? '（href なし）'}</code>
+              <span>変更後</span>
+              <code>{cur?.concept ? (item.href !== null ? '（href を外す）' : '（href なし）') : href ?? '—'}</code>
+            </div>
+            {dropped && <div style={{ color: 'var(--s-text3)', marginTop: 4 }}>別のページを選んだため、今の href の {dropped} は引き継ぎません（同じページを選び直すと残ります）</div>}
             <h4>書き込まれる行（{item.file}:{item.line}）</h4>
             <div className={f.diff}>
               <span>変更前</span>

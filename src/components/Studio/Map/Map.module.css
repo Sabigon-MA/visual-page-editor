@@ -406,6 +406,32 @@
   color: var(--s-text3);
   font-size: 11px;
 }
+/* 縮小したときのカード（名前と状態だけ。文字の大きさは倍率に合わせて JS で決める） */
+.far {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25em;
+  min-width: 0;
+  overflow: hidden;
+  line-height: 1.25;
+}
+.far b {
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  word-break: break-all;
+}
+.far span {
+  color: var(--s-text2);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.far .farWarn {
+  color: var(--s-warn);
+  font-weight: 700;
+}
 .cardName {
   display: flex;
   align-items: center;
@@ -727,4 +753,27 @@
   max-width: min(560px, calc(100% - 16px));
   border: 1px solid var(--s-line2);
   box-shadow: 0 4px 14px rgba(20, 16, 60, 0.12);
+}
+
+/* 画面の外にあるリンクの相手の札（Pages） */
+.edgeTag {
+  position: absolute;
+  z-index: 4;
+  max-width: 162px;
+  padding: 3px 9px;
+  border: 1px solid var(--s-accent);
+  border-radius: 12px;
+  background: var(--s-panel);
+  color: var(--s-accent);
+  font: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  box-shadow: 0 1px 4px rgba(20, 16, 60, 0.15);
+  cursor: pointer;
+}
+.edgeTag:hover {
+  background: var(--s-accent-bg);
 }

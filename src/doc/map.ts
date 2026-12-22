@@ -377,6 +377,25 @@ export function freeSpot(map: MapData, at: MapPos, w: number, h: number, skip?: 
   return { x: right + GAP_X, y: at.y };
 }
 
+// このカードが、ほかのカード・メモと重なっているか（すき間なしで比べる）
+export function overlapsOthers(map: MapData, key: string): boolean {
+  const p = map.pos[key];
+  if (!p) return false;
+  const me = { x: p.x, y: p.y, w: CARD_W, h: cardH(key) };
+  return occupied(map, new Set([key])).some((t) => overlaps(me, t, 0));
+}
+
+// グループの枠の中に入って見える、メンバーではないカード・メモ（メモは 'm:id'）
+export function intrudersOf(map: MapData, members: string[]): string[] {
+  const ps = members.filter((k) => map.pos[k]);
+  if (!ps.length) return [];
+  const g = groupBox(map, { id: '', name: '', members: ps })!;
+  const mine = new Set(ps);
+  const cards = Object.entries(map.pos).filter(([k, p]) => !mine.has(k) && overlaps(g, { x: p.x, y: p.y, w: CARD_W, h: cardH(k) }, 0)).map(([k]) => k);
+  const memos = map.memos.filter((m) => overlaps(g, { x: m.x, y: m.y, w: MEMO_W, h: MEMO_H }, 0)).map((m) => `m:${m.id}`);
+  return [...cards, ...memos];
+}
+
 // グループのメンバーを、ほかのカードと重ならない場所に詰めて並べる。
 // メンバーの枠にほかのカードが入って見えるときだけ動かす（動かしたときは true）
 export function packGroup(map: MapData, members: string[]): { map: MapData; moved: boolean } {

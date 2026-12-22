@@ -8,6 +8,7 @@ import { ICONS } from '../../Shell/icons';
 import { Icon } from '../../common/Fields';
 import { PageThumb } from './PagesCanvas';
 import { FW, HEAD, MAX_ROWS, flowBounds, flowLayout, rowY, rowsShown } from './flowLayout';
+import { startView } from './viewFit';
 import { connect, dirtyDraft, revealPage, selectLink, selectPage } from './flowOps';
 import type { FlowModel } from './flowModel';
 import { useToastAbove } from './toastLift';
@@ -18,6 +19,10 @@ import f from './Flow.module.css';
 const Z_MIN = 0.15;
 const Z_MAX = 2;
 const clampZ = (z: number) => Math.min(Z_MAX, Math.max(Z_MIN, z));
+// 文字が読める最小の倍率（最初の表示に使う）と、これより小さいとカードを「名前と状態の数」だけにする倍率。
+// どちらもカードの位置と大きさは変えない
+const READABLE = 0.75;
+const FAR = 0.55;
 const fv = () => useFlowView.getState();
 
 export const MARK: Record<LinkItem['status'], string> = { ok: '✓', none: '○', broken: '⚠', check: '?' };
@@ -53,22 +58,27 @@ export function FlowCanvas({ model }: { model: FlowModel }) {
   const v = view ?? { x: 40, y: 40, z: 0.8 };
   const base = model.base;
 
+  const far = v.z < FAR;
   const layout = useMemo(() => flowLayout(base.map, base.nodes, (k) => model.byFile.get(k)?.length ?? 0), [base.map, base.nodes, model.byFile]);
   const selItem = sel ? model.byId.get(sel) ?? null : null;
   const srcId = drag?.linkId ?? connecting?.linkId ?? null;
   const srcItem = srcId ? model.byId.get(srcId) ?? null : null;
 
-  const fitNow = () => {
+  // 全体が見えるように合わせる（「全体」・F）
+  const fitNow = (start = false) => {
     const el = vp.current;
     const b = flowBounds(layout.pos);
     if (!el || !b) return;
     const W = el.clientWidth;
     const H = el.clientHeight;
     const z = clampZ(Math.min(1, (W - 40) / b.w, (H - 70) / b.h));
-    fv().patch({ view: { x: Math.max(16, (W - b.w * z) / 2) - b.x * z, y: 20 - b.y * z, z } });
+    const fit = { x: Math.max(16, (W - b.w * z) / 2) - b.x * z, y: 20 - b.y * z, z };
+    // 最初に開いたときは、全体が小さくなりすぎるなら、文字が読める倍率でトップページの周りを見せる
+    const top = layout.pos['index.html'] ?? layout.pos[base.nodes[0]?.key ?? ''] ?? null;
+    fv().patch({ view: start ? startView(b, top, W, READABLE, fit) : fit });
   };
   useLayoutEffect(() => {
-    if (!fv().view) fitNow();
+    if (!fv().view) fitNow(true);
   }, [view === null]);
   const fitDone = useRef(fitSeq);
   useEffect(() => {
@@ -292,6 +302,10 @@ export function FlowCanvas({ model }: { model: FlowModel }) {
               onClick={() => void onCardClick(n.key)}
               title={concept ? `構想ページ「${n.name}」（HTML はまだありません）。仮接続の行き先にできます` : `${n.name}（${n.key}）`}
             >
+              {far ? (
+                <FarCard name={concept ? `構想：${n.name}` : n.name} rows={rows} z={v.z} />
+              ) : (
+              <>
               <div className={f.head}>
                 <b>{concept ? `構想：${n.name}` : n.name}</b>
                 <small>{concept ? 'HTML・リンクには影響しません' : n.key}</small>
@@ -343,17 +357,27 @@ export function FlowCanvas({ model }: { model: FlowModel }) {
                     );
                   })}
                   {rows.length > MAX_ROWS && (
-                    <div className={f.more} onClick={(e) => { e.stopPropagation(); fv().patch({ mode: 'list', filter: 'all' }); }}>
-                      ほか {rows.length - MAX_ROWS} 件（リンク一覧で見る）
+                    <div
+                      className={f.more}
+                      title={`リンク一覧に移り、このページの ${MAX_ROWS + 1} 件目のリンクを選びます（続きのリンクはその下に並びます）`}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        fv().patch({ filter: 'all' });
+                        void selectLink(model, rows[MAX_ROWS].id, { mode: 'list' });
+                      }}
+                    >
+                      ほか {rows.length - MAX_ROWS} 件（リンク一覧で選ぶ）
                     </div>
                   )}
                 </div>
+              )}
+              </>
               )}
             </div>
           );
         })}
       </div>
-      <FlowZoomBar onFit={fitNow} vpRef={vp} />
+      <FlowZoomBar onFit={() => fitNow()} vpRef={vp} />
       {selItem === null && sel && <div className={m.notice} style={{ position: 'absolute', left: 20, bottom: 70 }}>選んでいたリンクが見つかりません（HTML が変わりました）。</div>}
     </div>
   );
@@ -412,6 +436,26 @@ function FlowZoomBar({ onFit, vpRef }: { onFit(): void; vpRef: React.RefObject<H
           <i style={{ borderTop: '2px dashed #7c6fe0' }} />仮接続
         </span>
         <span>✓ 接続済み　○ 未接続　⚠ リンク切れ　? 要確認</span>
+      </span>
+    </div>
+  );
+}
+
+// 縮小したときのカード：名前と、リンクの状態ごとの数だけを、画面の上で読める大きさで出す（カードの位置と大きさは同じ）
+function FarCard({ name, rows, z }: { name: string; rows: LinkItem[]; z: number }) {
+  const n = (st: LinkItem['status']) => rows.filter((l) => l.status === st).length;
+  const marks = (['broken', 'check', 'none'] as const).filter((k) => n(k) > 0);
+  return (
+    <div className={f.far} style={{ fontSize: 13 / z }}>
+      <b>{name}</b>
+      <span>
+        リンク {rows.length}
+        {marks.map((k) => (
+          <span key={k} className={f[`st_${k}`]}>
+            {' '}
+            {MARK[k]} {n(k)}
+          </span>
+        ))}
       </span>
     </div>
   );

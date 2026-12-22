@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { arrange, CARD_H, CARD_W, descendants, emptyMap, fillMissing, freeSpot, groupBox, packGroup, MAP_VERSION, placeCopy, pruneMap, readLinks, readMap, removeKeys, renameHref, renameKey, setGroup, setParent, type MapData, type MapNode } from './map';
+import { arrange, CARD_H, CARD_W, descendants, emptyMap, fillMissing, freeSpot, groupBox, intrudersOf, overlapsOthers, packGroup, MAP_VERSION, placeCopy, pruneMap, readLinks, readMap, removeKeys, renameHref, renameKey, setGroup, setParent, type MapData, type MapNode } from './map';
 
 const nodes = (...keys: string[]): MapNode[] => keys.map((k) => ({ key: k, kind: k.startsWith('c:') ? 'concept' : 'page', name: k, file: k.startsWith('c:') ? undefined : k }));
 const sample = (): MapData => ({
@@ -152,5 +152,17 @@ describe('重ならない配置', () => {
     const box = groupBox(r.map, r.map.groups[0])!;
     const b = r.map.pos['b.html'];
     expect(b.x + CARD_W <= box.x || b.x >= box.x + box.w || b.y + CARD_H <= box.y || b.y >= box.y + box.h).toBe(true);
+  });
+  it('カードがほかのカード・メモと重なっているか（すき間なしで比べる）', () => {
+    const m = { ...emptyMap(), pos: { 'a.html': { x: 0, y: 0 }, 'b.html': { x: 100, y: 50 }, 'c.html': { x: CARD_W, y: 0 } } };
+    expect(overlapsOthers(m, 'a.html')).toBe(true);
+    expect(overlapsOthers({ ...m, pos: { ...m.pos, 'b.html': { x: 0, y: 600 } } }, 'a.html')).toBe(false);
+    expect(overlapsOthers({ ...m, pos: { 'a.html': { x: 0, y: 0 } }, memos: [{ id: 'x', text: '', x: 10, y: 10 }] }, 'a.html')).toBe(true);
+  });
+  it('グループの枠に入って見える、メンバーではないカードを数える（詰めて並べると 0 になる）', () => {
+    const far = { ...emptyMap(), pos: { 'a.html': { x: 0, y: 0 }, 'b.html': { x: 0, y: 240 }, 'c.html': { x: 0, y: 480 } }, groups: [{ id: 'g', name: 'G', members: ['a.html', 'c.html'] }] };
+    expect(intrudersOf(far, ['a.html', 'c.html'])).toEqual(['b.html']);
+    expect(intrudersOf(far, ['a.html', 'b.html'])).toEqual([]);
+    expect(intrudersOf(packGroup(far, ['a.html', 'c.html']).map, ['a.html', 'c.html'])).toEqual([]);
   });
 });
