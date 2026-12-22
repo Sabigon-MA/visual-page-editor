@@ -23,23 +23,31 @@ import { FlowCode, FlowDetail, FlowPageList } from './FlowPanels';
 import { DestPicker } from './DestPicker';
 import { FlowTest, endTest, resumeTest, startTest } from './FlowTest';
 import { disconnect, openLinkInEditor, revealPage, selectLink, selectPage } from './flowOps';
+import { useCompView, type CompMode } from '../../../store/compView';
+import { backToList, currentUse, openUseInEditor, selectComp, showUse, stepUse, useCompModel, visibleComps, type CompModel } from './compModel';
+import { CompGrid, CompList, CompPage } from './CompViews';
+import { CompCode, CompDetail, CompFilters, CompStatus } from './CompPanels';
 import s from '../Studio.module.css';
 import m from './Map.module.css';
 import fl from './Flow.module.css';
 
 const TABS: { id: MapTab; label: string; icon: string; tip: string; ready: boolean }[] = [
   { id: 'pages', label: 'Pages', icon: ICONS.pages, tip: 'Pages：ページの構成（配置と親子）', ready: true },
-  { id: 'components', label: 'Components', icon: ICONS.selectAll, tip: 'Components：部品と使用箇所（開発中。このあとの段階で使えるようになります）', ready: false },
+  { id: 'components', label: 'Components', icon: ICONS.selectAll, tip: 'Components：部品と共通スタイル、その使用箇所（見るだけ。変更は Editor で）', ready: true },
   { id: 'files', label: 'Files', icon: ICONS.open, tip: 'Files：ファイルと参照関係（開発中。このあとの段階で使えるようになります）', ready: false },
   { id: 'flow', label: 'Page Flow', icon: ICONS.link, tip: 'Page Flow：ページ間のリンク（ボタンやリンクの行き先をつなぐ・点検する）', ready: true },
 ];
 
 const mv = () => useMapView.getState();
+const cv = () => useCompView.getState();
 const fv = () => useFlowView.getState();
 const st = () => useStudio.getState();
 
-function MapToolBar({ model, flow }: { model: MapModel; flow: FlowModel }) {
+function MapToolBar({ model, flow, comp }: { model: MapModel; flow: FlowModel; comp: CompModel }) {
   const tab = useMapView((x) => x.tab);
+  const cmode = useCompView((x) => x.mode);
+  const ccode = useCompView((x) => x.code);
+  const csel = useCompView((x) => x.sel);
   const mode = useFlowView((x) => x.mode);
   const code = useFlowView((x) => x.code);
   const left = useMapView((x) => x.left);
@@ -75,7 +83,32 @@ function MapToolBar({ model, flow }: { model: MapModel; flow: FlowModel }) {
         <Icon path={ICONS.redo} />
       </button>
       <span className={m.vsep} />
-      {tab === 'flow' ? (
+      {tab === 'components' ? (
+        <>
+          <div className={m.seg} role="group" aria-label="Components の見方">
+            {COMP_MODES.map(([k, t, key]) => (
+              <button
+                key={k}
+                type="button"
+                aria-pressed={cmode === k}
+                disabled={k === 'page' && !csel}
+                onClick={() => {
+                  if (k !== 'page') return cv().patch({ mode: k });
+                  const it = csel ? comp.data.byKey.get(csel) : null;
+                  const u = currentUse(it ?? null, cv().use);
+                  if (it && u) showUse(it, u);
+                }}
+                title={`${t}（${key}）${k === 'page' ? '：選んだ部品の使用箇所をページの上で確かめる' : ''}`}
+              >
+                {t}
+              </button>
+            ))}
+          </div>
+          <button type="button" className={s.btn} aria-pressed={ccode} onClick={() => cv().patch({ code: !ccode })} title="下のコード欄（使用箇所の HTML・関連する CSS）を開く・閉じる（C）">
+            <Icon path={ICONS.code} size={14} /> コード
+          </button>
+        </>
+      ) : tab === 'flow' ? (
         <>
           <div className={m.seg} role="group" aria-label="Page Flow の見方">
             {FLOW_MODES.map(([k, t, key]) => (
@@ -125,14 +158,19 @@ function MapToolBar({ model, flow }: { model: MapModel; flow: FlowModel }) {
         <input
           id="map-search"
           value={q}
-          placeholder={tab === 'flow' ? 'ページ・リンクの文字・href で探す（/）' : 'ページ名・ファイル名で探す（/）'}
-          aria-label={tab === 'flow' ? 'ページ・リンクを探す' : 'ページを探す'}
+          placeholder={tab === 'components' ? '部品名・クラス名で探す（/）' : tab === 'flow' ? 'ページ・リンクの文字・href で探す（/）' : 'ページ名・ファイル名で探す（/）'}
+          aria-label={tab === 'components' ? '部品を探す' : tab === 'flow' ? 'ページ・リンクを探す' : 'ページを探す'}
           onChange={(e) => mv().patch({ q: e.target.value })}
           onKeyDown={(e) => {
             if (e.key === 'Escape') {
               mv().patch({ q: '' });
               (e.target as HTMLInputElement).blur();
             } else if (e.key === 'Enter') {
+              if (tab === 'components') {
+                const hit = visibleComps(comp, cv(), q)[0];
+                if (hit) selectComp(hit.key);
+                return;
+              }
               if (tab === 'flow') {
                 const hit = flow.items.find((l) => matchesLink(l, q, flow));
                 if (hit) void selectLink(flow, hit.id, { reveal: true });
@@ -149,7 +187,7 @@ function MapToolBar({ model, flow }: { model: MapModel; flow: FlowModel }) {
           </button>
         )}
       </label>
-      <button type="button" className={s.iconBtn} onClick={() => (tab === 'flow' ? showFlowHelp() : showHelp())} title="Map の操作（?）" aria-label="Map の操作">
+      <button type="button" className={s.iconBtn} onClick={() => (tab === 'components' ? showCompHelp() : tab === 'flow' ? showFlowHelp() : showHelp())} title="Map の操作（?）" aria-label="Map の操作">
         ?
       </button>
       <button type="button" className={s.btn} aria-pressed={right} onClick={() => mv().patch({ right: !right })} title="詳細（右のパネル）を開く・閉じる（]）">
@@ -164,6 +202,25 @@ const FLOW_MODES: [FlowMode, string, string][] = [
   ['list', 'リンク一覧', 'L'],
   ['page', 'ページ詳細', 'P'],
 ];
+
+const COMP_MODES: [CompMode, string, string][] = [
+  ['grid', 'グリッド', 'G'],
+  ['list', 'リスト', 'L'],
+  ['page', 'ページで見る', 'P'],
+];
+
+function showCompHelp() {
+  void confirmDialog({
+    title: 'Map（Components）の操作',
+    message:
+      'Components は見るための画面です。選ぶ・探す・ページで見るだけでは、HTML・CSS は何も変わりません。変更は Editor・Style Trace で行います。\n\n' +
+      '・部品候補：同じタグとクラスの組み合わせが 2 か所以上ある要素（同じ部品とは限りません）\n・共通スタイル：CSS で定義しているクラス\n・参照不明：JavaScript から使われるかもしれず確かめられないもの（未使用とは分けています）\n\n' +
+      '・クリック：選ぶ　ダブルクリック／P：使用箇所をページの上で見る\n・← →：前・次の使用箇所（ほかのページへも移ります）　Esc：一覧に戻る／選択をやめる\n' +
+      '・G／L：グリッド・リスト　C：コード欄　E：Editor で開く　S：Style Trace\n・↑↓：部品を順に選ぶ　/：探す　[ ]：左右のパネル',
+    ok: '閉じる',
+    cancel: '閉じる',
+  });
+}
 
 function showFlowHelp() {
   void confirmDialog({
@@ -289,9 +346,11 @@ function ReadOnlyNotice({ model }: { model: MapModel }) {
   );
 }
 
-function useMapShortcuts(model: MapModel, flow: FlowModel) {
+function useMapShortcuts(model: MapModel, flow: FlowModel, comp: CompModel) {
   const ref = useRef(model);
   ref.current = model;
+  const compRef = useRef(comp);
+  compRef.current = comp;
   const flowRef = useRef(flow);
   flowRef.current = flow;
   useEffect(() => {
@@ -317,6 +376,7 @@ function useMapShortcuts(model: MapModel, flow: FlowModel) {
         s.redo();
       } else if (mod) return;
       else if (mv().tab === 'flow') flowKey(e, flowRef.current);
+      else if (mv().tab === 'components') compKey(e, compRef.current);
       else if (e.key === 'Delete' || e.key === 'Backspace') {
         e.preventDefault();
         void deleteSelection(model);
@@ -393,6 +453,43 @@ function flowKey(e: KeyboardEvent, flow: FlowModel) {
   }
 }
 
+// Components のキー（文字の入力中・確認の画面が出ているときは呼ばれない）。どれも見るだけで、制作物は変えない
+function compKey(e: KeyboardEvent, comp: CompModel) {
+  const v = cv();
+  const item = v.sel ? comp.data.byKey.get(v.sel) ?? null : null;
+  const u = currentUse(item, v.use);
+  const k = e.key.toLowerCase();
+  if (e.key === 'Escape') {
+    if (v.mode === 'page') backToList();
+    else selectComp(null);
+  } else if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+    const list = visibleComps(comp, v, mv().q);
+    if (!list.length) return;
+    e.preventDefault();
+    const i = item ? list.indexOf(item) : -1;
+    const next = list[Math.min(list.length - 1, Math.max(0, i + (e.key === 'ArrowDown' ? 1 : -1)))];
+    if (v.mode === 'page' && next.uses[0]) showUse(next, next.uses[0]);
+    else selectComp(next.key);
+  } else if ((e.key === 'ArrowRight' || e.key === 'ArrowLeft') && item) {
+    e.preventDefault();
+    stepUse(item, e.key === 'ArrowRight' ? 1 : -1);
+  } else if (e.key === 'Enter' || k === 'p') {
+    if (item && u) showUse(item, u);
+  } else if (k === 'g') cv().patch({ mode: 'grid' });
+  else if (k === 'l') cv().patch({ mode: 'list' });
+  else if (k === 'c') cv().patch({ code: !v.code });
+  else if (k === 'e') {
+    if (u) openUseInEditor(u);
+  } else if (k === 's') {
+    if (u) openUseInEditor(u, true);
+  } else if (e.key === '/') {
+    e.preventDefault();
+    document.getElementById('map-search')?.focus();
+  } else if (e.key === '[') mv().patch({ left: !mv().left });
+  else if (e.key === ']') mv().patch({ right: !mv().right });
+  else if (e.key === '?') showCompHelp();
+}
+
 // 遷移テストを「このリンクを直す」で止めているあいだの帯
 function PausedTest() {
   const test = useFlowView((x) => x.test);
@@ -419,11 +516,14 @@ export function MapWorkspace() {
   const mode = useFlowView((x) => x.mode);
   const model = useMapModel();
   const flow = useFlowModel(model);
-  useMapShortcuts(model, flow);
+  const comp = useCompModel(model);
+  const cmode = useCompView((x) => x.mode);
+  useMapShortcuts(model, flow, comp);
   // 制作物を Map で開いた：前回の表示の状態（初めてなら Editor で編集中のページを選んだ状態）
   useEffect(() => {
     useMapView.getState().load(project.id, st().page);
     useFlowView.getState().load(project.id);
+    useCompView.getState().load(project.id);
   }, [project.id]);
   // Editor でリンク（a 要素）を選んでいたら、Page Flow ではそのリンクを選んだ状態で開く
   useEffect(() => {
@@ -449,8 +549,17 @@ export function MapWorkspace() {
   return (
     <div className={s.studio}>
       <TopBar />
-      <MapToolBar model={model} flow={flow} />
-      {tab === 'flow' ? (
+      <MapToolBar model={model} flow={flow} comp={comp} />
+      {tab === 'components' ? (
+        <div className={m.body}>
+          {left && <CompFilters model={comp} />}
+          <div className={m.canvasCol}>
+            {cmode === 'page' ? <CompPage model={comp} /> : cmode === 'list' ? <CompList model={comp} /> : <CompGrid model={comp} />}
+            <CompCode model={comp} />
+          </div>
+          {right && <CompDetail model={comp} />}
+        </div>
+      ) : tab === 'flow' ? (
         <div className={m.body} style={{ position: 'relative' }}>
           {left && <FlowPageList model={flow} />}
           <div className={m.canvasCol} style={{ position: 'relative' }}>
@@ -472,7 +581,7 @@ export function MapWorkspace() {
           {right && <DetailPanel model={model} />}
         </div>
       )}
-      {tab === 'flow' ? <FlowStatus flow={flow} /> : <MapStatus model={model} />}
+      {tab === 'components' ? <CompStatus model={comp} /> : tab === 'flow' ? <FlowStatus flow={flow} /> : <MapStatus model={model} />}
       {tab === 'flow' && <DestPicker model={flow} />}
     </div>
   );

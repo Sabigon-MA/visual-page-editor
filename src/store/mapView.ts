@@ -36,7 +36,7 @@ function read(projectId: string): Partial<MapPrefs> | null {
   const v = loadPrefs().map?.[projectId];
   if (!v || typeof v !== 'object') return null;
   const out: Partial<MapPrefs> = {};
-  if (v.tab === 'pages' || v.tab === 'flow') out.tab = v.tab; // まだ作っていない画面は開かない
+  if (v.tab === 'pages' || v.tab === 'flow' || v.tab === 'components') out.tab = v.tab; // まだ作っていない画面（Files）は開かない
   if (Array.isArray(v.sel)) out.sel = v.sel.filter((x): x is string => typeof x === 'string');
   const vw = v.view as MapViewPos | null;
   if (vw && [vw.x, vw.y, vw.z].every((n) => typeof n === 'number' && Number.isFinite(n)) && vw.z > 0) out.view = { x: vw.x, y: vw.y, z: vw.z };

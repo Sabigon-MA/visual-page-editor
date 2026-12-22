@@ -43,7 +43,7 @@ export interface FlowTarget {
 const LANDMARK: Record<string, string> = { header: 'ヘッダー', nav: 'ナビ', footer: 'フッター', aside: 'サイド', main: 'メイン' };
 
 // 要素の中の文字（タグを外し、空白をまとめる）
-function innerText(src: string, n: HNode): string {
+export function innerText(src: string, n: HNode): string {
   if (n.closeStart === null) return '';
   return decode(src.slice(n.tagEnd, n.closeStart).replace(/<!--[\s\S]*?-->/g, '').replace(/<[^>]*>/g, ' ')).replace(/\s+/g, ' ').trim();
 }
@@ -59,7 +59,7 @@ function findDesc(n: HNode, f: (x: HNode) => boolean): HNode | null {
   return null;
 }
 
-function labelOf(src: string, n: HNode): { text: string; image: boolean } {
+export function labelOf(src: string, n: HNode): { text: string; image: boolean } {
   const img = findDesc(n, (x) => x.tag === 'img');
   const t = innerText(src, n);
   if (t) return { text: t, image: !!img };
@@ -69,7 +69,7 @@ function labelOf(src: string, n: HNode): { text: string; image: boolean } {
 }
 
 // ページの中の場所：ヘッダー・ナビ・フッターなど。なければ、いちばん近い区切り（section）の見出し
-function sectionOf(src: string, n: HNode): string {
+export function sectionOf(src: string, n: HNode): string {
   for (let p = n.parent; p; p = p.parent) {
     if (LANDMARK[p.tag]) return LANDMARK[p.tag];
     if (p.tag === 'section' || p.tag === 'article') {
