@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { startView, type ViewBox } from './viewFit';
+import { startView, thumbFit, type ViewBox } from './viewFit';
 
 const clamp = (z: number) => Math.min(2, Math.max(0.15, z));
 const fitView = (b: ViewBox, W: number, H: number) => {
@@ -36,5 +36,24 @@ describe('最初の表示位置', () => {
     const b = { x: 0, y: 0, w: 4000, h: 3000 };
     const fit = fitView(b, 1000, 700);
     expect(startView(b, null, 1000, 0.8, fit)).toEqual(fit);
+  });
+});
+
+describe('thumbFit', () => {
+  it('ふつうの形は全体を入れる', () => {
+    expect(thumbFit(0.5, 0.6)).toEqual({ z: 0.5, part: null });
+  });
+  it('横に長い部品（ヘッダーなど）は、高さを合わせて左端の一部を見せる', () => {
+    // 幅 1280・高さ 60 の部品を 200×104 の枠へ
+    const r = thumbFit(188 / 1280, 92 / 60);
+    expect(r.part).toBe('left');
+    expect(r.z).toBeGreaterThan(0.5);
+    expect(r.z).toBeLessThanOrEqual(0.75);
+  });
+  it('縦に長い部品は上の一部を見せる', () => {
+    expect(thumbFit(1, 0.1).part).toBe('top');
+  });
+  it('拡大しすぎない（全体を入れる倍率の 4 倍まで）', () => {
+    expect(thumbFit(0.05, 1).z).toBeCloseTo(0.2);
   });
 });

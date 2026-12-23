@@ -1,6 +1,6 @@
 // Components のパネル：左の絞り込み、右の詳細（使用ページ・使用箇所・関連する CSS）、下のコード欄、最下部の状態の帯。
 // どれも見るだけ。変更は Editor と Style Trace で行う
-import { useLayoutEffect, useRef } from 'react';
+import { useLayoutEffect, useRef, useState } from 'react';
 import { TYPE_LABEL, type CompItem, type CompType, type CssRef } from '../../../doc/components';
 import { pageList } from '../../../doc/types';
 import { useCompView, type CompUseFilter } from '../../../store/compView';
@@ -101,9 +101,14 @@ export function CompFilters({ model }: { model: CompModel }) {
   );
 }
 
+// 詳細の中のタブ（使用箇所が多くても、CSS やファイルへ 1 回で移れるように）
+type DetailTab = 'about' | 'uses' | 'css';
+
 export function CompDetail({ model }: { model: CompModel }) {
   const sel = useCompView((x) => x.sel);
   const item = sel ? model.data.byKey.get(sel) ?? null : null;
+  // 部品を選び直しても、見ていたタブはそのまま
+  const [tab, setTab] = useState<DetailTab>('about');
   return (
     <aside className={`${m.panel} ${m.right}`} aria-label="詳細">
       <div className={m.panelHead}>
@@ -113,7 +118,7 @@ export function CompDetail({ model }: { model: CompModel }) {
           ×
         </button>
       </div>
-      <div className={m.panelBody}>{item ? <ItemDetail model={model} item={item} /> : <Summary model={model} />}</div>
+      <div className={m.panelBody}>{item ? <ItemDetail model={model} item={item} tab={tab} setTab={setTab} /> : <Summary model={model} />}</div>
     </aside>
   );
 }
@@ -166,11 +171,17 @@ function Summary({ model }: { model: CompModel }) {
   );
 }
 
-function ItemDetail({ model, item }: { model: CompModel; item: CompItem }) {
+function ItemDetail({ model, item, tab, setTab }: { model: CompModel; item: CompItem; tab: DetailTab; setTab(t: DetailTab): void }) {
   const useId = useCompView((x) => x.use);
   const cssAt = useCompView((x) => x.css);
   const u = currentUse(item, useId);
   const byPage = item.pages.map((p) => ({ p, uses: item.uses.filter((x) => x.file === p) }));
+  const files = [...new Set([...item.css.map((r) => r.file), ...item.pages])];
+  const tabs: [DetailTab, string, number | null][] = [
+    ['about', '概要', null],
+    ['uses', '使用箇所', item.uses.length],
+    ['css', 'CSS・ファイル', item.css.length],
+  ];
   return (
     <div className={m.detail}>
       <CompThumb model={model} use={u} height={130} />
@@ -181,25 +192,7 @@ function ItemDetail({ model, item }: { model: CompModel; item: CompItem }) {
         <KindBadge item={item} />
         <span>{TYPE_LABEL[item.type]}</span>
         <StateBadge item={item} />
-      </div>
-      <div className={c.stats}>
-        <div>
-          <b>{item.pages.length}</b>使用ページ
-        </div>
-        <div>
-          <b>{item.uses.length}</b>使用か所
-        </div>
-        <div>
-          <b>{item.status === 'unknown' ? '?' : item.unknown}</b>参照不明
-        </div>
-        <div>
-          <b style={{ fontSize: 13 }}>{item.status === 'used' ? '使用中' : item.status === 'unused' ? '未使用' : '参照不明'}</b>状態
-        </div>
-      </div>
-      <div className={c.reason}>
-        <b>判定の根拠</b>
-        <div>{item.reason}</div>
-        {item.kind === 'part' && <div className={c.future}>将来：共通部品の定義元（どこから作ったか）と、変更の影響範囲を示す仕組みは、まだありません。ここからは何も書き換えません</div>}
+        <span className={c.usage}>{usageText(item)}</span>
       </div>
       <div className={m.actions}>
         <button type="button" className={`${s.btn} ${s.primary}`} disabled={!u} onClick={() => u && showUse(item, u)} title="使用箇所をページの上で確かめる（P）">
@@ -215,60 +208,102 @@ function ItemDetail({ model, item }: { model: CompModel; item: CompItem }) {
           使用ページを Pages で見る
         </button>
       </div>
-      <div className={m.sec}>
-        <div className={m.secHead}>
-          使用箇所 <span className={m.n}>{usageText(item)}</span>
-        </div>
-        {!item.uses.length && <div className={m.hint}>{item.status === 'unknown' ? 'HTML には使用箇所がありません。JavaScript から使われているかは分かりません（参照不明）' : 'どのページの HTML にも使われていません'}</div>}
-        {byPage.map(({ p, uses }) => (
-          <div key={p} className={c.useGroup}>
-            <div className={c.useHead}>
-              {pageName(model, p)} <span>{p}</span>
-              <span style={{ marginLeft: 'auto' }}>{uses.length} か所</span>
-            </div>
-            {uses.map((x) => (
-              <button
-                key={x.id}
-                type="button"
-                className={c.useRow}
-                aria-selected={u?.id === x.id}
-                onClick={() => cv().patch({ use: x.id })}
-                onDoubleClick={() => showUse(item, x)}
-                title="押すと選び、ダブルクリックでページの上で見る"
-              >
-                <span className={c.label}>
-                  {x.unknown && <span className={`${c.kind} ${c.unknown}`}>?</span>} {x.section}・{x.label}
-                </span>
-                <span className={c.ln}>{x.line} 行</span>
-              </button>
-            ))}
-          </div>
-        ))}
-      </div>
-      <div className={m.sec}>
-        <div className={m.secHead}>
-          関連する CSS <span className={m.n}>{item.css.length}</span>
-        </div>
-        {item.css.map((r, i) => (
-          <button key={`${r.file}:${r.start}`} type="button" className={c.cssRow} aria-selected={cssAt === i} onClick={() => cv().patch({ css: i, code: true, codeTab: 'css' })} onDoubleClick={() => openCssInEditor(r)} title="押すと下のコード欄に出します。ダブルクリックで Editor で開く">
-            <code>{r.selector}</code>
-            <span className={c.ln} style={{ fontFamily: 'var(--s-mono)', fontSize: 11, color: 'var(--s-text3)' }}>
-              {r.file}:{r.line}
-            </span>
+      {/* ← → は Components の「次・前の使用箇所」のキーなので、ここでは使わない（ふつうのボタンとして Tab で移る） */}
+      <div className={c.detailTabs} role="group" aria-label="詳細の中身">
+        {tabs.map(([k, t, n]) => (
+          <button key={k} id={`comp-tab-${k}`} type="button" aria-pressed={tab === k} aria-controls="comp-tab-panel" onClick={() => setTab(k)}>
+            {t}
+            {n !== null && <span className={m.n}>{n}</span>}
           </button>
         ))}
-        {!item.css.length && <div className={m.hint}>クラス名・タグ名が出てくる CSS はありません</div>}
-        {item.kind === 'part' && item.css.length > 0 && <div className={m.hint}>クラス名・タグ名が出てくるルールです。要素に実際に効いている指定は Style Trace で確かめられます</div>}
       </div>
-      <div className={m.sec}>
-        <div className={m.secHead}>関係するファイル</div>
-        <div className={c.badges}>
-          {[...new Set([...item.css.map((r) => r.file), ...item.pages])].map((p) => (
-            <button key={p} type="button" className={s.btn} onClick={() => openInFiles(p)} title={`Files で ${p} の参照関係を見る`}>
-              {p}
-            </button>
-          ))}
-        </div>
+      <div id="comp-tab-panel" role="region" aria-labelledby={`comp-tab-${tab}`} className={c.tabPanel}>
+        {tab === 'about' && (
+          <>
+            <div className={c.stats}>
+              <div>
+                <b>{item.pages.length}</b>使用ページ
+              </div>
+              <div>
+                <b>{item.uses.length}</b>使用か所
+              </div>
+              <div>
+                <b>{item.status === 'unknown' ? '?' : item.unknown}</b>参照不明
+              </div>
+              <div>
+                <b style={{ fontSize: 13 }}>{item.status === 'used' ? '使用中' : item.status === 'unused' ? '未使用' : '参照不明'}</b>状態
+              </div>
+            </div>
+            <div className={c.reason}>
+              <b>判定の根拠</b>
+              <div>{item.reason}</div>
+              {item.kind === 'part' && <div className={c.future}>将来：共通部品の定義元（どこから作ったか）と、変更の影響範囲を示す仕組みは、まだありません。ここからは何も書き換えません</div>}
+            </div>
+            <div className={m.hint}>
+              使用箇所は「使用箇所」、関連する CSS と関係するファイルは「CSS・ファイル」で見られます。
+            </div>
+          </>
+        )}
+        {tab === 'uses' && (
+          <div className={m.sec}>
+            {!item.uses.length && <div className={m.hint}>{item.status === 'unknown' ? 'HTML には使用箇所がありません。JavaScript から使われているかは分かりません（参照不明）' : 'どのページの HTML にも使われていません'}</div>}
+            {byPage.map(({ p, uses }) => (
+              <div key={p} className={c.useGroup}>
+                <div className={c.useHead}>
+                  {pageName(model, p)} <span>{p}</span>
+                  <span style={{ marginLeft: 'auto' }}>{uses.length} か所</span>
+                </div>
+                {uses.map((x) => (
+                  <button
+                    key={x.id}
+                    type="button"
+                    className={c.useRow}
+                    aria-selected={u?.id === x.id}
+                    onClick={() => cv().patch({ use: x.id })}
+                    onDoubleClick={() => showUse(item, x)}
+                    title="押すと選び、ダブルクリックでページの上で見る"
+                  >
+                    <span className={c.label}>
+                      {x.unknown && <span className={`${c.kind} ${c.unknown}`}>?</span>} {x.section}・{x.label}
+                    </span>
+                    <span className={c.ln}>{x.line} 行</span>
+                  </button>
+                ))}
+              </div>
+            ))}
+          </div>
+        )}
+        {tab === 'css' && (
+          <>
+            <div className={m.sec}>
+              <div className={m.secHead}>
+                関連する CSS <span className={m.n}>{item.css.length}</span>
+              </div>
+              {item.css.map((r, i) => (
+                <button key={`${r.file}:${r.start}`} type="button" className={c.cssRow} aria-selected={cssAt === i} onClick={() => cv().patch({ css: i, code: true, codeTab: 'css' })} onDoubleClick={() => openCssInEditor(r)} title="押すと下のコード欄に出します。ダブルクリックで Editor で開く">
+                  <code>{r.selector}</code>
+                  <span className={c.ln} style={{ fontFamily: 'var(--s-mono)', fontSize: 11, color: 'var(--s-text3)' }}>
+                    {r.file}:{r.line}
+                  </span>
+                </button>
+              ))}
+              {!item.css.length && <div className={m.hint}>クラス名・タグ名が出てくる CSS はありません</div>}
+              {item.kind === 'part' && item.css.length > 0 && <div className={m.hint}>クラス名・タグ名が出てくるルールです。要素に実際に効いている指定は Style Trace で確かめられます</div>}
+            </div>
+            <div className={m.sec}>
+              <div className={m.secHead}>
+                関係するファイル <span className={m.n}>{files.length}</span>
+              </div>
+              <div className={c.badges}>
+                {files.map((p) => (
+                  <button key={p} type="button" className={s.btn} onClick={() => openInFiles(p)} title={`Files で ${p} の参照関係を見る`}>
+                    {p}
+                  </button>
+                ))}
+              </div>
+            </div>
+          </>
+        )}
       </div>
     </div>
   );

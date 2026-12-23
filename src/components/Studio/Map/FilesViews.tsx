@@ -213,11 +213,17 @@ interface Card {
 }
 
 // 選んだファイルを中心にした 3 列。線は色に加えて実線・点線・破線で区別する
+// 参照元・参照先のカードがこれより多いと、フォルダごとにまとめる（少ないときは今までどおり 1 つずつ）
+const GROUP_MIN = 10;
+
 function Relations({ model, node }: { model: FilesModel; node: FileNode }) {
   const back = useFileView((y) => y.back);
   const refId = useFileView((y) => y.ref);
   const area = useRef<HTMLDivElement>(null);
   const [paths, setPaths] = useState<{ d: string; kind: string; hot: boolean }[]>([]);
+  // 参照元・参照先が多いときのフォルダごとのまとまり：開いたもの（中心のファイル・列・フォルダごと）と、まとめずに全部並べるか
+  const [open, setOpen] = useState<Record<string, boolean>>({});
+  const [flat, setFlat] = useState(false);
   const d = model.data;
   const prev = back[back.length - 1];
 
@@ -264,7 +270,7 @@ function Relations({ model, node }: { model: FilesModel; node: FileNode }) {
     ro.observe(el);
     el.querySelectorAll('[data-line],[data-center]').forEach((c) => ro.observe(c));
     return () => ro.disconnect();
-  }, [node, refId, model]);
+  }, [node, refId, model, open, flat]);
 
   const card = (c: Card) => {
     const target = d.byPath.get(c.file);
@@ -306,6 +312,52 @@ function Relations({ model, node }: { model: FilesModel; node: FileNode }) {
       </div>
     );
   };
+
+  // 1 つの列のカード。多い（GROUP_MIN を超え、2 つ以上のフォルダにまたがる）ときは、フォルダごとにまとめて件数を出す。
+  // まとまりを押すと開いて、1 つずつのカードが見られる。選んだ行・戻る先のファイルを含むまとまりは、はじめから開いておく
+  const column = (cards: Card[], side: Side) => {
+    const groups = new Map<string, Card[]>();
+    for (const c of cards) {
+      const dir = c.file.includes('/') ? c.file.slice(0, c.file.lastIndexOf('/') + 1) : '';
+      groups.set(dir, [...(groups.get(dir) ?? []), c]);
+    }
+    if (flat || cards.length <= GROUP_MIN || groups.size < 2) return cards.map(card);
+    return [...groups].map(([dir, cs]) => {
+      if (cs.length === 1) return card(cs[0]); // 1 つだけのフォルダはまとめない（中身が隠れるだけなので）
+      const key = `${node.path}|${side}|${dir}`;
+      const hot = cs.some((c) => c.refs.some((r) => r.id === refId));
+      const here = cs.some((c) => c.file === prev);
+      const isOpen = open[key] ?? (hot || here);
+      const kinds = (['direct', 'indirect', 'unknown', 'missing'] as const).map((k) => [k, cs.filter((c) => c.line === k).length] as const).filter(([, n]) => n > 0);
+      const places = cs.reduce((n, c) => n + c.refs.length, 0);
+      const KIND: Record<string, string> = { direct: '直接', indirect: '間接', unknown: '参照不明', missing: '見つからない' };
+      return (
+        <div key={key} className={x.group}>
+          <div className={`${x.card} ${x.groupHead} ${x[`l_${kinds[0][0]}`]}`} data-line={isOpen ? undefined : kinds[0][0]} data-side={side} data-hot={!isOpen && hot}>
+            <button type="button" className={x.cardMain} aria-expanded={isOpen} onClick={() => setOpen({ ...open, [key]: !isOpen })} title={isOpen ? 'このフォルダのまとまりを閉じる' : 'このフォルダのファイルを 1 つずつ見る'}>
+              <span className={x.caret}>{isOpen ? '▾' : '▸'}</span>
+              <span className={x.cardText}>
+                <b>{dir || 'いちばん上のフォルダ'}</b>
+                <small>
+                  {cs.length} ファイル{places ? `・${places} か所` : ''}
+                  {kinds.length > 1 ? `（${kinds.map(([k, n]) => `${KIND[k]} ${n}`).join('・')}）` : ''}
+                </small>
+              </span>
+              {!isOpen && (hot || here) && <span className={x.groupMark}>{hot ? '選んだ行を含む' : '戻る先を含む'}</span>}
+            </button>
+          </div>
+          {isOpen && <div className={x.groupBody}>{cs.map(card)}</div>}
+        </div>
+      );
+    });
+  };
+  const many = (cards: Card[]) => cards.length > GROUP_MIN && new Set(cards.map((c) => (c.file.includes('/') ? c.file.slice(0, c.file.lastIndexOf('/')) : ''))).size > 1;
+  const groupToggle = (cards: Card[]) =>
+    many(cards) && (
+      <button type="button" className={x.groupToggle} aria-pressed={!flat} onClick={() => setFlat(!flat)} title={flat ? 'フォルダごとにまとめて、件数だけを出す' : 'まとめずに、1 つずつ全部並べる'}>
+        {flat ? 'フォルダでまとめる' : 'すべて並べる'}
+      </button>
+    );
 
   const crumbs = node.path.split('/');
   return (
@@ -355,16 +407,18 @@ function Relations({ model, node }: { model: FilesModel; node: FileNode }) {
           <div className={x.col}>
             <div className={x.colHead}>
               参照元（このファイルを読む） <span>{ins.length}</span>
+              {groupToggle(ins)}
             </div>
-            {ins.map(card)}
+            {column(ins, 'in')}
             {!ins.length && <div className={x.empty}>{node.entry ? 'トップページです。ほかのファイルからは読まれていません' : 'このファイルを読んでいるファイルはありません'}</div>}
           </div>
           <CenterCard model={model} node={node} />
           <div className={x.col}>
             <div className={x.colHead}>
               参照先（このファイルが読む） <span>{outs.length}</span>
+              {groupToggle(outs)}
             </div>
-            {outs.map(card)}
+            {column(outs, 'out')}
             {node.dynamic.length > 0 && (
               <div className={`${x.card} ${x.l_unknown}`} data-line="unknown" data-side="out" data-hot={node.dynamic.some((y) => y.id === refId)}>
                 <div className={x.cardMain} style={{ cursor: 'default' }}>

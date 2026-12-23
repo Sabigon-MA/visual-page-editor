@@ -56,7 +56,16 @@ function Picker({ model, item }: { model: FlowModel; item: LinkItem }) {
   const [at, setAt] = useState(() => Math.max(0, cands.findIndex((c) => c.key === current)));
   const [hash, setHash] = useState<string | undefined>(undefined);
   const input = useRef<HTMLInputElement>(null);
-  useEffect(() => input.current?.focus(), []);
+  // 閉じたら、開く前にフォーカスがあった所（リンク一覧の行など）へ戻す。読み上げソフトで今いる場所を見失わないように
+  const [back] = useState(() => document.activeElement as HTMLElement | null);
+  useEffect(() => {
+    input.current?.focus();
+    return () => {
+      requestAnimationFrame(() => {
+        if (back?.isConnected && (document.activeElement === document.body || !document.activeElement)) back.focus({ preventScroll: true });
+      });
+    };
+  }, [back]);
   useEffect(() => {
     if (at >= cands.length) setAt(Math.max(0, cands.length - 1));
   }, [cands.length]);

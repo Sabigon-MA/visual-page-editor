@@ -350,6 +350,22 @@
 .table tr[aria-selected='true'] td:first-child {
   box-shadow: inset 3px 0 0 var(--s-accent);
 }
+/* キーで移った今の行：枠をはっきり出す。見出しの下に隠れないよう、スクロールの余白をとる */
+.table tbody tr {
+  scroll-margin-top: 34px;
+}
+.table tbody tr:focus-visible {
+  outline: 2px solid var(--s-accent);
+  outline-offset: -2px;
+}
+.srOnly {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
 .cellText {
   max-width: 220px;
   overflow: hidden;
@@ -835,4 +851,111 @@
   border: 0;
   transform-origin: 0 0;
   pointer-events: none;
+}
+
+/* 縮小した全体図で開く、ページのリンクの小さな一覧（倍率に関係なく同じ大きさ） */
+.peek {
+  position: absolute;
+  z-index: 4;
+  display: flex;
+  flex-direction: column;
+  min-height: 140px;
+  background: #fff;
+  border: 1px solid var(--s-line2);
+  border-radius: 10px;
+  box-shadow: 0 8px 24px rgba(30, 27, 60, 0.18);
+  font-size: 12px;
+  overflow: hidden;
+}
+.peekHead {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 8px 8px 12px;
+  border-bottom: 1px solid var(--s-line);
+}
+.peekHead b {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.peekHead span {
+  color: var(--s-text2);
+  white-space: nowrap;
+}
+.peekClose {
+  border: 0;
+  background: none;
+  font-size: 16px;
+  line-height: 1;
+  width: 24px;
+  height: 24px;
+  border-radius: 6px;
+  color: var(--s-text2);
+  cursor: pointer;
+}
+.peekClose:hover {
+  background: var(--s-accent-soft);
+}
+.peekRows {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+}
+.peekRow {
+  position: relative;
+  display: flex;
+  align-items: center;
+  border-bottom: 1px solid var(--s-line);
+}
+.peekRow[aria-selected='true'] {
+  background: var(--s-accent-bg);
+}
+.peekPick {
+  flex: 1;
+  min-width: 0;
+  display: grid;
+  grid-template-columns: auto 1fr;
+  column-gap: 6px;
+  align-items: center;
+  padding: 6px 30px 6px 10px;
+  border: 0;
+  background: none;
+  text-align: left;
+  font: inherit;
+  cursor: pointer;
+}
+.peekPick:hover:not(:disabled) {
+  background: var(--s-accent-soft);
+}
+.peekPick:disabled {
+  color: var(--s-text3);
+  cursor: not-allowed;
+}
+.peekPick:focus-visible {
+  outline: 2px solid var(--s-focus);
+  outline-offset: -2px;
+}
+.peekPick small {
+  grid-column: 2;
+  color: var(--s-text2);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.peekPick .text {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.peekDot {
+  right: 10px;
+}
+.peekFoot {
+  padding: 6px 10px;
+  color: var(--s-text3);
+  font-size: 11px;
+  border-top: 1px solid var(--s-line);
 }

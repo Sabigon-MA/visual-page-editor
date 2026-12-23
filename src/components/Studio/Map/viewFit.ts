@@ -24,3 +24,12 @@ export function startView(b: ViewBox, top: ViewBox | null, W: number, readable: 
   const y = Math.min(24 - (top.y - 40) * z, 16 - b.y * z);
   return { x, y, z };
 }
+
+// Components の縮小表示の倍率。zw・zh は、部品の幅・高さを枠に入れる倍率。
+// 全体を入れると片方がとても細くなる（横長・縦長）ときは、短い辺を枠に合わせて一部分だけを見せる（拡大しすぎない）
+export function thumbFit(zw: number, zh: number): { z: number; part: 'left' | 'top' | null } {
+  const MAX = 0.75;
+  if (zw < zh * 0.45) return { z: Math.min(zh, MAX, zw * 4), part: 'left' };
+  if (zh < zw * 0.45) return { z: Math.min(zw, MAX, zh * 4), part: 'top' };
+  return { z: Math.min(zw, zh, MAX), part: null };
+}

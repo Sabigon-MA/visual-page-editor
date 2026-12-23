@@ -2,7 +2,7 @@
 // 読むだけで、何も書き換えない。画像の参照は素材トレイと同じ scanRefs で調べ、判定をそろえる。
 // 確かな参照：<link rel="stylesheet">・<script src>・<a href>（ページ・ファイル）・画像（src・srcset・style・CSS の url()）・CSS の @import
 // 参照不明：確かな参照ではないが、名前が書いてある・JavaScript が名前を組み立てて読むかもしれないもの（未使用とは分ける）
-import { scanRefs, type RefScan } from './assetRefs';
+import { elsewhereChecker, scanRefs, type RefScan } from './assetRefs';
 import { lineOf } from './css';
 import { parseHtml, type HDoc } from './html';
 import { isImagePath } from './images';
@@ -180,13 +180,14 @@ export function readFiles(files: Record<string, string>, assets: Iterable<string
     const src = files[file];
     byPath.get(target)?.mentions.push({ id: `u${mid++}`, file, target, start, end, line: lineOf(src, start), snippet: snippetAt(src, start), built });
   };
+  const elsewhere = elsewhereChecker(files, exists);
   for (const u of refScan.unknown) mention(u.asset, u.file, u.offset, u.offset + baseName(u.asset).length, false);
   for (const node of byPath.values()) {
     if (!node.exists || node.asset) continue;
     const name = node.name;
     for (const [file, src] of Object.entries(files)) {
       if (file === node.path || (!isHtml(file) && !isCss(file) && !isJs(file) && !/\.(json|txt|md|xml|svg)$/i.test(file))) continue;
-      for (let at = src.indexOf(name); at >= 0; at = src.indexOf(name, at + name.length)) if (boundary(src, at, name.length) && !inKnown(file, at)) mention(node.path, file, at, at + name.length, false);
+      for (let at = src.indexOf(name); at >= 0; at = src.indexOf(name, at + name.length)) if (boundary(src, at, name.length) && !inKnown(file, at) && !elsewhere(file, at, name.length, node.path)) mention(node.path, file, at, at + name.length, false);
     }
   }
 

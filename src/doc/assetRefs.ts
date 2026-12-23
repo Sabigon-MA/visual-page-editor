@@ -150,6 +150,7 @@ export function scanRefs(files: Record<string, string>, assets: Iterable<string>
   const unknown: UnknownRef[] = [];
   const known = new Map<string, [number, number][]>();
   for (const r of [...refs, ...broken]) known.set(r.file, [...(known.get(r.file) ?? []), [r.start, r.end]]);
+  const elsewhere = elsewhereChecker(files, (p) => assetSet.has(p) || files[p] !== undefined);
   for (const asset of assetSet) {
     const base = asset.split('/').pop()!;
     if (!base) continue;
@@ -158,8 +159,9 @@ export function scanRefs(files: Record<string, string>, assets: Iterable<string>
       let at = src.indexOf(name);
       while (at >= 0) {
         const inKnown = (known.get(file) ?? []).some(([s, e]) => at >= s && at < e);
-        // 同じ名前の別のファイル（photos/a.png と images/a.png）への確かな参照なら数えない
-        if (!inKnown) {
+        // 同じ名前の別のファイル（photos/a.png と images/a.png）への確かな参照なら数えない。
+        // 確かな参照の外でも、名前の前のフォルダから別のファイルだとはっきり分かるなら数えない
+        if (!inKnown && !elsewhere(file, at, name.length, asset)) {
           const ls = src.lastIndexOf('\n', at) + 1;
           const le = src.indexOf('\n', at);
           unknown.push({ asset, file, offset: at, line: lineAt(src, at), snippet: src.slice(ls, le < 0 ? undefined : le).trim().slice(0, 120) });
@@ -169,6 +171,77 @@ export function scanRefs(files: Record<string, string>, assets: Iterable<string>
     }
   }
   return { refs, broken, unknown };
+}
+
+// 名前（images/room.png の room.png）が、書いてあるファイルの場所からたどると target とは別の、確かにあるファイルを
+// 指すとはっきり分かるか調べる関数を返す（同じ名前の別のファイルの話なので、target の参照不明には数えない）。
+// 迷うときはすべて false（参照不明のまま）にする：
+// ・HTML・CSS・SVG 以外（JavaScript は読み込むページで道筋が変わる）
+// ・<script> の中、onclick などの属性、javascript: の中（文字をつないだり、別の場所を基準にしたりできる）。<head> の中。<base href> のあるページ全体
+// ・属性の値が名前で終わるパスそのものでないとき（"images/客室/room.png" を途中で切らない）
+// ・本文やコメントで、パスの前後が空白や記号ではっきり区切られていないとき（日本語や空白を含むパスかもしれない）
+// ・フォルダが書いていない・たどった先がない・target 自身を指すとき
+export function elsewhereChecker(files: Record<string, string>, exists: (path: string) => boolean): (file: string, at: number, len: number, target: string) => boolean {
+  const zones = new Map<string, { blocked: [number, number][]; attrs: [number, number][] }>();
+  const zoneOf = (file: string, src: string) => {
+    let z = zones.get(file);
+    if (z) return z;
+    z = { blocked: [], attrs: [] };
+    if (!isCss(file)) {
+      const doc = parseHtml(src);
+      if (/<base\b[^>]*\bhref\s*=/i.test(src)) z.blocked.push([0, src.length + 1]); // 相対パスの基準が変わる
+      if (doc.head) z.blocked.push([doc.head.start, doc.head.closeStart ?? src.length + 1]); // <meta content> などは基準がはっきりしない
+      for (const s of doc.scripts) z.blocked.push([s.start, s.end]);
+      for (const n of doc.all) {
+        if (n.implied) continue;
+        if (n.tag === 'script') z.blocked.push([n.start, n.end < 0 ? src.length + 1 : n.end]);
+        for (const a of Object.keys(n.attrLoc)) {
+          const r = attrValueRange(src, n, a);
+          if (!r) continue;
+          if (/^on/i.test(a) || /^\s*javascript:/i.test(src.slice(r[0], r[1]))) z.blocked.push(r);
+          else z.attrs.push(r);
+        }
+      }
+    }
+    zones.set(file, z);
+    return z;
+  };
+  const inside = (list: [number, number][], at: number) => list.find(([s, e]) => at >= s && at < e);
+  const PATH = /[\w.\-/%~]/;
+  const BEFORE = /["'(=>]/;
+  const AFTER = /["')<>?#,;]/;
+  return (file, at, len, target) => {
+    const src = files[file];
+    if (src === undefined || (!isHtml(file) && !isCss(file) && !/\.svg$/i.test(file))) return false;
+    const z = zoneOf(file, src);
+    if (inside(z.blocked, at)) return false;
+    let written: string;
+    const attr = inside(z.attrs, at);
+    if (attr) {
+      // 属性の値は、値そのもの全体が名前で終わるパスのときだけ
+      const raw = src.slice(attr[0], attr[1]);
+      const start = attr[0] + (raw.length - raw.trimStart().length);
+      const value = raw.trim();
+      if (start + value.length !== at + len) return false;
+      written = value;
+    } else {
+      let i = at;
+      while (i > 0 && PATH.test(src[i - 1])) i--;
+      const before = src[i - 1];
+      const after = src[at + len];
+      if (before !== undefined && !BEFORE.test(before)) {
+        if (!/\s/.test(before)) return false; // 日本語などの文字に続いている：パスの途中かもしれない
+        let k = i - 1;
+        while (k > 0 && /\s/.test(src[k - 1])) k--;
+        if (k > 0 && PATH.test(src[k - 1])) return false; // 空白の前も英数字：空白を含むパスかもしれない
+      }
+      if (after !== undefined && !/\s/.test(after) && !AFTER.test(after)) return false;
+      written = src.slice(i, at + len);
+    }
+    if (!written.slice(0, written.length - len).includes('/')) return false;
+    const to = resolvePath(file, written);
+    return !!to && to !== target && exists(to);
+  };
 }
 
 // CSS ファイルを読み込んでいるページ

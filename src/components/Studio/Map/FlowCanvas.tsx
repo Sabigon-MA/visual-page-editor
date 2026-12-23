@@ -12,6 +12,8 @@ import { startView } from './viewFit';
 import { connect, dirtyDraft, revealPage, selectLink, selectPage } from './flowOps';
 import type { FlowModel } from './flowModel';
 import { useToastAbove } from './toastLift';
+import { scrollStep } from './autoScroll';
+import { destLabel } from './FlowList';
 import s from '../Studio.module.css';
 import m from './Map.module.css';
 import f from './Flow.module.css';
@@ -54,6 +56,9 @@ export function FlowCanvas({ model }: { model: FlowModel }) {
   const session = useStudio((s) => s.saveSession);
   const [drag, setDrag] = useState<Drag | null>(null);
   const [panning, setPanning] = useState(false);
+  // 縮小した全体図で、カードを押して開くそのページのリンクの小さな一覧（PF-30）
+  const [peek, setPeek] = useState<string | null>(null);
+  const ptr = useRef({ x: 0, y: 0 });
   const pan = useRef<{ sx: number; sy: number; ox: number; oy: number; moved: boolean } | null>(null);
   const v = view ?? { x: 40, y: 40, z: 0.8 };
   const base = model.base;
@@ -109,6 +114,7 @@ export function FlowCanvas({ model }: { model: FlowModel }) {
     const el = vp.current;
     if (!el) return;
     const onWheel = (e: WheelEvent) => {
+      if ((e.target as HTMLElement).closest?.('[data-peek]')) return; // リンクの小さな一覧の中はその一覧をスクロール
       e.preventDefault();
       const cur = fv().view ?? v;
       if (e.ctrlKey || e.metaKey) {
@@ -135,6 +141,50 @@ export function FlowCanvas({ model }: { model: FlowModel }) {
     window.addEventListener('keydown', onKey, true);
     return () => window.removeEventListener('keydown', onKey, true);
   }, [!!drag, !!connecting]);
+
+  // 拡大したら小さな一覧は閉じる（カードの行から直接つなげるため）
+  useEffect(() => {
+    if (!far) setPeek(null);
+  }, [far]);
+  // 小さな一覧を Esc で閉じる（つないでいる途中の Esc は、つなぐのをやめるほうを先に）
+  useEffect(() => {
+    if (!peek || drag || connecting) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape' || document.querySelector('[role="dialog"]')) return;
+      e.stopPropagation();
+      setPeek(null);
+      vp.current?.focus();
+    };
+    window.addEventListener('keydown', onKey, true);
+    return () => window.removeEventListener('keydown', onKey, true);
+  }, [peek, !!drag, !!connecting]);
+
+  // ドラッグ中、ポインターが画面の端に近いあいだは表示を動かし続ける（端に近いほど速く、離れたらすぐ止まる。
+  // ドラッグを終える・Esc でドラッグがなくなると止まる）
+  const dragging = !!drag?.moved;
+  useEffect(() => {
+    if (!dragging) return;
+    let raf = 0;
+    let last = performance.now();
+    const tick = (now: number) => {
+      const el = vp.current;
+      if (el) {
+        const r = el.getBoundingClientRect();
+        const { dx, dy } = scrollStep(ptr.current.x, ptr.current.y, r, now - last);
+        if (dx || dy) {
+          const cur = fv().view ?? v;
+          const nv = { ...cur, x: cur.x + dx, y: cur.y + dy };
+          fv().patch({ view: nv });
+          const over = cardAt(ptr.current.x, ptr.current.y);
+          setDrag((d) => d && { ...d, x: (ptr.current.x - r.left - nv.x) / nv.z, y: (ptr.current.y - r.top - nv.y) / nv.z, over: over && canTarget(over) ? over : null });
+        }
+      }
+      last = now;
+      raf = requestAnimationFrame(tick);
+    };
+    raf = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(raf);
+  }, [dragging]);
 
   const toWorld = (cx: number, cy: number) => {
     const r = vp.current!.getBoundingClientRect();
@@ -166,6 +216,7 @@ export function FlowCanvas({ model }: { model: FlowModel }) {
     pan.current = null;
     setPanning(false);
     if (p && !p.moved) {
+      setPeek(null);
       if (fv().connecting) fv().set({ connecting: null });
       else void selectLink(model, null).then((ok) => ok && selectPage(null));
     }
@@ -175,6 +226,8 @@ export function FlowCanvas({ model }: { model: FlowModel }) {
   const onDotDown = (e: RPointerEvent<HTMLButtonElement>, l: LinkItem) => {
     e.stopPropagation();
     if (e.button !== 0 || !l.editable) return;
+    // 選んである文字があると、ブラウザーがその文字のドラッグを始めてポインターの操作を取り消す。それを止める
+    e.preventDefault();
     const w = toWorld(e.clientX, e.clientY);
     setDrag({ linkId: l.id, ...w, sx: e.clientX, sy: e.clientY, moved: false, over: null });
     e.currentTarget.setPointerCapture(e.pointerId);
@@ -183,13 +236,7 @@ export function FlowCanvas({ model }: { model: FlowModel }) {
     if (!drag) return;
     const moved = drag.moved || Math.abs(e.clientX - drag.sx) + Math.abs(e.clientY - drag.sy) > 4;
     if (!moved) return;
-    // 端に近づいたら画面を動かす
-    const r = vp.current!.getBoundingClientRect();
-    const edge = 40;
-    const sp = 12;
-    const dx = e.clientX < r.left + edge ? sp : e.clientX > r.right - edge ? -sp : 0;
-    const dy = e.clientY < r.top + edge ? sp : e.clientY > r.bottom - edge ? -sp : 0;
-    if (dx || dy) fv().patch({ view: { ...v, x: v.x + dx, y: v.y + dy } });
+    ptr.current = { x: e.clientX, y: e.clientY }; // 端の近くでの自動スクロールは上の tick で
     const over = cardAt(e.clientX, e.clientY);
     setDrag({ ...drag, ...toWorld(e.clientX, e.clientY), moved: true, over: over && canTarget(over) ? over : null });
   };
@@ -218,13 +265,17 @@ export function FlowCanvas({ model }: { model: FlowModel }) {
       if (l && canTarget(key)) await pick(l, key);
       return;
     }
-    if (await selectLink(model, null)) selectPage(key);
+    if (await selectLink(model, null)) {
+      selectPage(key);
+      if (far) setPeek(key);
+    }
   };
 
   // --- 線 ---
   const anchorPt = (l: LinkItem) => {
     const p = layout.pos[l.file];
     if (!p) return null;
+    if (far) return { x: p.x + FW, y: p.y + HEAD / 2 }; // 縮小時は行を出さないので、カードの右上から
     const i = (model.byFile.get(l.file) ?? []).indexOf(l);
     return { x: p.x + FW - 13, y: p.y + rowY(i) };
   };
@@ -260,7 +311,7 @@ export function FlowCanvas({ model }: { model: FlowModel }) {
 
   const srcTo = srcItem ? model.tentOf.get(srcItem.id)?.to ?? srcItem.to : null;
   return (
-    <div ref={vp} className={m.vp} data-panning={panning} tabIndex={0} aria-label="Page Flow の全体図（ページとリンク）" onPointerDown={onBgDown} onPointerMove={onBgMove} onPointerUp={onBgUp} onPointerCancel={onBgUp}>
+    <div ref={vp} className={m.vp} data-panning={panning} tabIndex={0} aria-label="Page Flow の全体図（ページとリンク）" onPointerDown={onBgDown} onPointerMove={onBgMove} onPointerUp={onBgUp} onPointerCancel={onBgUp} onDragStart={(e) => e.preventDefault()}>
       {srcItem && (connecting || drag?.moved) && <ConnectBanner model={model} l={srcItem} over={drag?.over ?? null} />}
       <div className={m.world} style={{ transform: `translate(${v.x}px, ${v.y}px) scale(${v.z})` }}>
         {layout.groups.map((g) => (
@@ -377,8 +428,103 @@ export function FlowCanvas({ model }: { model: FlowModel }) {
           );
         })}
       </div>
+      {far && peek && !connecting && layout.pos[peek] && (
+        <FarPeek
+          model={model}
+          file={peek}
+          box={layout.pos[peek]}
+          view={v}
+          vpRef={vp}
+          sel={sel}
+          dragging={dragging}
+          onClose={() => setPeek(null)}
+          dot={(l) => ({ onPointerDown: (e) => onDotDown(e, l), onPointerMove: onDotMove, onPointerUp: (e) => void onDotUp(e, l), onPointerCancel: () => setDrag(null) })}
+        />
+      )}
       <FlowZoomBar onFit={() => fitNow()} vpRef={vp} />
       {selItem === null && sel && <div className={m.notice} style={{ position: 'absolute', left: 20, bottom: 70 }}>選んでいたリンクが見つかりません（HTML が変わりました）。</div>}
+    </div>
+  );
+}
+
+type DotHandlers = Pick<React.ButtonHTMLAttributes<HTMLButtonElement>, 'onPointerDown' | 'onPointerMove' | 'onPointerUp' | 'onPointerCancel'>;
+
+// 縮小した全体図で、カードの横に開くそのページのリンクの一覧。行を押す（または ● を行き先のカードへドラッグする）と、
+// 倍率はそのままで行き先を選べる。カードの横に置き、ほかのカードやツールの上にはなるべく重ねない
+function FarPeek({ model, file, box, view, vpRef, sel, dragging, onClose, dot }: { model: FlowModel; file: string; box: { x: number; y: number; w: number; h: number }; view: { x: number; y: number; z: number }; vpRef: React.RefObject<HTMLDivElement | null>; sel: string | null; dragging: boolean; onClose(): void; dot(l: LinkItem): DotHandlers }) {
+  const el = vpRef.current;
+  const rows = model.byFile.get(file) ?? [];
+  const first = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    first.current?.focus({ preventScroll: true });
+  }, [file]);
+  if (!el) return null;
+  const W = el.clientWidth;
+  const H = el.clientHeight;
+  const PW = 300;
+  const sx = box.x * view.z + view.x;
+  const sy = box.y * view.z + view.y;
+  const sw = box.w * view.z;
+  // 右に入ればカードの右、入らなければ左。下はズームの帯（約 70px）に重ねない
+  const left = sx + sw + 10 + PW <= W - 8 ? sx + sw + 10 : Math.max(8, sx - PW - 10);
+  const top = Math.min(Math.max(8, sy), Math.max(8, H - 70 - 220));
+  const name = model.base.byKey.get(file)?.name ?? file;
+  const start = async (l: LinkItem) => {
+    if (!l.editable) return;
+    if (!(await selectLink(model, l.id))) return;
+    fv().set({ connecting: { linkId: l.id, via: 'click' } });
+  };
+  return (
+    <div
+      className={f.peek}
+      data-peek
+      role="group"
+      aria-label={`「${name}」のリンク（つなぐリンクを選ぶ）`}
+      style={{ left, top, width: PW, maxHeight: H - 70 - top - 8, pointerEvents: dragging ? 'none' : undefined, opacity: dragging ? 0.55 : undefined }}
+      onPointerDown={(e) => e.stopPropagation()}
+      onClick={(e) => e.stopPropagation()}
+    >
+      <div className={f.peekHead}>
+        <b>{name}</b>
+        <span>リンク {rows.length}</span>
+        <button type="button" className={f.peekClose} onClick={onClose} title="閉じる（Esc）" aria-label="閉じる">
+          ×
+        </button>
+      </div>
+      <div className={f.peekRows}>
+        {rows.map((l, i) => {
+          const tent = model.tentOf.has(l.id);
+          return (
+            <div key={l.id} className={f.peekRow} aria-selected={sel === l.id}>
+              <button
+                ref={i === 0 ? first : undefined}
+                type="button"
+                className={f.peekPick}
+                disabled={!l.editable}
+                onClick={() => void start(l)}
+                title={l.editable ? `「${l.text}」の行き先を選ぶ（押してから、行き先のカードを押す）` : 'JavaScript などで動くため、Page Flow では書き換えません'}
+                aria-label={`${l.text || '文字なし'}（${l.section}）、今の行き先 ${destLabel(model, l)}。押してから行き先のカードを選ぶ`}
+              >
+                <StatusMark l={l} tent={tent} />
+                <span className={f.text}>{l.text || '（文字なし）'}</span>
+                <small>{destLabel(model, l)}</small>
+              </button>
+              <button
+                type="button"
+                className={`${f.dot} ${f.peekDot} ${l.href !== null || tent ? f.on : ''} ${tent ? f.tent : ''}`}
+                disabled={!l.editable}
+                tabIndex={-1}
+                aria-hidden
+                title={l.editable ? '行き先のカードへドラッグしてつなぐ' : 'JavaScript などで動くため、Page Flow では書き換えません'}
+                {...dot(l)}
+                onClick={(e) => e.stopPropagation()}
+              />
+            </div>
+          );
+        })}
+        {!rows.length && <div className={f.empty}>このページにはリンクがありません</div>}
+      </div>
+      <div className={f.peekFoot}>行を押す、または ● を行き先のカードへドラッグ。倍率はそのままで選べます（Esc で閉じる）</div>
     </div>
   );
 }

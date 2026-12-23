@@ -103,4 +103,34 @@ describe('readFiles', () => {
     const d = readFiles({ ...files, 'index.html': files['index.html'].replace('<img src="images/hero.png" alt="">', '<header><img class="logo" src="images/hero.png" alt="宿の看板"></header>') }, assets);
     expect(d.byPath.get('images/hero.png')!.refsIn[0].label).toBe('img.logo（ヘッダー・「宿の看板」）');
   });
+
+  describe('同じ名前で別のフォルダのファイル（FL-21）', () => {
+    const files = {
+      'index.html': '<!DOCTYPE html><html><body>\n<!-- 写真は images/room.png に差し替え済み -->\n<img src="images/room.png" alt="客室">\n<p>海の写真：sea.png</p>\n<p>旧：assets/old.png</p>\n</body></html>',
+      'js/app.js': "const a = 'images/sea.png';",
+      'docs/a.html': '<!DOCTYPE html><html><body><p>このページの説明は ../notes/about.html にあります</p></body></html>',
+      'notes/about.html': '<!DOCTYPE html><html><body></body></html>',
+      'about.html': '<!DOCTYPE html><html><body></body></html>',
+    };
+    const assets = ['images/room.png', 'assets/room.png', 'images/sea.png', 'assets/sea.png', 'assets/old.png'];
+    const d = readFiles(files, assets);
+    it('フォルダまで書いてあり、別のファイルを指すと分かる名前は数えない', () => {
+      expect(d.byPath.get('assets/room.png')!.status).toBe('unused');
+      expect(d.byPath.get('images/room.png')!.status).toBe('used');
+    });
+    it('フォルダが書いていない名前は、どちらの参照不明にも数える（推測で未使用にしない）', () => {
+      expect(d.byPath.get('images/sea.png')!.status).toBe('unknown');
+      expect(d.byPath.get('assets/sea.png')!.status).toBe('unknown');
+    });
+    it('JavaScript の中のパスは、読み込むページで変わるため参照不明のまま', () => {
+      expect(d.byPath.get('assets/sea.png')!.mentions.some((u) => u.file === 'js/app.js')).toBe(true);
+    });
+    it('フォルダまで書いてあり、そのファイル自身を指す名前は参照不明に数える', () => {
+      expect(d.byPath.get('assets/old.png')!.status).toBe('unknown');
+    });
+    it('HTML のページも、相対パスでたどって別のページなら数えない', () => {
+      expect(d.byPath.get('notes/about.html')!.mentions.length).toBe(1);
+      expect(d.byPath.get('about.html')!.mentions.some((u) => u.file === 'docs/a.html')).toBe(false);
+    });
+  });
 });

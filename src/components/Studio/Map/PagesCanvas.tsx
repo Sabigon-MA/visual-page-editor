@@ -12,6 +12,7 @@ import { commitMap, groupKey, isGroupKey, isMemoKey, memoKey, type MapModel } fr
 import { matches, openInEditor, select, suggestFreeSpot } from './ops';
 import { useToastAbove } from './toastLift';
 import { startView } from './viewFit';
+import { Obstacles, routeLink } from './linkRoute';
 import m from './Map.module.css';
 
 const Z_MIN = 0.15;
@@ -217,28 +218,37 @@ export function PagesCanvas({ model }: { model: MapModel }) {
     const my = (y1 + y2) / 2;
     return <path key={`t${c}`} d={`M${x1},${y1} C${x1},${my} ${x2},${my} ${x2},${y2}`} stroke="#a9a4bd" strokeWidth={1.6} fill="none" />;
   });
-  // 右の詳細のリンクの行で選んだ線は、線の表示の設定にかかわらず出し、いちばん上に太く描く
+  // 関係のないカードを避けるための、カードとメモの位置（ドラッグ中は避けずに素早く描く）
+  const obstacles = useMemo(() => {
+    if (drag?.moved) return undefined;
+    return new Obstacles([
+      ...Object.keys(dm.pos).map((k) => ({ key: k, b: { x: dm.pos[k].x, y: dm.pos[k].y, w: CARD_W, h: cardH(k) } })),
+      ...dm.memos.map((x) => ({ key: memoKey(x.id), b: { x: x.x, y: x.y, w: MEMO_W, h: MEMO_H } })),
+    ]);
+  }, [dm, drag?.moved]);
+  // 線の通り道は、カードの位置が変わるまで使い回す（ページが多いと計算に時間がかかるため）
+  const routes = useMemo(() => new Map<string, string>(), [obstacles, dm]);
+  // 右の詳細のリンクの行で選んだ線は、線の表示の設定にかかわらず出し、いちばん上に太く描く。
+  // 選んだページの線は白い縁取りを付けて、ほかの線やカードの上でも追えるようにし、ほかの線は薄くする
+  const anySel = selPages.size > 0 || !!hotLink;
   const linkLines = model.links
     .filter((l) => !l.broken && (showLink(l.from, l.to, lines) || hotLink === `${l.from}>${l.to}`))
-    .sort((a, b) => Number(hotLink === `${a.from}>${a.to}`) - Number(hotLink === `${b.from}>${b.to}`))
-    .map((l) => {
+    .map((l) => ({ l, one: hotLink === `${l.from}>${l.to}`, hot: hotLink === `${l.from}>${l.to}` || (!hotLink && (selPages.has(l.from) || selPages.has(l.to))) }))
+    .sort((a, b) => Number(a.hot) - Number(b.hot) || Number(a.one) - Number(b.one))
+    .map(({ l, one, hot }) => {
       const a = box(l.from);
       const b = box(l.to);
       if (!a || !b) return null;
-      // 行きと帰りの線が交差しないよう、右向きは少し上、左向きは少し下を通す。
-      // 同じ列どうし（上下に並ぶカード）は右側に回り込む線にする
-      const same = Math.abs(b.x - a.x) < a.w / 2;
-      const right = same || b.x > a.x;
-      const off = same ? (b.y > a.y ? -8 : 8) : right ? -8 : 8;
-      const x1 = right ? a.x + a.w : a.x;
-      const x2 = same ? b.x + b.w : right ? b.x : b.x + b.w;
-      const y1 = a.y + a.h / 2 + off;
-      const y2 = b.y + b.h / 2 + off;
-      const c = same ? 48 + Math.abs(y2 - y1) / 6 : Math.max(40, Math.abs(x2 - x1) / 2);
-      const c2 = same ? -c : right ? c : -c;
-      const one = hotLink === `${l.from}>${l.to}`;
-      const hot = one || (!hotLink && (selPages.has(l.from) || selPages.has(l.to)));
-      return <path key={`l${l.from}>${l.to}`} d={`M${x1},${y1} C${x1 + (right ? c : -c)},${y1} ${x2 - c2},${y2} ${x2},${y2}`} stroke={hot ? '#4338ca' : '#b4aee6'} strokeWidth={one ? 3.5 / Math.max(0.5, v.z) : hot ? 1.8 : 1.2} fill="none" markerEnd={hot ? 'url(#mapArrowHot)' : 'url(#mapArrow)'} />;
+      const rk = `${l.from}>${l.to}`;
+      let d = routes.get(rk);
+      if (d === undefined) routes.set(rk, (d = routeLink(a, b, [l.from, l.to], obstacles)));
+      const w = one ? 3.5 / Math.max(0.5, v.z) : hot ? 1.8 : 1.2;
+      return (
+        <g key={`l${l.from}>${l.to}`} opacity={anySel && !hot ? 0.45 : 1}>
+          {hot && <path d={d} stroke="#fff" strokeWidth={w + 4} strokeLinecap="round" fill="none" opacity={0.9} />}
+          <path d={d} stroke={hot ? '#4338ca' : '#b4aee6'} strokeWidth={w} fill="none" markerEnd={hot ? 'url(#mapArrowHot)' : 'url(#mapArrow)'} />
+        </g>
+      );
     });
 
   const showThumb = v.z >= 0.3;

@@ -8,6 +8,7 @@ import type { DocProject } from '../../../doc/types';
 import { useCompView } from '../../../store/compView';
 import { useMapView } from '../../../store/mapView';
 import { useStudio } from '../../../store/studio';
+import { thumbFit } from './viewFit';
 import { backToList, currentUse, openUseInEditor, pageName, selectComp, showUse, stepUse, visibleComps, type CompModel } from './compModel';
 import s from '../Studio.module.css';
 import f from './Flow.module.css';
@@ -46,7 +47,7 @@ export function CompThumb({ model, use, height = 104 }: { model: CompModel; use:
   const box = useRef<HTMLDivElement>(null);
   const frame = useRef<HTMLIFrameElement>(null);
   const [on, setOn] = useState(false);
-  const [fit, setFit] = useState<{ x: number; y: number; w: number; h: number; ox: number; oy: number; z: number; ph: number } | null>(null);
+  const [fit, setFit] = useState<{ x: number; y: number; w: number; h: number; ox: number; oy: number; z: number; ph: number; part: 'left' | 'top' | null } | null>(null);
   useEffect(() => {
     const el = box.current;
     if (!el || on) return;
@@ -66,9 +67,19 @@ export function CompThumb({ model, use, height = 104 }: { model: CompModel; use:
     const bh = b.clientHeight;
     const rw = Math.max(r.width, 40);
     const rh = Math.max(r.height, 20);
-    const z = Math.min((bw - 12) / rw, (bh - 12) / rh, 0.75);
-    // 要素の部分だけを切り抜いて、枠の真ん中に置く
-    setFit({ x: (bw - rw * z) / 2, y: (bh - rh * z) / 2, w: rw * z, h: rh * z, ox: -r.left * z, oy: -r.top * z, z, ph: h });
+    const zw = (bw - 12) / rw;
+    const zh = (bh - 12) / rh;
+    const p = thumbFit(zw, zh);
+    if (p.part === 'left') {
+      // 横に長い部品（ヘッダー・ナビ・フッターなど）：全体を入れると細い線になるため、左端の一部を拡大して見せる
+      setFit({ x: 6, y: (bh - rh * p.z) / 2, w: bw - 12, h: rh * p.z, ox: -r.left * p.z, oy: -r.top * p.z, z: p.z, ph: h, part: 'left' });
+    } else if (p.part === 'top') {
+      // 縦に長い部品：上の一部を拡大して見せる
+      setFit({ x: (bw - rw * p.z) / 2, y: 6, w: rw * p.z, h: bh - 12, ox: -r.left * p.z, oy: -r.top * p.z, z: p.z, ph: h, part: 'top' });
+    } else {
+      // 要素の部分だけを切り抜いて、枠の真ん中に置く
+      setFit({ x: (bw - rw * p.z) / 2, y: (bh - rh * p.z) / 2, w: rw * p.z, h: rh * p.z, ox: -r.left * p.z, oy: -r.top * p.z, z: p.z, ph: h, part: null });
+    }
   };
   return (
     <div ref={box} className={c.thumb} style={{ height }}>
@@ -89,6 +100,14 @@ export function CompThumb({ model, use, height = 104 }: { model: CompModel; use:
         </div>
       ) : null}
       {use && !fit && <div className={c.thumbNote}>…</div>}
+      {fit?.part && (
+        <>
+          <span className={fit.part === 'left' ? c.fadeRight : c.fadeBottom} style={fit.part === 'left' ? { top: fit.y, height: fit.h, right: 6 } : { left: fit.x, width: fit.w, bottom: 6 }} />
+          <span className={c.partTag} title={`${fit.part === 'left' ? '横' : '縦'}に長い部品のため、${fit.part === 'left' ? '左端' : '上'}の一部を拡大しています。全体は「ページで見る」で確かめられます`}>
+            {fit.part === 'left' ? '左端の一部' : '上の一部'}
+          </span>
+        </>
+      )}
     </div>
   );
 }

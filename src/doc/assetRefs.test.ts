@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { assetStatus, exportAssets, inHistory, pagesUsingCss, placeCount, preferredAsset, retarget, scanRefs } from './assetRefs';
+import { assetStatus, cleanupRetired, exportAssets, inHistory, pagesUsingCss, placeCount, preferredAsset, renamePlan, retarget, scanRefs } from './assetRefs';
 import { resolvePath, urlPath } from './types';
 
 const page = (body: string, head = '<link rel="stylesheet" href="css/style.css">') => `<!DOCTYPE html>\n<html>\n<head>\n${head}\n</head>\n<body>\n${body}\n</body>\n</html>\n`;
@@ -145,5 +145,83 @@ describe('使っている場所の数は、置いた場所の単位', () => {
     const refs = scanRefs(files, ['images/a.png']).refs;
     expect(refs).toHaveLength(7);
     expect(placeCount(refs)).toBe(4);
+  });
+});
+
+// FL-21 の見直し：別のファイルを指すと確かに言えるときだけ参照不明から外し、迷うときは参照不明のまま残す
+describe('同じ名前の素材で、確かに言えないものは参照不明のまま（FL-21 の回帰）', () => {
+  const html = (body: string) => `<!DOCTYPE html><html><head></head><body>\n${body}\n</body></html>`;
+  const cases: { name: string; files: Record<string, string>; assets: string[]; target: string; to: string; text: string }[] = [
+    {
+      name: 'script の中で文字をつないだパス',
+      files: { 'index.html': html("<script>\nconst root = 'assets/';\nnew Image().src = root + 'images/room.png';\n</script>") },
+      assets: ['assets/images/room.png', 'images/room.png'],
+      target: 'assets/images/room.png',
+      to: 'assets/images/room2.png',
+      text: "root + 'images/room.png'",
+    },
+    {
+      name: '日本語のフォルダを含む属性の値',
+      files: { 'index.html': html('<img data-src="images/客室/room.png" alt="">') },
+      assets: ['images/客室/room.png', 'room.png'],
+      target: 'images/客室/room.png',
+      to: 'images/客室/room2.png',
+      text: 'data-src="images/客室/room.png"',
+    },
+    {
+      name: 'script の中で、ページの場所とは別の所を基準にしたパス',
+      files: { 'pages/index.html': html("<script>\nnew Image().src =\n  new URL('images/room.png', location.origin);\n</script>") },
+      assets: ['images/room.png', 'pages/images/room.png'],
+      target: 'images/room.png',
+      to: 'images/room2.png',
+      text: "new URL('images/room.png', location.origin)",
+    },
+  ];
+  for (const c of cases) {
+    describe(c.name, () => {
+      const data = Object.fromEntries(c.assets.map((a) => [a, `data:image/png;base64,${a}`]));
+      const scan = scanRefs(c.files, c.assets);
+      it('使用状況は参照不明（未使用にしない）', () => {
+        expect(scan.unknown.some((u) => u.asset === c.target)).toBe(true);
+        expect(assetStatus(c.target, scan, [])).toBe('unknown');
+      });
+      // 名前を変えたあと
+      const plan = renamePlan(c.files, data, {}, c.target, c.to, scan.refs);
+      const after = { ...c.files, ...plan.files };
+      const scan2 = scanRefs(after, Object.keys(plan.assets));
+      it('名前を変えるときは書き換えられない参照として知らせ、書いてある所はそのまま残す', () => {
+        expect(scan.unknown.filter((u) => u.asset === c.target).length).toBeGreaterThan(0); // 改名前の確認を出す条件
+        expect(Object.values(after).some((src) => src.includes(c.text))).toBe(true);
+      });
+      it('古い名前も書き出し（ZIP）に入れる', () => {
+        expect(assetStatus(c.target, scan2, [], plan.retired)).toBe('unknown');
+        expect(exportAssets(Object.keys(plan.assets), scan2, [], plan.retired)).toContain(c.target);
+      });
+      it('開き直しても古い名前を消さない', () => {
+        const clean = cleanupRetired(after, plan.assets, plan.retired, []);
+        expect(clean.removed).not.toContain(c.target);
+        expect(clean.assets[c.target]).toBeDefined();
+      });
+    });
+  }
+
+  it('はっきり書いてある同じ名前の別のファイルは、今までどおり数えない', () => {
+    const files = { 'index.html': html('<img src="images/room.png" alt="">\n<!-- 写真は images/room.png に差し替え済み -->\n<a data-photo="images/客室/room.png">客室</a>\n<p>旧：assets/old.png</p>') };
+    const scan = scanRefs(files, ['images/room.png', 'assets/room.png', 'images/客室/room.png', 'assets/old.png']);
+    expect(assetStatus('assets/room.png', scan, [])).toBe('unused');
+    expect(assetStatus('images/客室/room.png', scan, [])).toBe('unknown');
+    expect(assetStatus('assets/old.png', scan, [])).toBe('unknown');
+  });
+
+  it('onclick・<base>・空白を含むかもしれないパスは参照不明のまま', () => {
+    const assets = ['images/room.png', 'assets/room.png'];
+    const st = (body: string, head = '') => assetStatus('assets/room.png', scanRefs({ 'index.html': `<!DOCTYPE html><html><head>${head}</head><body>\n${body}\n</body></html>`, 'images/x.txt': '' }, assets), []);
+    expect(st('<img src="images/room.png" alt="">')).toBe('unused');
+    expect(st(`<button onclick="show('images/room.png')">見る</button>`)).toBe('unknown');
+    expect(st('<img data-src="images/room.png" alt="">', '<base href="/assets/">')).toBe('unknown');
+    expect(st('<p>my images/room.png</p>')).toBe('unknown');
+    expect(st('<p>写真images/room.png</p>')).toBe('unknown');
+    expect(st('<p>見出し</p>', "<script>const a = 'assets/' + 'images/room.png';</script>")).toBe('unknown');
+    expect(st('<p>見出し</p>', '<meta property="og:image" content="images/room.png">')).toBe('unknown');
   });
 });

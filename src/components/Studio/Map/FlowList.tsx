@@ -51,11 +51,33 @@ export function FlowList({ model }: { model: FlowModel }) {
   useEffect(() => {
     body.current?.querySelector('[aria-selected="true"]')?.scrollIntoView({ block: 'nearest' });
   }, [sel, filter]);
-  const move = (d: number) => {
-    const i = rows.findIndex((l) => l.id === sel);
-    const next = rows[Math.min(rows.length - 1, Math.max(0, i + d))];
-    if (next) void selectLink(model, next.id);
+  // キーで選び直したら、その行へフォーカスを移す（読み上げソフトが新しい行を読む）
+  const focusRow = (id: string) => requestAnimationFrame(() => body.current?.querySelector<HTMLElement>(`tr[data-row="${CSS.escape(id)}"]`)?.focus());
+  const go = (i: number) => {
+    const next = rows[Math.min(rows.length - 1, Math.max(0, i))];
+    if (next) void selectLink(model, next.id).then((ok) => ok && focusRow(next.id));
   };
+  const cur = rows.findIndex((l) => l.id === sel);
+  const onRowKey = (e: React.KeyboardEvent, l: LinkItem) => {
+    if (e.target !== e.currentTarget) return; // 行の中のボタンのキーはそのまま
+    const i = rows.indexOf(l);
+    const page = Math.max(1, Math.floor((e.currentTarget.closest(`.${f.tableWrap}`)?.clientHeight ?? 300) / 34) - 1);
+    const to: Record<string, number> = { ArrowDown: i + 1, ArrowUp: i - 1, Home: 0, End: rows.length - 1, PageDown: i + page, PageUp: i - page };
+    if (e.key in to) {
+      e.preventDefault();
+      e.stopPropagation();
+      go(to[e.key]);
+    } else if (e.key === 'Enter' && !l.editable) {
+      // 書き換えられないリンクは、行き先を選ぶ代わりにページ詳細のその場所へ
+      e.preventDefault();
+      e.stopPropagation();
+      void selectLink(model, l.id, { mode: 'page' }).then((ok) => ok && fv().patch({ detail: l.file }));
+    }
+    // 書き換えられるリンクの Enter は、Page Flow 共通のキー（行き先を選ぶ）に任せる
+  };
+  // 読み上げ用の行の説明：状態、リンク元、表示の文字、行き先
+  const speak = (l: LinkItem, tent: boolean, draft: boolean) =>
+    `${tent ? '仮接続' : STATUS_LABEL[l.status]}${draft ? '・未確定の下書きあり' : ''}。リンク元 ${model.base.byKey.get(l.file)?.name ?? l.file}、「${l.text || '文字なし'}」、行き先 ${destLabel(model, l)}${l.editable ? '' : '（書き換えできません）'}`;
   return (
     <div className={f.list}>
       <div className={f.filters} role="group" aria-label="リンクの状態で絞り込む">
@@ -65,21 +87,13 @@ export function FlowList({ model }: { model: FlowModel }) {
           </button>
         ))}
         <span style={{ flex: 1 }} />
-        <span style={{ color: 'var(--s-text3)', fontSize: 11.5 }}>{q ? `「${q}」で絞り込み中・` : ''}{rows.length} 件</span>
+        <span style={{ color: 'var(--s-text3)', fontSize: 11.5 }} aria-live="polite">{q ? `「${q}」で絞り込み中・` : ''}{rows.length} 件</span>
       </div>
-      <div
-        className={f.tableWrap}
-        tabIndex={0}
-        aria-label="リンクの一覧（↑↓ で選ぶ、Enter で行き先を選ぶ）"
-        onKeyDown={(e) => {
-          if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
-            e.preventDefault();
-            e.stopPropagation();
-            move(e.key === 'ArrowDown' ? 1 : -1);
-          }
-        }}
-      >
-        <table className={f.table}>
+      <div className={f.tableWrap}>
+        <table className={f.table} aria-label="リンクの一覧" aria-describedby="flow-list-keys">
+          <caption id="flow-list-keys" className={f.srOnly}>
+            ↑↓ で行を移る。Home・End で最初・最後、PageUp・PageDown で 1 画面ずつ。Enter で行き先を選ぶ（書き換えられないリンクはページ詳細で見る）。Tab で行のボタンへ
+          </caption>
           <thead>
             <tr>
               <th>状態</th>
@@ -93,11 +107,20 @@ export function FlowList({ model }: { model: FlowModel }) {
             </tr>
           </thead>
           <tbody ref={body}>
-            {rows.map((l) => {
+            {rows.map((l, i) => {
+              const btn = sel === l.id ? 0 : -1; // ボタンに Tab で入れるのは今の行だけ
               const tent = model.tentOf.has(l.id);
               const draft = dirtyDraft(model, l.id);
               return (
-                <tr key={l.id} aria-selected={sel === l.id} onClick={() => void selectLink(model, l.id)} onDoubleClick={() => void selectLink(model, l.id).then((ok) => ok && fv().set({ picker: l.id }))} title={l.note}>
+                <tr
+                  key={l.id}
+                  data-row={l.id}
+                  tabIndex={(cur < 0 ? i === 0 : sel === l.id) ? 0 : -1}
+                  aria-label={speak(l, tent, !!draft)}
+                  aria-selected={sel === l.id}
+                  onKeyDown={(e) => onRowKey(e, l)}
+                  onFocus={(e) => e.target === e.currentTarget && sel !== l.id && void selectLink(model, l.id)}
+                  onClick={() => void selectLink(model, l.id)} onDoubleClick={() => void selectLink(model, l.id).then((ok) => ok && fv().set({ picker: l.id }))} title={l.note}>
                   <td style={{ whiteSpace: 'nowrap' }}>
                     <span className={`${f.badge} ${tent ? f.b_tent : f[`b_${l.status}`]}`}>
                       <StatusMark l={l} tent={tent} />
@@ -112,13 +135,13 @@ export function FlowList({ model }: { model: FlowModel }) {
                   <td className={f.cellHref}>{l.href === null ? <span style={{ color: 'var(--s-text3)' }}>（なし）</span> : l.href === '' ? '""' : l.href}</td>
                   <td className={f.mono} style={{ whiteSpace: 'nowrap', color: 'var(--s-text2)' }}>{l.file} : {l.line}</td>
                   <td style={{ whiteSpace: 'nowrap' }}>
-                    <button type="button" className={`${s.btn} ${f.small}`} disabled={!l.editable} onClick={(e) => { e.stopPropagation(); void selectLink(model, l.id).then((ok) => ok && fv().set({ picker: l.id })); }} title={l.editable ? '行き先を選ぶ（href と変更前後を見てから選べます）' : 'JavaScript などで動くため、書き換えません'}>
+                    <button type="button" tabIndex={btn} className={`${s.btn} ${f.small}`} disabled={!l.editable} onClick={(e) => { e.stopPropagation(); void selectLink(model, l.id).then((ok) => ok && fv().set({ picker: l.id })); }} title={l.editable ? '行き先を選ぶ（href と変更前後を見てから選べます）' : 'JavaScript などで動くため、書き換えません'}>
                       行き先を選ぶ
                     </button>{' '}
-                    <button type="button" className={`${s.btn} ${f.small}`} onClick={(e) => { e.stopPropagation(); void selectLink(model, l.id, { mode: 'graph' }).then((ok) => ok && revealPage(l.file)); }} title="全体図のこのリンクへ">
+                    <button type="button" tabIndex={btn} className={`${s.btn} ${f.small}`} onClick={(e) => { e.stopPropagation(); void selectLink(model, l.id, { mode: 'graph' }).then((ok) => ok && revealPage(l.file)); }} title="全体図のこのリンクへ">
                       全体図
                     </button>{' '}
-                    <button type="button" className={`${s.btn} ${f.small}`} onClick={(e) => { e.stopPropagation(); void selectLink(model, l.id, { mode: 'page' }).then((ok) => ok && fv().patch({ detail: l.file })); }} title="ページ詳細で、デザインの上のこのリンクを見る">
+                    <button type="button" tabIndex={btn} className={`${s.btn} ${f.small}`} onClick={(e) => { e.stopPropagation(); void selectLink(model, l.id, { mode: 'page' }).then((ok) => ok && fv().patch({ detail: l.file })); }} title="ページ詳細で、デザインの上のこのリンクを見る">
                       ページで見る
                     </button>
                   </td>

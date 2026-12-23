@@ -297,7 +297,9 @@
   position: relative;
   flex: 1;
   min-height: 0;
+  /* hidden だと、画面の外の要素にフォーカスが移ったときなどに中身がスクロールして、表示位置とずれる。clip はスクロールさせない */
   overflow: hidden;
+  overflow: clip;
   border-radius: 12px;
   background-color: #f7f6fa;
   background-image: radial-gradient(#dcd9e6 1px, transparent 1px);
