@@ -6,7 +6,7 @@ import { scanRefs, type RefScan } from './assetRefs';
 import { lineOf } from './css';
 import { parseHtml, type HDoc } from './html';
 import { isImagePath } from './images';
-import { readFlow } from './links';
+import { readFlow, sectionOf } from './links';
 import { isCss, isHtml, isJs, resolvePath } from './types';
 
 export type FileType = 'html' | 'css' | 'js' | 'image' | 'other';
@@ -145,9 +145,14 @@ export function readFiles(files: Record<string, string>, assets: Iterable<string
     add({ from: l.file, to: l.to, kind: l.kind, start: l.start, end: l.start + l.openTag.length, text: l.href ?? '', label: `「${l.text}」`, place: `${l.file}@${l.start}` });
   }
 
-  // 画像（素材トレイと同じ判定）
+  // 画像（素材トレイと同じ判定）。HTML の要素なら、ページの中の場所（ヘッダー・見出しなど）と代替テキストを添える
   for (const r of [...refScan.refs, ...refScan.broken]) {
-    add({ from: r.file, to: r.asset, kind: 'image', start: r.start, end: r.end, text: r.text, label: r.label || (r.tag ? `<${r.tag}>` : ''), place: r.place });
+    const base = r.label || (r.tag ? `<${r.tag}>` : '');
+    const src = files[r.file];
+    const el = r.path && isHtml(r.file) && src !== undefined ? docOf(src).byPath.get(r.path) : undefined;
+    const alt = el?.attrs.alt?.trim();
+    const label = el ? `${base}（${sectionOf(src, el)}${alt ? `・「${alt.slice(0, 20)}」` : ''}）` : base;
+    add({ from: r.file, to: r.asset, kind: 'image', start: r.start, end: r.end, text: r.text, label, place: r.place });
   }
 
   const known = new Map<string, [number, number][]>();
@@ -241,6 +246,20 @@ export const isBroken = (n: FileNode) => n.status === 'missing' || n.brokenOut >
 // 絞り込みの「参照不明」：確かではない参照だけのファイルと、確定できない読み込みがあるファイル
 export const isUnknown = (n: FileNode) => n.exists && (n.status === 'unknown' || n.dynamic.length > 0);
 
+// 同じ名前のファイルがほかにもあるときは、フォルダを付けて出す（index.html と rooms/index.html など）
+const dupNames = new WeakMap<FileData, Set<string>>();
+export function shownName(d: FileData, path: string): string {
+  let dup = dupNames.get(d);
+  if (!dup) {
+    const count = new Map<string, number>();
+    for (const n of d.nodes) count.set(n.name, (count.get(n.name) ?? 0) + 1);
+    dup = new Set([...count].filter(([, c]) => c > 1).map(([k]) => k));
+    dupNames.set(d, dup);
+  }
+  const name = path.split('/').pop()!;
+  return dup.has(name) ? path : name;
+}
+
 // 名前・パスで探す
 export function matchesFile(n: FileNode, q: string): boolean {
   const t = q.trim().toLowerCase();
@@ -263,7 +282,7 @@ export function reasonOf(n: FileNode, as?: 'unknown'): string {
     return b ? `${b.file} が名前を組み立てて読むかもしれません` : `${n.mentions[0].file} の ${n.mentions[0].line} 行に名前が書いてあります（読み込みかは確かめられません）`;
   }
   if (n.dynamic.length) return '確定できない読み込みがあります（JavaScript）';
-  if (n.status === 'unused') return n.type === 'html' ? 'どのページからもリンクされていません（直接 URL で開くページかもしれません）' : 'どのファイルからも参照されていません（自動では消しません）';
+  if (n.status === 'unused') return n.type === 'html' ? 'ほかのページからのリンクがありません（直接 URL で開くページかもしれません）' : 'どのファイルからも参照されていません（自動では消しません）';
   if (n.entry && !n.refsIn.length) return 'サイトのトップページです';
   return `${n.pages.length + n.indirect.length} ページ・${n.places} か所で使っています`;
 }

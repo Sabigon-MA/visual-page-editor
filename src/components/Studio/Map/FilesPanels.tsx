@@ -1,14 +1,12 @@
 // Files の右（詳細・プレビュー・使用ページ・使用箇所）、下（コード欄）、状態の帯。見るだけで、何も書き換えない
 import { useLayoutEffect, useRef, useState } from 'react';
-import { STATUS_LABEL } from '../../../doc/assetRefs';
-import { KIND_TEXT, reasonOf, TYPE_LABEL, type FileNode } from '../../../doc/files';
+import { KIND_TEXT, reasonOf, shownName, TYPE_LABEL, type FileNode } from '../../../doc/files';
 import { useFileView } from '../../../store/fileView';
 import { useMapView } from '../../../store/mapView';
 import { useStudio } from '../../../store/studio';
 import { bytesOf, formatBytes, formatOf, imageSize } from '../assetOps';
-import { currentScan, statusOf } from '../assetScan';
 import { findRef, openInEditor, openInFlow, openInPages, openInTray, pageName, refFile, selectFile, showRef, type AnyRef, type FilesModel } from './filesModel';
-import { StatusBadge, TypeMark } from './FilesViews';
+import { StatusBadge, TypeMark, unusedWord } from './FilesViews';
 import { useToastAbove } from './toastLift';
 import { StatusRight } from './StatusRight';
 import s from '../Studio.module.css';
@@ -60,8 +58,8 @@ function NodeDetail({ model, node }: { model: FilesModel; node: FileNode }) {
   const byFile = new Map<string, typeof live>();
   for (const r of live) byFile.set(r.from, [...(byFile.get(r.from) ?? []), r]);
   const outs = new Set(node.refsOut.map((r) => r.to)).size;
-  // 素材トレイと同じ判定の名前（履歴で使用・改名前の名前は、ここでは未使用に含めている）
-  const tray = node.asset ? STATUS_LABEL[statusOf(node.path, currentScan()!)] : null;
+  // 確定できない読み込み（JavaScript が実行中に決める）があるファイル。未使用でも読まれるかもしれない
+  const dynamicIn = model.data.nodes.filter((y) => y.dynamic.length > 0).map((y) => y.path);
   const first = live[0];
   return (
     <div className={m.detail}>
@@ -69,7 +67,7 @@ function NodeDetail({ model, node }: { model: FilesModel; node: FileNode }) {
         <TypeMark type={node.type} />
         <div style={{ minWidth: 0 }}>
           <div className={`${m.title} ${node.exists ? '' : x.gone}`} style={{ overflowWrap: 'anywhere' }}>
-            {node.name}
+            {shownName(model.data, node.path)}
           </div>
           <div className={x.path}>{node.path}</div>
         </div>
@@ -78,7 +76,6 @@ function NodeDetail({ model, node }: { model: FilesModel; node: FileNode }) {
         <span>{TYPE_LABEL[node.type]}</span>
         <StatusBadge node={node} />
         {node.entry && <span className={`${m.badge} ${m.home}`}>トップページ</span>}
-        {tray && tray !== '使用中' && tray !== '未使用' && tray !== '参照不明' && <span className={`${x.badge} ${x.b_unused}`} title="素材トレイでの状態">{tray}</span>}
       </div>
       {node.type === 'image' && data ? (
         <ImageInfo path={node.path} data={data} />
@@ -106,7 +103,7 @@ function NodeDetail({ model, node }: { model: FilesModel; node: FileNode }) {
         <b>判定の根拠</b>
         <div>{reasonOf(node)}</div>
         {node.status === 'missing' && <div className={m.hint} style={{ padding: '4px 0 0' }}>直すときは、読んでいる行を Editor で開いてパスを書き直してください{node.type === 'image' ? '（素材トレイの「見つからない画像」から画像を指定し直すこともできます）' : ''}。ここからは何も書き換えません。</div>}
-        {node.status === 'unused' && <div className={m.hint} style={{ padding: '4px 0 0' }}>未使用でも自動では消しません。</div>}
+        {node.status === 'unused' && <div className={m.hint} style={{ padding: '4px 0 0' }}>{node.type === 'html' ? 'リンクがなくても、直接 URL で開くページかもしれません。' : unusedWord(node) !== '未使用' ? `「${unusedWord(node)}」：今のファイルからは使っていません（素材トレイと同じ判定です）。` : ''}{node.type !== 'html' && dynamicIn.length > 0 ? `${dynamicIn.slice(0, 2).join('・')} に確定できない読み込みがあるため、JavaScript から読まれるかもしれません。` : ''}自動では消しません。</div>}
       </div>
       <div className={m.actions}>
         {node.exists && !node.asset && (
@@ -115,7 +112,7 @@ function NodeDetail({ model, node }: { model: FilesModel; node: FileNode }) {
           </button>
         )}
         {node.type === 'image' && (
-          <button type="button" className={`${s.btn} ${node.exists ? s.primary : ''}`} onClick={() => openInTray(node.path)} title="素材トレイで、この画像の情報と置いた場所を見る（T）">
+          <button type="button" className={`${s.btn} ${node.exists ? s.primary : ''}`} onClick={() => openInTray(node.path)} title={node.exists ? '素材トレイで、この画像の情報と置いた場所を見る（T）' : '素材トレイの「見つからない画像」の一覧を開き、別の画像を指定し直せるようにする（T）'}>
             素材トレイで見る
           </button>
         )}

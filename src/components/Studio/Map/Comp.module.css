@@ -371,3 +371,18 @@
   color: var(--s-text3);
   white-space: nowrap;
 }
+
+/* 使用箇所をページで見る画面の目印（Editor と見分ける） */
+.checkBadge {
+  display: inline-flex;
+  align-items: center;
+  height: 22px;
+  padding: 0 9px;
+  border: 1px dashed var(--s-accent);
+  border-radius: 11px;
+  background: var(--s-accent-bg);
+  color: var(--s-accent);
+  font-size: 11.5px;
+  font-weight: 600;
+  white-space: nowrap;
+}

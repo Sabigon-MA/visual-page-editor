@@ -125,22 +125,24 @@ export function useVisible(model: CompModel) {
   const styles = useCompView((x) => x.styles);
   const type = useCompView((x) => x.type);
   const filter = useCompView((x) => x.filter);
+  const page = useCompView((x) => x.page);
   const q = useMapView((x) => x.q);
-  return useMemo(() => visibleComps(model, { parts, styles, type, filter }, q), [model, parts, styles, type, filter, q]);
+  return useMemo(() => visibleComps(model, { parts, styles, type, filter, page }, q), [model, parts, styles, type, filter, page, q]);
 }
 
 export function CompGrid({ model }: { model: CompModel }) {
   const sel = useCompView((x) => x.sel);
+  const code = useCompView((x) => x.code);
   const items = useVisible(model);
   const parts = items.filter((x) => x.kind === 'part');
   const styles = items.filter((x) => x.kind === 'style');
-  // 選んだカードが見える位置へ（キーで選んだとき・戻ってきたとき）
+  // 選んだカードが見える位置へ（キーで選んだとき・戻ってきたとき・下のコード欄を開いて一覧が狭くなったとき）
   const scroll = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (!sel) return;
-    const el = scroll.current?.querySelector(`[data-comp="${CSS.escape(sel)}"]`) as HTMLElement | null;
-    el?.scrollIntoView({ block: 'nearest' });
-  }, [sel]);
+    const id = requestAnimationFrame(() => (scroll.current?.querySelector(`[data-comp="${CSS.escape(sel)}"]`) as HTMLElement | null)?.scrollIntoView({ block: 'nearest' }));
+    return () => cancelAnimationFrame(id);
+  }, [sel, code]);
   return (
     <div className={c.wrap}>
       <Head model={model} count={items.length} />
@@ -328,6 +330,9 @@ export function CompPage({ model }: { model: CompModel }) {
         <button type="button" className={s.btn} onClick={backToList} title="部品の一覧に戻る（Esc）">
           ← 一覧
         </button>
+        <span className={c.checkBadge} title="ここは使用箇所を確かめる画面です。リンクを押してもページは移動せず、文字や見た目も変えません。直すときは「Editor で開く」を使います">
+          確かめる画面（押しても移動・編集しません）
+        </span>
         <span style={{ flex: 1 }} />
         <span className={c.pager}>
           <button type="button" className={s.iconBtn} onClick={() => stepUse(item, -1)} disabled={item.uses.length < 2} title="前の使用箇所（←）" aria-label="前の使用箇所">

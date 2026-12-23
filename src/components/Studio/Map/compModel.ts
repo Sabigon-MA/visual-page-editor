@@ -35,10 +35,13 @@ export function compModelOf(base: MapModel): CompModel {
 export const pageName = (model: CompModel, file: string) => model.base.byKey.get(file)?.name ?? file;
 
 // 絞り込み・検索のあとに見せる部品
-export function visibleComps(model: CompModel, v: Pick<CompPrefs, 'parts' | 'styles' | 'type' | 'filter'>, q: string): CompItem[] {
+export function visibleComps(model: CompModel, v: Pick<CompPrefs, 'parts' | 'styles' | 'type' | 'filter'> & { page?: string | null }, q: string): CompItem[] {
+  // 使用ページの絞り込み（そのページがなくなっていたら絞り込まない）
+  const page = v.page && model.files[v.page] !== undefined ? v.page : null;
   return model.data.items.filter(
     (c) =>
       (c.kind === 'part' ? v.parts : v.styles) &&
+      (!page || c.uses.some((u) => u.file === page)) &&
       (v.type === 'all' || c.type === v.type) &&
       (v.filter === 'all' ||
         (v.filter === 'used' && c.status === 'used') ||

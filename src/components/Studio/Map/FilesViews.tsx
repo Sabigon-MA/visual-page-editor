@@ -1,9 +1,11 @@
 // Files の左（フォルダの木と絞り込み）と中央（選んだファイルを中心に、参照元・参照先の 3 列）。見るだけで、何も書き換えない
 import { useLayoutEffect, useRef, useState } from 'react';
-import { isBroken, isUnknown, reasonOf, STATUS_TEXT, TYPE_LABEL, TYPE_MARK, type FileNode, type FileType } from '../../../doc/files';
+import { isBroken, isUnknown, reasonOf, shownName, STATUS_TEXT, TYPE_LABEL, TYPE_MARK, type FileNode, type FileType } from '../../../doc/files';
 import { useFileView, type FileFilter } from '../../../store/fileView';
 import { useMapView } from '../../../store/mapView';
 import { useStudio } from '../../../store/studio';
+import { STATUS_LABEL } from '../../../doc/assetRefs';
+import { currentScan, statusOf } from '../assetScan';
 import { goBack, pageName, selectFile, showRef, visibleFiles, type FilesModel } from './filesModel';
 import s from '../Studio.module.css';
 import m from './Map.module.css';
@@ -19,11 +21,23 @@ export function TypeMark({ type }: { type: FileType }) {
   );
 }
 
+// 参照されていないファイルの呼び方。ページ（HTML）は「未使用」と呼ばず「他ページからのリンクなし」。
+// 画像などの素材は素材トレイと同じ言葉（履歴で使用・改名前の名前）にそろえる
+export function unusedWord(node: FileNode, short = false): string {
+  if (node.type === 'html') return short ? 'リンクなし' : '他ページからのリンクなし';
+  if (node.asset) {
+    const scan = currentScan();
+    const st = scan ? statusOf(node.path, scan) : 'unused';
+    if (st === 'history' || st === 'retired') return short ? (st === 'history' ? '履歴' : '改名前') : STATUS_LABEL[st];
+  }
+  return '未使用';
+}
+
 // 状態の札（色だけに頼らず、記号と文字を添える）
 export function StatusBadge({ node, short = false }: { node: FileNode; short?: boolean }) {
-  if (node.status === 'missing') return <span className={`${x.badge} ${x.b_missing}`} title={reasonOf(node)}>⚠ 見つかりません</span>;
+  if (node.status === 'missing') return <span className={`${x.badge} ${x.b_missing}`} title={reasonOf(node)} aria-label="見つかりません">⚠{short ? '' : ' 見つかりません'}</span>;
   if (node.status === 'unknown') return <span className={`${x.badge} ${x.b_unknown}`} title={reasonOf(node)}>?{short ? '' : ' 参照不明'}</span>;
-  if (node.status === 'unused') return <span className={`${x.badge} ${x.b_unused}`} title={reasonOf(node)}>未使用</span>;
+  if (node.status === 'unused') return <span className={`${x.badge} ${x.b_unused}`} title={reasonOf(node)}>{unusedWord(node, short)}</span>;
   if (short) {
     if (node.brokenOut) return <span className={`${x.badge} ${x.b_missing}`} title={reasonOf(node)}>⚠ {node.brokenOut}</span>;
     if (node.dynamic.length) return <span className={`${x.badge} ${x.b_unknown}`} title="確定できない読み込みがあります（JavaScript）">?</span>;
@@ -36,7 +50,7 @@ const FILTERS: [FileFilter, string, string][] = [
   ['all', 'すべて', ''],
   ['missing', '参照切れ', '見つからないファイルと、見つからないファイルを読んでいるファイル'],
   ['unknown', '参照不明', '確かめられない読み込み（JavaScript など）があるもの。未使用とは分けています'],
-  ['unused', '未使用', 'どのファイルからも参照されていないもの（自動では消しません）'],
+  ['unused', '未使用・リンクなし', 'どのファイルからも参照されていないファイルと、ほかのページからリンクされていないページ（自動では消しません）'],
 ];
 
 const dirOf = (p: string) => (p.includes('/') ? p.slice(0, p.lastIndexOf('/')) : '');
@@ -78,14 +92,27 @@ export function FileTree({ model }: { model: FilesModel }) {
           ))}
         </select>
       </div>
-      <div className={m.panelBody} role="tree" aria-label="フォルダとファイル">
+      <div
+        className={m.panelBody}
+        role="tree"
+        aria-label="フォルダとファイル（フォルダの行で ← たたむ・→ ひらく）"
+        onKeyDown={(e) => {
+          // フォルダの行にフォーカスがあるときだけ、← → で開閉する（ファイルの行では ← → は前・次の使用箇所のまま）
+          const d = (e.target as HTMLElement).dataset?.dir;
+          if (d === undefined || (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight')) return;
+          e.preventDefault();
+          e.stopPropagation();
+          const isOpen = !v.closed.includes(d);
+          if ((e.key === 'ArrowLeft') === isOpen) toggle(d);
+        }}
+      >
         {dirs.map((d) => {
           const open = !!q || !v.closed.includes(d);
           const items = groups.get(d)!;
           return (
             <div key={d || '/'} role="group">
               {d && (
-                <button type="button" className={m.groupRow} onClick={() => toggle(d)} aria-expanded={open} title={open ? 'たたむ' : 'ひらく'}>
+                <button type="button" className={m.groupRow} onClick={() => toggle(d)} aria-expanded={open} title={open ? 'たたむ（←）' : 'ひらく（→）'} data-dir={d}>
                   <span className={m.twisty}>{open ? '▼' : '▶'}</span>
                   {d}
                   <span className={m.n} style={{ fontWeight: 400, color: 'var(--s-text3)' }}>
@@ -102,7 +129,7 @@ export function FileTree({ model }: { model: FilesModel }) {
                     className={`${m.row} ${d ? '' : m.top} ${x.treeRow}`}
                     aria-selected={v.sel === n.path}
                     onClick={() => selectFile(n.path)}
-                    title={n.exists ? n.path : `${n.path}（見つかりません）`}
+                    title={`${n.path}\n${reasonOf(n)}`}
                     data-file={n.path}
                   >
                     <TypeMark type={n.type} />
@@ -169,7 +196,7 @@ function Overview({ model }: { model: FilesModel }) {
       <div className={x.boxes}>
         {box('参照切れ', x.warnNum, d.nodes.filter(isBroken).sort((a, b) => Number(a.exists) - Number(b.exists)), '見つからないファイルはありません')}
         {box('参照不明', x.unkNum, d.nodes.filter(isUnknown), '確かめられない読み込みはありません', 'unknown')}
-        {box('未使用', '', d.nodes.filter((n) => n.status === 'unused'), '未使用のファイルはありません')}
+        {box('未使用・リンクなし', '', d.nodes.filter((n) => n.status === 'unused'), '未使用のファイル・リンクのないページはありません')}
       </div>
     </div>
   );
@@ -247,7 +274,7 @@ function Relations({ model, node }: { model: FilesModel; node: FileNode }) {
         <button type="button" className={x.cardMain} onClick={() => selectFile(c.file)} title={`${c.file} を中心にする（参照をたどる）`}>
           {target && <TypeMark type={target.type} />}
           <span className={x.cardText}>
-            <b className={target?.exists === false ? x.gone : ''}>{c.file.split('/').pop()}</b>
+            <b className={target?.exists === false ? x.gone : ''}>{shownName(d, c.file)}</b>
             <small>{target?.type === 'html' && target.exists ? `${pageName(model, c.file)}・${c.file}` : c.file}</small>
           </span>
         </button>
@@ -258,7 +285,23 @@ function Relations({ model, node }: { model: FilesModel; node: FileNode }) {
               {r.line} 行
             </button>
           ))}
-          {c.refs.length > 4 && <span>…</span>}
+          {c.refs.length > 4 && (
+            <button
+              type="button"
+              className={x.lineChip}
+              onClick={() => {
+                // 参照元の行は右の詳細の「使用箇所」に全部並ぶ。5 行目を選んで、そこを見せる
+                showRef(c.refs[4].id);
+                if (c.side === 'in') {
+                  useMapView.getState().patch({ right: true });
+                  requestAnimationFrame(() => document.querySelector('aside[aria-label="ファイルの詳細"] [aria-selected="true"]')?.scrollIntoView({ block: 'nearest' }));
+                }
+              }}
+              title={c.side === 'in' ? `ほかの ${c.refs.length - 4} 行は、右の詳細の「使用箇所」に並んでいます（5 行目を選びます）` : `5 行目をコード欄に示します（← → で順に見られます）`}
+            >
+              ほか {c.refs.length - 4} 行
+            </button>
+          )}
         </div>
       </div>
     );
@@ -362,7 +405,7 @@ function CenterCard({ model, node }: { model: FilesModel; node: FileNode }) {
       )}
       <div className={x.centerName}>
         <TypeMark type={node.type} />
-        <b className={node.exists ? '' : x.gone}>{node.name}</b>
+        <b className={node.exists ? '' : x.gone}>{shownName(model.data, node.path)}</b>
         <StatusBadge node={node} />
       </div>
       <div className={x.centerStats}>

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { isBroken, isUnknown, readFiles } from './files';
+import { isBroken, isUnknown, readFiles, shownName } from './files';
 
 const site = (): { files: Record<string, string>; assets: string[] } => ({
   files: {
@@ -88,5 +88,19 @@ describe('readFiles', () => {
     const before = JSON.stringify(files);
     readFiles(files, assets);
     expect(JSON.stringify(files)).toBe(before);
+  });
+
+  it('同じ名前のファイルがあるときだけ、フォルダを付けた名前にする', () => {
+    const { files, assets } = site();
+    const d = readFiles({ ...files, 'rooms/index.html': '<!doctype html><html><body></body></html>' }, assets);
+    expect(shownName(d, 'rooms/index.html')).toBe('rooms/index.html');
+    expect(shownName(d, 'index.html')).toBe('index.html');
+    expect(shownName(d, 'css/style.css')).toBe('style.css');
+  });
+
+  it('画像の使用箇所に、ページの中の場所と代替テキストを添える', () => {
+    const { files, assets } = site();
+    const d = readFiles({ ...files, 'index.html': files['index.html'].replace('<img src="images/hero.png" alt="">', '<header><img class="logo" src="images/hero.png" alt="宿の看板"></header>') }, assets);
+    expect(d.byPath.get('images/hero.png')!.refsIn[0].label).toBe('img.logo（ヘッダー・「宿の看板」）');
   });
 });

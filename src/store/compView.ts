@@ -16,6 +16,7 @@ export interface CompPrefs {
   styles: boolean; // 共通スタイルを出す
   type: CompType | 'all';
   filter: CompUseFilter;
+  page: string | null; // 使用ページで絞り込む（そのページで使う部品だけ）
   code: boolean;
   codeTab: 'html' | 'css';
   css: number; // コード欄で見ている CSS のルール（関連する CSS の何番目か）
@@ -27,7 +28,7 @@ interface CompViewState extends CompPrefs {
   patch(p: Partial<CompPrefs>): void;
 }
 
-const DEFAULTS: CompPrefs = { mode: 'grid', back: 'grid', sel: null, use: null, parts: true, styles: true, type: 'all', filter: 'all', code: false, codeTab: 'html', css: 0 };
+const DEFAULTS: CompPrefs = { mode: 'grid', back: 'grid', sel: null, use: null, parts: true, styles: true, type: 'all', filter: 'all', page: null, code: false, codeTab: 'html', css: 0 };
 const TYPES = ['all', 'header', 'nav', 'footer', 'aside', 'button', 'card', 'list', 'form', 'media', 'block', 'style'];
 
 function read(projectId: string): Partial<CompPrefs> {
@@ -36,7 +37,7 @@ function read(projectId: string): Partial<CompPrefs> {
   const out: Partial<CompPrefs> = {};
   if (v.mode === 'grid' || v.mode === 'list' || v.mode === 'page') out.mode = v.mode;
   if (v.back === 'grid' || v.back === 'list') out.back = v.back;
-  for (const k of ['sel', 'use'] as const) if (typeof v[k] === 'string') out[k] = v[k] as string;
+  for (const k of ['sel', 'use', 'page'] as const) if (typeof v[k] === 'string') out[k] = v[k] as string;
   for (const k of ['parts', 'styles', 'code'] as const) if (typeof v[k] === 'boolean') out[k] = v[k] as boolean;
   if (TYPES.includes(v.type as string)) out.type = v.type as CompType | 'all';
   if (['all', 'used', 'one', 'unused', 'unknown'].includes(v.filter as string)) out.filter = v.filter as CompUseFilter;
@@ -52,7 +53,7 @@ function persist() {
     const s = useCompView.getState();
     if (!s.projectId) return;
     const all = loadPrefs().map ?? {};
-    const comp: CompPrefs = { mode: s.mode, back: s.back, sel: s.sel, use: s.use, parts: s.parts, styles: s.styles, type: s.type, filter: s.filter, code: s.code, codeTab: s.codeTab, css: s.css };
+    const comp: CompPrefs = { mode: s.mode, back: s.back, sel: s.sel, use: s.use, parts: s.parts, styles: s.styles, type: s.type, filter: s.filter, page: s.page, code: s.code, codeTab: s.codeTab, css: s.css };
     all[s.projectId] = { ...all[s.projectId], comp };
     savePrefs({ map: all });
   }, 400);

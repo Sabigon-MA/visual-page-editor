@@ -109,11 +109,13 @@ export function openInEditor(file: string, offset?: number) {
 }
 
 // 素材トレイで見る（画像）。見つからない画像は、素材トレイの「参照切れ」から直す
+// 見つからない画像なら、素材トレイの「見つからない画像」の一覧を開いた状態にする
 export function openInTray(asset: string | null) {
   const s = st();
   if (!s.project) return;
   s.setLayout({ trayOpen: true });
-  st().set({ trayAsset: asset && s.project.assets[asset] !== undefined ? asset : null });
+  const missing = !!asset && s.project.assets[asset] === undefined;
+  st().set({ trayAsset: asset && !missing ? asset : null, ...(missing ? { trayBroken: true } : {}) });
   st().setWorkspace('editor');
 }
 

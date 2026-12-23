@@ -93,6 +93,7 @@ export interface StudioState extends Layout {
   rightTab: 'style' | 'attrs' | 'code';
   bodyWidth: number; // 画面の幅（コードの置き方を決める。0 = まだ測っていない）
   trayAsset: string | null; // 素材トレイで詳しく見ている素材
+  trayBroken: boolean; // true なら、素材トレイが「見つからない画像」の一覧を開いて false に戻す（Map の Files から移ったとき）
   cropping: string | null; // 切り抜き中の画像（要素のパス）
   altReview: string | null; // 差し替えたので、代替テキストを見直してほしい画像
   focusAlt: number; // 増えたら、代替テキストの入力欄へ移る
@@ -315,6 +316,7 @@ export const useStudio = create<StudioState>()((set, get) => {
     rightTab: 'style',
     bodyWidth: 0,
     trayAsset: null,
+    trayBroken: false,
     cropping: null,
     altReview: null,
     focusAlt: 0,

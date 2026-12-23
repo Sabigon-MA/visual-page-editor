@@ -2,6 +2,7 @@
 // どれも見るだけ。変更は Editor と Style Trace で行う
 import { useLayoutEffect, useRef } from 'react';
 import { TYPE_LABEL, type CompItem, type CompType, type CssRef } from '../../../doc/components';
+import { pageList } from '../../../doc/types';
 import { useCompView, type CompUseFilter } from '../../../store/compView';
 import { useMapView } from '../../../store/mapView';
 import { CompThumb, KindBadge, StateBadge, usageText, useVisible } from './CompViews';
@@ -63,6 +64,17 @@ export function CompFilters({ model }: { model: CompModel }) {
               </button>
             ))}
           </div>
+        </div>
+        <div className={c.filterGroup}>
+          <b>使用ページ</b>
+          <select value={v.page && model.files[v.page] !== undefined ? v.page : ''} onChange={(e) => cv().patch({ page: e.target.value || null })} aria-label="使用ページで絞り込む" title="そのページで使っている部品・共通スタイルだけを出します">
+            <option value="">すべてのページ</option>
+            {pageList(model.base.project).map((p) => (
+              <option key={p} value={p}>
+                {pageName(model, p)}（{p}）
+              </option>
+            ))}
+          </select>
         </div>
         <div className={c.filterGroup}>
           <b>種類</b>

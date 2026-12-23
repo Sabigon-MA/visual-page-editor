@@ -29,6 +29,13 @@ export function AssetTray() {
   const [use, setUse] = useState<UseFilter>('all');
   const [over, setOver] = useState(false);
   const [showBroken, setShowBroken] = useState(false);
+  // Files の見つからない画像から移ってきたら、見つからない画像の一覧を開く（開いたら頼みを消す）
+  const wantBroken = useStudio((s) => s.trayBroken);
+  useEffect(() => {
+    if (!wantBroken) return;
+    setShowBroken(true);
+    useStudio.getState().set({ trayBroken: false });
+  }, [wantBroken]);
   const [, setReady] = useState(0);
   const st = useStudio.getState;
   const scan = currentScan()!;
