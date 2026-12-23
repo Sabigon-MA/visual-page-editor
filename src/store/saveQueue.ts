@@ -6,7 +6,8 @@
 import type { DocProject } from '../doc/types';
 
 export type SaveStatus = 'saved' | 'pending' | 'saving' | 'error';
-export type SaveErrorKind = 'quota' | 'invalid' | 'other';
+// conflict：ほかのタブ（画面）が先に保存・削除していたため止めた（古い内容で上書きしない。自動では繰り返さない）
+export type SaveErrorKind = 'quota' | 'invalid' | 'conflict' | 'other';
 
 export interface SaveError {
   kind: SaveErrorKind;
@@ -20,8 +21,13 @@ export interface SaveState {
   retrying: boolean; // 自動の再試行を待っている
 }
 
+// 回ごとの保存の印。stamp：最後に読み込んだ・保存した記録の meta.updatedAt（保存先が変わっていないかを確かめる）
+export interface SaveContext {
+  stamp: number | undefined;
+}
+
 export interface SaveQueueOptions {
-  put(p: DocProject): Promise<void>;
+  put(p: DocProject, ctx?: SaveContext): Promise<void>;
   debounceMs?: number;
   retryDelays?: number[]; // 自動の再試行の間隔（回数の上限でもある）
   onChange?(session: number, state: SaveState): void;
@@ -39,6 +45,18 @@ interface Session {
   retries: number;
   error: SaveError | null;
   closed: boolean;
+  ctx?: SaveContext;
+}
+
+const CONFLICT_MESSAGE = {
+  changed: 'ほかのタブ（または画面）でこの制作物が保存されたため、古い内容で上書きしないよう保存を止めました。今の編集内容はこの画面に残っています。控えを zip で書き出してから、制作物を開き直してください',
+  deleted: 'この制作物は、ほかのタブ（または画面）で削除されています。復活させないよう保存を止めました。今の編集内容を残すときは、控えを zip で書き出してください',
+};
+
+export function conflictError(why: keyof typeof CONFLICT_MESSAGE): Error {
+  const e = new Error(CONFLICT_MESSAGE[why]);
+  e.name = 'SaveConflictError';
+  return e;
 }
 
 // 保存のエラーを、利用者に伝わる言葉に分ける
@@ -48,6 +66,7 @@ export function classifySaveError(e: unknown): SaveError {
   if (name === 'QuotaExceededError' || name === 'NS_ERROR_DOM_QUOTA_REACHED' || /quota|容量/i.test(detail)) {
     return { kind: 'quota', message: '保存先（このブラウザ）の容量が足りないため保存できません。使っていない制作物や大きな素材を削除するか、控えを ZIP で書き出してください', detail };
   }
+  if (name === 'SaveConflictError') return { kind: 'conflict', message: (e as Error).message, detail };
   if (name === 'InvalidProjectError') return { kind: 'invalid', message: (e as Error).message, detail };
   return { kind: 'other', message: '保存できませんでした。しばらくしてから再試行してください', detail };
 }
@@ -73,9 +92,10 @@ export class SaveQueue {
   }
 
   // 制作物を開いた：新しい回を始める（保存済みの状態から）
-  open(p: DocProject): number {
+  // ctx：保存先が変わっていないかを確かめる印（put にそのまま渡す）
+  open(p: DocProject, ctx?: SaveContext): number {
     const id = this.nextId++;
-    this.sessions.set(id, { id, projectId: p.id, rev: 0, savedRev: 0, latest: p, inflight: null, timer: null, retryTimer: null, retries: 0, error: null, closed: false });
+    this.sessions.set(id, { id, projectId: p.id, rev: 0, savedRev: 0, latest: p, inflight: null, timer: null, retryTimer: null, retries: 0, error: null, closed: false, ctx });
     this.emit(id);
     return id;
   }
@@ -97,6 +117,11 @@ export class SaveQueue {
     if (!s) return { status: 'saved', error: null, retrying: false };
     const status: SaveStatus = s.inflight ? 'saving' : s.error ? 'error' : s.savedRev < s.rev ? 'pending' : 'saved';
     return { status, error: s.error, retrying: !!s.retryTimer };
+  }
+
+  // 回の保存の印（地点を保存するときに、保存先が変わっていないかを確かめる）
+  context(id: number): SaveContext | undefined {
+    return this.sessions.get(id)?.ctx;
   }
 
   // 保存していない変更があるか
@@ -181,7 +206,7 @@ export class SaveQueue {
             e.name = 'InvalidProjectError';
             throw e;
           }
-          await this.serialize(s.projectId, () => this.opts.put(p));
+          await this.serialize(s.projectId, () => this.opts.put(p, s.ctx));
           s.savedRev = Math.max(s.savedRev, rev);
           s.error = null;
           s.retries = 0;

@@ -5,13 +5,13 @@ import { assetUrlFor, homeScope, releaseAssetUrls } from '../../doc/assetUrls';
 import { renderPage } from '../../doc/render';
 import { coffeeProject, newId, STARTERS } from '../../doc/samples';
 import { pageList, type DocProject } from '../../doc/types';
-import { deleteProject, getProject, listProjects, loadActivity, logActivity, putProject, type Activity } from '../../store/docStorage';
+import { DeleteChangedError, deleteProject, getProject, hasHistory, listProjects, loadActivity, logActivity, onStorageBlocked, putProject, readDeleteState, renameProject, type Activity, type DeleteState } from '../../store/docStorage';
 import { switchEngine } from './engine';
 import { projectSaves, useStudio } from '../../store/studio';
 import { classifySaveError } from '../../store/saveQueue';
 import { APP_ICON, ICONS } from '../Shell/icons';
 import { Icon } from '../common/Fields';
-import { choiceDialog, promptDialog } from '../Dialog/confirm';
+import { choiceDialog, confirmDialog, promptDialog } from '../Dialog/confirm';
 import h from './Home.module.css';
 
 type View = 'home' | 'projects' | 'templates' | 'samples' | 'activity' | 'settings';
@@ -96,6 +96,8 @@ export function Home() {
   const [sort, setSort] = useState<'updated' | 'name' | 'created'>('updated');
   const [activity, setActivity] = useState<Activity[]>(loadActivity);
   const [loadError, setLoadError] = useState('');
+  const [blocked, setBlocked] = useState(false);
+  useEffect(() => onStorageBlocked(setBlocked), []);
 
   const reload = () =>
     listProjects().then(
@@ -145,11 +147,8 @@ export function Home() {
     const name = await promptDialog({ title: '名前を変える', input: { label: '名前', value: p.name } });
     if (!name?.trim()) return;
     try {
-      // 同じ制作物の保存と順番に。一覧を読んだあとに保存された内容を消さないよう、最新を読み直してから名前だけ変える
-      await projectSaves.serialize(p.id, async () => {
-        const cur = (await getProject(p.id)) ?? p;
-        await putProject({ ...cur, name: name.trim(), meta: { ...cur.meta, updatedAt: Date.now() } });
-      });
+      // 同じ制作物の保存と順番に。一覧を読んだあとに保存された内容を消さないよう、最新を読み直して名前だけ変える（1 つのトランザクション）
+      await projectSaves.serialize(p.id, () => renameProject(p.id, name.trim()));
       logActivity({ kind: 'rename', projectId: p.id, name: name.trim() });
     } catch (e) {
       setLoadError(`名前を変えられませんでした：${classifySaveError(e).message}`);
@@ -157,6 +156,15 @@ export function Home() {
     reload();
   };
   const duplicate = async (p: DocProject) => {
+    // 保存地点がある制作物は、複製されるのがいまの作業だけであることを先に伝える（J-04）
+    if (await hasHistory(p.id).catch(() => false)) {
+      const ok = await confirmDialog({
+        title: `「${p.name}」を複製します`,
+        message: '複製されるのは、編集中の案のいまの作業だけです。保存地点とほかの制作案は複製されません（元の制作物の履歴はそのまま残ります）。',
+        ok: '複製する',
+      });
+      if (!ok) return;
+    }
     try {
       await projectSaves.settled(p.id);
       const cur = (await getProject(p.id)) ?? p;
@@ -168,10 +176,41 @@ export function Home() {
     }
     reload();
   };
-  const remove = async (p: DocProject) => {
-    const c = await choiceDialog({ title: `「${p.name}」を削除しますか？`, message: 'ブラウザの中から削除します。元に戻せません。必要なら先に書き出してください。', ok: '削除', danger: true });
+  const remove = async (p: DocProject, note = '') => {
+    // 確認画面を開いたときの状態を覚え、削除の中で最新と比べる（確認のあいだに地点が保存された・制作物が変わったら消さない）
+    let seen: DeleteState;
+    try {
+      seen = await readDeleteState(p.id);
+    } catch (e) {
+      setLoadError(`削除できませんでした。履歴があるかを確かめられなかったためです（${classifySaveError(e).message}）。もう一度お試しください`);
+      return;
+    }
+    if (!seen.exists) {
+      setLoadError(`「${p.name}」は、ほかのタブ（または画面）ですでに削除されています`);
+      reload();
+      return;
+    }
+    const c = await choiceDialog({
+      title: `「${p.name}」を削除しますか？`,
+      message: `${note}ブラウザの中から削除します。元に戻せません。必要なら先に書き出してください。${seen.history ? '\nこの制作物の保存地点と制作案（履歴）もすべて削除されます。' : ''}`,
+      ok: '削除',
+      danger: true,
+    });
     if (c !== 'ok') return;
-    await projectSaves.serialize(p.id, () => deleteProject(p.id));
+    try {
+      // 制作物と履歴を 1 つのトランザクションで消す（途中で止まっても、片方だけが残らない）
+      await projectSaves.serialize(p.id, () => deleteProject(p.id, seen));
+    } catch (e) {
+      if (e instanceof DeleteChangedError) {
+        reload();
+        if (!e.latest.exists) return void setLoadError(`「${p.name}」は、ほかのタブ（または画面）ですでに削除されています`);
+        // 最新の状態で、もう一度確かめる
+        return void remove(p, `確認しているあいだに、ほかのタブ（または画面）でこの制作物${e.latest.history && !seen.history ? 'に保存地点が作られました' : 'か履歴が変わりました'}。まだ削除していません。最新の状態で、もう一度確かめてください。\n\n`);
+      }
+      setLoadError(`削除できませんでした：${classifySaveError(e).message}`);
+      reload();
+      return;
+    }
     logActivity({ kind: 'delete', projectId: p.id, name: p.name });
     reload();
   };
@@ -290,6 +329,11 @@ export function Home() {
           </label>
         </div>
         <div className={h.content}>
+          {blocked && (
+            <div className={h.failed} role="alert">
+              ほかのタブで、以前の PageEdit が開いたままです。保存の仕組みを新しくするため、ほかのタブを閉じてください（閉じると自動で続きます。制作物は消えません）。
+            </div>
+          )}
           {loadError && <div className={h.failed}>{loadError}</div>}
           {view === 'home' && (
             <>

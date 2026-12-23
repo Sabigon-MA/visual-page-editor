@@ -256,6 +256,64 @@
   color: var(--s-text2);
 }
 
+/* 使われている数の一覧（何も選んでいないとき） */
+.usage {
+  margin-top: 14px;
+  background: #fff;
+  border: 1px solid var(--s-line2);
+  border-radius: 10px;
+  padding: 10px;
+}
+.usageHead {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 12px;
+  margin-bottom: 6px;
+}
+.usageTable {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12.5px;
+}
+.usageTable th {
+  text-align: left;
+  font-weight: 600;
+  color: var(--s-text2);
+  padding: 6px 8px;
+  border-bottom: 1px solid var(--s-line);
+  white-space: nowrap;
+}
+.usageTable td {
+  padding: 2px 8px;
+  border-bottom: 1px solid var(--s-line);
+  font-variant-numeric: tabular-nums;
+}
+.usageTable th:not(:first-child),
+.usageTable td:not(:first-child) {
+  width: 1%;
+  text-align: right;
+  white-space: nowrap;
+}
+.usageName {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  padding: 5px 4px;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  cursor: pointer;
+  font-family: var(--s-mono);
+  font-size: 12px;
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+.usageName:hover {
+  background: var(--s-accent-soft);
+}
+
 /* 3 列の関係 */
 .rel {
   position: relative;

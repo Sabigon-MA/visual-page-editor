@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { DocProject } from '../doc/types';
-import { classifySaveError, SaveQueue, validateProject, type SaveState } from './saveQueue';
+import { classifySaveError, conflictError, SaveQueue, validateProject, type SaveState } from './saveQueue';
 
 const project = (id: string, text: string, assets: Record<string, string> = {}): DocProject => ({
   version: 2,
@@ -234,5 +234,64 @@ describe('保存のエラーと確認', () => {
   it('壊れた素材だけなら保存を止めない', () => {
     expect(validateProject(project('a', 'x', { 'images/a.png': 'data:image/png;base64,AA' }))).toBeNull();
     expect(validateProject(project('a', 'x', { 'images/a.png': '' }))).toBeNull();
+  });
+});
+
+describe('ほかの画面との競合（J-10）', () => {
+  beforeEach(() => vi.useFakeTimers());
+  afterEach(() => vi.useRealTimers());
+
+  it('回の印（ctx）を put に渡し、保存できたら put が書き換えた印が次の保存に使われる', async () => {
+    const seen: (number | undefined)[] = [];
+    const q = new SaveQueue({
+      put: async (_p, ctx) => {
+        seen.push(ctx?.stamp);
+        if (ctx) ctx.stamp = (ctx.stamp ?? 0) + 1;
+      },
+    });
+    const s = q.open(project('a', 'v0'), { stamp: 10 });
+    q.change(s, project('a', 'v1'));
+    await vi.advanceTimersByTimeAsync(800);
+    q.change(s, project('a', 'v2'));
+    await vi.advanceTimersByTimeAsync(800);
+    expect(seen).toEqual([10, 11]);
+    expect(q.context(s)?.stamp).toBe(12);
+  });
+
+  it('ctx なしで開いた回は、今までどおり put(p) だけで保存する', async () => {
+    const put = vi.fn(async () => {});
+    const q = new SaveQueue({ put });
+    const s = q.open(project('a', 'v0'));
+    q.change(s, project('a', 'v1'));
+    await vi.advanceTimersByTimeAsync(800);
+    expect(put).toHaveBeenCalledTimes(1);
+    expect(put.mock.calls[0]).toHaveLength(2);
+    expect((put.mock.calls[0] as unknown[])[1]).toBeUndefined();
+  });
+
+  it('競合は自動で再試行せず、手で保存しても false。編集の内容は回に残る', async () => {
+    const put = vi.fn(async () => {
+      throw conflictError('changed');
+    });
+    const q = new SaveQueue({ put, retryDelays: [1000, 2000] });
+    const s = q.open(project('a', 'v0'), { stamp: 1 });
+    q.change(s, project('a', 'v1'));
+    await vi.advanceTimersByTimeAsync(800);
+    expect(q.state(s).status).toBe('error');
+    expect(q.state(s).error?.kind).toBe('conflict');
+    expect(q.state(s).retrying).toBe(false);
+    await vi.advanceTimersByTimeAsync(10000);
+    expect(put).toHaveBeenCalledTimes(1); // 自動では繰り返さない
+    q.change(s, project('a', 'v2'));
+    await vi.advanceTimersByTimeAsync(10000);
+    expect(put).toHaveBeenCalledTimes(1); // 編集が続いても自動では保存し直さない
+    expect(q.dirty(s)).toBe(true);
+    expect(await q.flush(s)).toBe(false);
+  });
+
+  it('削除された制作物の競合の文言', () => {
+    const e = classifySaveError(conflictError('deleted'));
+    expect(e.kind).toBe('conflict');
+    expect(e.message).toContain('削除');
   });
 });

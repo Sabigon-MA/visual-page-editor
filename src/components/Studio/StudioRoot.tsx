@@ -7,6 +7,11 @@ import { Toast, toast } from '../common/Toast';
 import { Editor } from './Editor';
 import { Home } from './Home';
 import { MapWorkspace } from './Map/MapWorkspace';
+import { HistoryWorkspace } from './History/HistoryWorkspace';
+import { SavePointDialog } from './History/SavePointDialog';
+import { resetPointData } from './History/pointData';
+import { resetHistoryView, useHistoryView } from '../../store/historyView';
+import { clearHashCache } from '../../history/hash';
 
 // 元に戻した／やり直した操作を知らせる。別の画面で行った操作を戻したときは、どちらの画面の何かを伝える。
 // 自動整列を元に戻したときは、整列の前の表示位置と倍率も戻す
@@ -25,7 +30,18 @@ function useHistoryNotice() {
 export default function StudioRoot() {
   const screen = useStudio((s) => s.screen);
   const workspace = useStudio((s) => s.workspace);
+  const projectId = useStudio((s) => s.project?.id ?? null);
+  const dialog = useHistoryView((s) => s.dialog);
   useHistoryNotice();
+  // 制作物を閉じた・別の制作物を開いたら、History の状態と、地点の表示に使ったデータ・URL を捨てる
+  useEffect(
+    () => () => {
+      resetHistoryView();
+      resetPointData();
+      clearHashCache();
+    },
+    [projectId],
+  );
   return (
     <>
       {screen === 'home' ? (
@@ -33,10 +49,12 @@ export default function StudioRoot() {
       ) : (
         <>
           {/* Editor は Map を開いている間も残しておく（コードの入力途中・カーソル・キャンバスの状態を保つ） */}
-          <div style={{ display: workspace === 'map' ? 'none' : 'contents' }}>
+          <div style={{ display: workspace !== 'editor' ? 'none' : 'contents' }}>
             <Editor />
           </div>
           {workspace === 'map' && <MapWorkspace />}
+          {workspace === 'history' && <HistoryWorkspace />}
+          {dialog && projectId && <SavePointDialog />}
         </>
       )}
       <ConfirmDialog />

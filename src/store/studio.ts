@@ -26,7 +26,7 @@ export type LeftPanel = 'add' | 'pages' | 'layers' | 'files' | 'theme';
 export type CodeMode = 'right' | 'tab' | 'float';
 export type Pin = 'none' | 'bottom' | 'side';
 export type ChangeOrigin = 'canvas' | 'code' | 'history' | 'page' | 'map';
-export type Workspace = 'editor' | 'map';
+export type Workspace = 'editor' | 'map' | 'history';
 // 自動整列の前の表示位置と倍率（元に戻すときに一緒に戻す）
 export interface MapViewPos {
   x: number;
@@ -351,7 +351,8 @@ export const useStudio = create<StudioState>()((set, get) => {
       const activeFile = ws?.activeFile && p.files[ws.activeFile] !== undefined ? ws.activeFile : page;
       const { errors, good } = checkAll(p.files, {});
       lastKey = null;
-      const session = projectSaves.open(opened);
+      // 読み込んだ時点の保存の印。ほかのタブが先に保存・削除していたら、自動保存はそれを上書きしない
+      const session = projectSaves.open(opened, { stamp: opened.meta.updatedAt });
       set({
         saveSession: session, saveError: null, saveRetrying: false,
         screen: 'editor', workspace: 'editor', historyNote: null, project: p, page, selected: [], hover: null, activeFile, openFiles: openFiles.length ? openFiles : [activeFile],

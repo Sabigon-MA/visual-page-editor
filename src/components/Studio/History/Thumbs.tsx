@@ -1,0 +1,83 @@
+// History の縮小表示（いまの作業・保存地点）と、小さな部品
+import { useEffect, useMemo, useState } from 'react';
+import { assetUrlFor, editScope } from '../../../doc/assetUrls';
+import { renderPage } from '../../../doc/render';
+import { pageList } from '../../../doc/types';
+import type { PointInfo } from '../../../history/types';
+import { useStudio } from '../../../store/studio';
+import { pointAssetUrl, usePointView } from './pointData';
+import h from './History.module.css';
+
+export const HICON = {
+  flag: '<path d="M4 14V2.5M4 3h7.5l-1.6 3 1.6 3H4"/>',
+  eye: '<path d="M1.5 8S4 3.5 8 3.5 14.5 8 14.5 8 12 12.5 8 12.5 1.5 8 1.5 8z"/><circle cx="8" cy="8" r="2"/>',
+  lock: '<rect x="3.5" y="7" width="9" height="6.5" rx="1"/><path d="M5.5 7V5a2.5 2.5 0 0 1 5 0v2"/>',
+  star: '<path d="M8 2l1.8 3.7 4 .6-2.9 2.8.7 4L8 11.2 4.4 13.1l.7-4L2.2 6.3l4-.6z"/>',
+  pencil: '<path d="M11 2.5l2.5 2.5L6 12.5 3 13l.5-3z"/>',
+  compare: '<rect x="2" y="3" width="5" height="10" rx="1"/><rect x="9" y="3" width="5" height="10" rx="1"/>',
+  branch: '<circle cx="4.5" cy="3.5" r="1.5"/><circle cx="4.5" cy="12.5" r="1.5"/><circle cx="11.5" cy="5.5" r="1.5"/><path d="M4.5 5v6M11.5 7c0 3-7 2-7 4"/>',
+  restore: '<path d="M3 8a5 5 0 1 0 1.5-3.5M3 2.5V5h2.5"/>',
+  map: '<circle cx="3.5" cy="4" r="1.5"/><circle cx="12.5" cy="4" r="1.5"/><circle cx="8" cy="12" r="1.5"/><path d="M5 4h6M4.5 5.3l2.6 5.4M11.5 5.3l-2.6 5.4"/>',
+  list: '<path d="M5 4h9M5 8h9M5 12h9M2 4h.5M2 8h.5M2 12h.5"/>',
+  panelLeft: '<rect x="2" y="2.5" width="12" height="11" rx="1.5"/><path d="M6 2.5v11"/>',
+  panelRight: '<rect x="2" y="2.5" width="12" height="11" rx="1.5"/><path d="M10 2.5v11"/>',
+};
+
+const pad = (n: number) => String(n).padStart(2, '0');
+export const shortDate = (t: number) => {
+  const d = new Date(t);
+  return `${d.getMonth() + 1}/${d.getDate()} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
+};
+export const longDate = (t: number) => {
+  const d = new Date(t);
+  return `${d.getFullYear()}年${d.getMonth() + 1}月${d.getDate()}日 ${pad(d.getHours())}:${pad(d.getMinutes())}`;
+};
+
+// ページを縮めて見せる枠（中は操作できない）
+export function Frame({ html, width = 1280 }: { html: string; width?: number }) {
+  const [box, setBox] = useState<HTMLDivElement | null>(null);
+  const [size, setSize] = useState({ w: 0, h: 0 });
+  useEffect(() => {
+    if (!box) return;
+    let raf = 0;
+    const ro = new ResizeObserver(() => {
+      cancelAnimationFrame(raf);
+      raf = requestAnimationFrame(() => setSize({ w: box.clientWidth, h: box.clientHeight }));
+    });
+    ro.observe(box);
+    return () => {
+      cancelAnimationFrame(raf);
+      ro.disconnect();
+    };
+  }, [box]);
+  const z = size.w ? size.w / width : 0;
+  return (
+    <div className={h.frame} ref={setBox}>
+      {z > 0 && <iframe title="" tabIndex={-1} aria-hidden sandbox="allow-same-origin" srcDoc={html} style={{ width, height: size.h / z, transform: `scale(${z})` }} />}
+    </div>
+  );
+}
+
+// いまの作業（画面の最新）の縮小表示
+export function WorkThumb({ page }: { page?: string }) {
+  const project = useStudio((s) => s.project);
+  const html = useMemo(() => {
+    if (!project) return '';
+    const pg = page && project.files[page] !== undefined ? page : pageList(project)[0];
+    return pg ? renderPage(project.files, pg, { mode: 'thumb', inert: true, assetUrl: assetUrlFor(project.assets, editScope(project.id)) }).html : '';
+  }, [project, page]);
+  return <Frame html={html} />;
+}
+
+// 保存地点の縮小表示（必要になったときに読む）
+export function PointThumb({ projectId, info }: { projectId: string; info: PointInfo }) {
+  const view = usePointView(projectId, info);
+  const html = useMemo(() => {
+    if (!view?.ok) return '';
+    const pg = view.project.files[info.page] !== undefined ? info.page : pageList(view.project)[0];
+    return pg ? renderPage(view.project.files, pg, { mode: 'thumb', inert: true, assetUrl: pointAssetUrl(view.state) }).html : '';
+  }, [view, info.page]);
+  if (!view) return <div className={h.frameMsg}>読み込み中…</div>;
+  if (!view.ok) return <div className={h.frameMsg}>⚠ {view.reason}</div>;
+  return <Frame html={html} />;
+}

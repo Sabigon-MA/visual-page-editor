@@ -3,6 +3,7 @@
 // 再試行・控えの書き出し・（はっきり確かめたうえで）保存せずに離れる、を選べるようにする。
 import { brokenAssets } from '../../doc/assetCheck';
 import { useEffect } from 'react';
+import { getProject } from '../../store/docStorage';
 import { projectSaves, useStudio } from '../../store/studio';
 import { pendingDrafts, useFlowView } from '../../store/flowView';
 import { choiceDialog, confirmDialog } from '../Dialog/confirm';
@@ -118,6 +119,90 @@ export async function leaveEditor(): Promise<boolean> {
     }
   } finally {
     leaving = false;
+  }
+}
+
+// ほかの画面で保存・削除されたため自動保存を止めたとき（conflict）：保存されている最新を開き直す。
+// この画面の保存していない変更は消えるので、控えの書き出しを先に勧め、捨てることをはっきり確かめてから行う。
+// 最新は、利用者が最後に確かめたあとで読み直す（確認のあいだの保存・削除を取りこぼさない）。読めるまでは、今の編集も下書きも捨てない
+let reopening = false;
+export async function reopenLatest(): Promise<boolean> {
+  const s = st();
+  const p = s.project;
+  if (!p || leaving || reopening) return false;
+  reopening = true;
+  try {
+    const session = s.saveSession;
+    const projectId = p.id;
+    // 操作のあいだに制作物・編集の回が変わったら（ほかの操作で閉じた・開き直した）、何もしない
+    const same = () => st().saveSession === session && st().project?.id === projectId;
+    const read = () => getProject(projectId).then((x) => x ?? false, () => null); // false：削除された／null：読めない
+    let seen = await read();
+    for (;;) {
+      if (seen === null) {
+        toast('保存されている内容を読めませんでした。この画面の編集はそのまま残っています。少し待ってから、もう一度お試しください');
+        return false;
+      }
+      if (!same()) return false;
+      const exists = seen !== false;
+      const dirty = projectSaves.dirty(session) || pendingDrafts().length > 0;
+      const choice = await choiceDialog({
+        title: exists ? 'ほかの画面で保存された最新の内容を開き直しますか' : 'この制作物は、ほかの画面で削除されています',
+        message:
+          (exists
+            ? 'ほかのタブ（または画面）で、この制作物が保存されました。開き直すと、その最新の内容で編集を続けられます。'
+            : 'ほかのタブ（または画面）で、この制作物は削除されました。この画面の内容は、もう保存できません。') +
+          (dirty ? '\n\nこの画面の、保存できていない変更は消えます。残しておきたいときは、先に控えを zip で書き出してください。' : ''),
+        ok: '控えを zip で書き出す',
+        cancel: '編集に戻る',
+        extra: exists ? (dirty ? '変更を捨てて開き直す…' : '開き直す') : dirty ? '変更を捨ててホームへ…' : 'ホームへ戻る',
+      });
+      if (!same()) return false;
+      if (choice === 'ok') {
+        await backupWithNotice();
+        seen = await read();
+        continue;
+      }
+      if (choice !== 'extra') return false;
+      if (dirty) {
+        // 取り返しがつかないので、もう一度はっきり確かめる
+        const sure = await confirmDialog({
+          title: '保存していない変更を捨てますか',
+          message: 'この画面の保存できていない変更は失われ、元に戻せません。\n残しておきたいときは「やめる」を押し、控えを zip で書き出してください。',
+          ok: '変更を捨てる',
+          cancel: 'やめる',
+          danger: true,
+        });
+        if (!same()) return false;
+        if (!sure) {
+          seen = await read();
+          continue;
+        }
+      }
+      // 最後に確かめたあとで、最新を読み直す
+      const latest = await read();
+      if (!same()) return false;
+      if (latest === null) {
+        toast('保存されている内容を読めませんでした。この画面の編集はそのまま残っています。少し待ってから、もう一度お試しください');
+        return false;
+      }
+      if (exists !== (latest !== false)) {
+        // 確かめているあいだに削除された（または状態が変わった）：古い内容は開かず、改めて聞く
+        toast(latest === false ? '確かめているあいだに、ほかの画面でこの制作物が削除されました。この画面の編集はそのまま残っています' : '確かめているあいだに、保存されている内容が変わりました。もう一度確かめてください');
+        seen = latest;
+        continue;
+      }
+      // 読めたので、ここで初めて今の編集と下書きを捨てる
+      useFlowView.getState().set({ drafts: {} });
+      closeEditor();
+      if (latest) {
+        st().openProject(latest);
+        toast('最新の内容を開き直しました');
+      }
+      return true;
+    }
+  } finally {
+    reopening = false;
   }
 }
 

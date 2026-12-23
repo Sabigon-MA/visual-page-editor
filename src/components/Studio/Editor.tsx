@@ -19,9 +19,11 @@ import { useHistoryTip } from './undoToast';
 import { AttrPanel } from './AttrPanel';
 import { Preview } from './Preview';
 import { brokenAssets } from '../../doc/assetCheck';
-import { backupWithNotice, leaveEditor, saveNow, useUnsavedGuard } from './saveUi';
+import { backupWithNotice, leaveEditor, reopenLatest, saveNow, useUnsavedGuard } from './saveUi';
 import { pasteImages, StudioCanvas } from './StudioCanvas';
 import { StyleTrace } from './StyleTrace';
+import { HistoryTopItems } from './History/TopItems';
+import { openHistory } from './History/ops';
 import s from './Studio.module.css';
 
 // コードエディタ（Monaco）は大きいので、コードを開いたときに読み込む
@@ -74,12 +76,12 @@ export function TopBar() {
         <button type="button" aria-pressed={workspace === 'map'} onClick={() => st().setWorkspace('map')} title="Map：サイトの構成（ページの配置と親子・リンク）を見渡す">
           Map
         </button>
-        <button type="button" disabled title="History（保存地点・制作案）は、このあとの段階で使えるようになります">
+        <button type="button" aria-pressed={workspace === 'history'} onClick={openHistory} title="History：保存地点を残して、あとで確認する">
           History
         </button>
       </nav>
       <span className={s.saveState} data-state={saveState} title={saveError ? `${saveError.message}\n（${saveError.detail}）` : undefined} role="status">
-        {saveState === 'saved' ? '自動保存済み' : saveState === 'pending' ? '未保存の変更あり' : saveState === 'saving' ? '保存中…' : saveError?.kind === 'quota' ? '⚠ 容量不足で保存できません' : saveRetrying ? '⚠ 保存できませんでした（自動で再試行します）' : '⚠ 保存できませんでした'}
+        {saveState === 'saved' ? '自動保存済み' : saveState === 'pending' ? '未保存の変更あり' : saveState === 'saving' ? '保存中…' : saveError?.kind === 'quota' ? '⚠ 容量不足で保存できません' : saveError?.kind === 'conflict' ? '⚠ ほかの画面で保存されたため停止中' : saveRetrying ? '⚠ 保存できませんでした（自動で再試行します）' : '⚠ 保存できませんでした'}
       </span>
       {bad.length > 0 && (
         <button
@@ -94,11 +96,19 @@ export function TopBar() {
           ⚠ 壊れた素材 {bad.length} 件
         </button>
       )}
+      <HistoryTopItems />
       {saveState === 'error' && (
         <>
-          <button type="button" className={s.btn} onClick={() => void saveNow()} title="もう一度保存する">
-            再試行
-          </button>
+          {saveError?.kind === 'conflict' ? (
+            // ほかの画面で保存・削除されたとき、再試行しても同じ理由で止まるので、最新を開き直す方法を出す
+            <button type="button" className={s.btn} onClick={() => void reopenLatest()} title="ほかの画面で保存された最新の内容を開き直す（この画面の保存していない変更は、確かめてから捨てる）">
+              最新を開き直す…
+            </button>
+          ) : (
+            <button type="button" className={s.btn} onClick={() => void saveNow()} title="もう一度保存する">
+              再試行
+            </button>
+          )}
           <button type="button" className={s.btn} onClick={() => void backupWithNotice()} title="今の編集内容を zip で書き出して、手元に残す">
             控えを書き出す
           </button>

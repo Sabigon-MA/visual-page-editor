@@ -198,7 +198,58 @@ function Overview({ model }: { model: FilesModel }) {
         {box('参照不明', x.unkNum, d.nodes.filter(isUnknown), '確かめられない読み込みはありません', 'unknown')}
         {box('未使用・リンクなし', '', d.nodes.filter((n) => n.status === 'unused'), '未使用のファイル・リンクのないページはありません')}
       </div>
+      <UsageTable model={model} />
     </div>
+  );
+}
+
+// 多くのファイルから使われている順の一覧（変えると影響が広いファイルが上に来る）。広い画面で、まとめの下を空けたままにしない
+const USAGE_MAX = 15;
+function UsageTable({ model }: { model: FilesModel }) {
+  const rows = model.data.nodes
+    .filter((n) => n.exists)
+    .map((n) => ({
+      n,
+      by: new Set(n.refsIn.filter((r) => model.data.byPath.get(r.from)?.exists).map((r) => r.from)).size,
+      pages: new Set([...n.pages, ...n.indirect.map((i) => i.page)]).size,
+      out: new Set(n.refsOut.filter((r) => !r.missing).map((r) => r.to)).size,
+    }))
+    .sort((a, b) => b.by - a.by || b.pages - a.pages || a.n.path.localeCompare(b.n.path));
+  if (!rows.length) return null;
+  return (
+    <section className={x.usage} aria-label="使われている数">
+      <div className={x.usageHead}>
+        <b>使われている数</b>
+        <span className={m.hint} style={{ padding: 0 }}>
+          多くのファイルから使われているものほど上に並びます。上のものを変えると、影響が広がります。押すと、そのファイルの関係を表示します
+        </span>
+      </div>
+      <table className={x.usageTable}>
+        <thead>
+          <tr>
+            <th>ファイル</th>
+            <th>使っているファイル</th>
+            <th>使っているページ</th>
+            <th>読み込んでいるファイル</th>
+          </tr>
+        </thead>
+        <tbody>
+          {rows.slice(0, USAGE_MAX).map(({ n, by, pages, out }) => (
+            <tr key={n.path}>
+              <td>
+                <button type="button" className={x.usageName} onClick={() => selectFile(n.path)}>
+                  <TypeMark type={n.type} /> {n.path}
+                </button>
+              </td>
+              <td>{by}</td>
+              <td>{n.type === 'html' ? '—' : pages}</td>
+              <td>{out}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      {rows.length > USAGE_MAX && <div className={m.hint}>ほか {rows.length - USAGE_MAX} 件（左の一覧から選べます）</div>}
+    </section>
   );
 }
 
