@@ -12,6 +12,7 @@ import { SaveQueue, type SaveError, type SaveStatus } from './saveQueue';
 import { cleanupRetired, scanRefs } from '../doc/assetRefs';
 import { brokenAssets } from '../doc/assetCheck';
 import { editScope, releaseAssetUrls } from '../doc/assetUrls';
+import { UNBOUND, type PlanBind } from '../history/types';
 
 export type Device = 'pc' | 'tablet' | 'sp';
 export const DEVICE_WIDTH: Record<Device, number> = { pc: 1280, tablet: 768, sp: 390 };
@@ -115,8 +116,16 @@ export interface StudioState extends Layout {
   preview: boolean;
   lastChange: { prop: string; before: string; after: string } | null; // ステータスバーに出す直前の変更
   layoutTick: number; // キャンバスの表示が変わった（枠の位置を測り直す）
+  // History の操作（案の切り替えなど）の途中。理由の文を入れる。この間は、ファイル・Map・素材・名前を変える操作は何もしない
+  hold: string | null;
+  // この編集の回の中身が、どの案のどの回の作業か（開いたとき・切り替えに成功したときだけ変わる。履歴を読み直しても変えない）
+  planBind: PlanBind;
 
-  openProject(p: DocProject): void;
+  // bind：開いた中身がどの案の作業か（projects と histories を 1 つのトランザクションで読んだもの。履歴がなければ UNBOUND）
+  openProject(p: DocProject, bind?: PlanBind): void;
+  // 編集中の案を入れ替える（切り替えのトランザクションが成功したあとだけ呼ぶ）。今の案の元に戻すの記録はしまい、切り替え先の分を出す。
+  // openProject と違い、改名前の名前の整理はしない。trimmed：切り替え先の記録が上限のため一部だけ残っている
+  switchPlan(a: { project: DocProject; stamp: number; from: string; to: string; epoch: number }): { trimmed: boolean };
   // 編集画面を閉じてホームへ（保存の確認は呼び出し側で済ませておく。saveUi.ts の leaveEditor を使う）
   closeEditor(): void;
   setPage(page: string): void;
@@ -152,6 +161,32 @@ export interface StudioState extends Layout {
 }
 
 const HISTORY_LIMIT = 200;
+// 編集中ではない案の、元に戻すの記録（読み込み直すと消える）。合わせて PLAN_UNDO_LIMIT 回分まで（J-05）
+interface PlanUndo {
+  past: Snapshot[];
+  future: Snapshot[];
+  page: string;
+  selected: string[];
+  usedAt: number;
+  trimmed: boolean;
+}
+export const PLAN_UNDO_LIMIT = 200;
+const undoByPlan = new Map<string, PlanUndo>();
+let undoClock = 0;
+function stashUndo(planId: string, u: Omit<PlanUndo, 'usedAt' | 'trimmed'>) {
+  const prev = undoByPlan.get(planId);
+  undoByPlan.set(planId, { ...u, usedAt: ++undoClock, trimmed: prev?.trimmed ?? false });
+  // 上限を超えたら、いちばん長く使っていない案の、古い方から捨てる
+  const total = () => [...undoByPlan.values()].reduce((n, x) => n + x.past.length + x.future.length, 0);
+  while (total() > PLAN_UNDO_LIMIT) {
+    const oldest = [...undoByPlan.values()].filter((x) => x.past.length + x.future.length > 0).sort((a, b) => a.usedAt - b.usedAt)[0];
+    if (oldest.past.length) oldest.past = oldest.past.slice(1);
+    else oldest.future = oldest.future.slice(0, -1);
+    oldest.trimmed = true;
+  }
+}
+// テスト用：しまってある記録の数
+export const stashedUndo = (planId: string) => undoByPlan.get(planId);
 let noteSeq = 0;
 
 // 読める Map 情報があるときだけ書き換える（まだ無い・新しい版・壊れているときは、そのまま残す）
@@ -336,8 +371,11 @@ export const useStudio = create<StudioState>()((set, get) => {
     preview: false,
     lastChange: null,
     layoutTick: 0,
+    hold: null,
+    planBind: UNBOUND,
 
-    openProject(opened) {
+    openProject(opened, bind = UNBOUND) {
+      undoByPlan.clear();
       // ホームの縮小表示と、前に開いていた制作物の表示用 URL を解放する（画面を移るので、もう使わない）
       releaseAssetUrls((s) => s.startsWith('home:') || (s.startsWith('edit:') && s !== editScope(opened.id)));
       // 不要になった改名前の名前を整理する（条件を満たすものだけ。保存に失敗しても、保存してあるデータは元のまま）
@@ -356,7 +394,7 @@ export const useStudio = create<StudioState>()((set, get) => {
       set({
         saveSession: session, saveError: null, saveRetrying: false,
         screen: 'editor', workspace: 'editor', historyNote: null, project: p, page, selected: [], hover: null, activeFile, openFiles: openFiles.length ? openFiles : [activeFile],
-        cursor: null, past: [], future: [], errors, good, saveState: 'saved', editingText: null, preview: false, lastChange: null, quickOpen: false, cropping: null, altReview: null, trayAsset: null,
+        cursor: null, past: [], future: [], errors, good, saveState: 'saved', editingText: null, preview: false, lastChange: null, quickOpen: false, cropping: null, altReview: null, trayAsset: null, hold: null, planBind: bind,
       });
       if (cleaned) projectSaves.change(session, p);
       logActivity({ kind: 'open', projectId: p.id, name: p.name });
@@ -371,16 +409,44 @@ export const useStudio = create<StudioState>()((set, get) => {
       if (notes.length) openNotice = notes.join('。');
     },
 
+    switchPlan({ project: p, stamp, from, to, epoch }) {
+      const s = get();
+      // 今の案の記録をしまい、切り替え先の記録を出す（切り替えそのものは元に戻すの記録に入れない）
+      stashUndo(from, { past: s.past, future: s.future, page: s.page, selected: s.selected });
+      const back = undoByPlan.get(to);
+      undoByPlan.delete(to);
+      // 前の回は閉じる（待っている保存と再試行を捨てる）。切り替えの前に保存は済ませてある
+      projectSaves.close(s.saveSession);
+      const session = projectSaves.open(p, { stamp });
+      const pages = pageList(p);
+      const want = back?.page ?? p.meta.lastPage;
+      const page = want && p.files[want] !== undefined ? want : pages[0] ?? 'index.html';
+      const { errors, good } = checkAll(p.files, {});
+      const doc = docOf(errors[page] ? good[page] : p.files[page] ?? '');
+      const openFiles = s.openFiles.filter((f) => p.files[f] !== undefined);
+      lastKey = null;
+      set({
+        saveSession: session, saveError: null, saveRetrying: false, saveState: 'saved', hold: null, planBind: { planId: to, epoch },
+        project: p, page, selected: (back?.selected ?? []).filter((x) => doc.byPath.has(x)), hover: null, past: back?.past ?? [], future: back?.future ?? [], editRev: s.editRev + 1, errors, good,
+        openFiles: openFiles.length ? openFiles : [page], activeFile: p.files[s.activeFile] !== undefined ? s.activeFile : page,
+        historyNote: null, editingText: null, preview: false, lastChange: null, cropping: null, altReview: null, trayAsset: null, cursor: null,
+      });
+      rememberWorkspace();
+      return { trimmed: !!back?.trimmed };
+    },
+
     closeEditor() {
+      undoByPlan.clear();
       rememberWorkspace();
       // 編集画面とプレビューの表示用 URL を解放する
       const open = get().project;
       if (open) releaseAssetUrls(editScope(open.id));
       projectSaves.close(get().saveSession);
-      set({ screen: 'home', workspace: 'editor', project: null, selected: [], preview: false, saveSession: 0, saveState: 'saved', saveError: null, saveRetrying: false, past: [], future: [] });
+      set({ screen: 'home', workspace: 'editor', project: null, selected: [], preview: false, saveSession: 0, saveState: 'saved', saveError: null, saveRetrying: false, past: [], future: [], hold: null, planBind: UNBOUND });
     },
 
     setPage(page) {
+      if (get().hold) return; // History の操作（切り替えなど）の途中は変えない
       const p = get().project;
       if (!p || p.files[page] === undefined || page === get().page) return;
       const openFiles = get().openFiles.includes(page) ? get().openFiles : [...get().openFiles, page];
@@ -404,6 +470,7 @@ export const useStudio = create<StudioState>()((set, get) => {
     },
 
     applyFiles(changes, opts = {}) {
+      if (get().hold) return; // History の操作（切り替えなど）の途中は変えない
       const s = get();
       const p = s.project;
       if (!p) return;
@@ -442,6 +509,7 @@ export const useStudio = create<StudioState>()((set, get) => {
     },
 
     renameFile(from, to, changes = {}) {
+      if (get().hold) return; // History の操作（切り替えなど）の途中は変えない
       const s = get();
       const p = s.project;
       if (!p || p.files[from] === undefined || p.files[to] !== undefined) return;
@@ -465,6 +533,7 @@ export const useStudio = create<StudioState>()((set, get) => {
     },
 
     setAsset(path, dataUrl) {
+      if (get().hold) return; // History の操作（切り替えなど）の途中は変えない
       const p = get().project;
       if (!p) return;
       const assets = { ...p.assets };
@@ -482,6 +551,7 @@ export const useStudio = create<StudioState>()((set, get) => {
     },
 
     setAssets(assets, retired) {
+      if (get().hold) return; // History の操作（切り替えなど）の途中は変えない
       const p = get().project;
       if (!p) return;
       set({ project: { ...p, assets, meta: { ...p.meta, updatedAt: Date.now(), retiredAssets: retired } } });
@@ -489,6 +559,7 @@ export const useStudio = create<StudioState>()((set, get) => {
     },
 
     setProjectName(name) {
+      if (get().hold) return; // History の操作（切り替えなど）の途中は変えない
       const p = get().project;
       if (!p || !name.trim()) return;
       set({ project: { ...p, name: name.trim(), meta: { ...p.meta, updatedAt: Date.now() } } });
@@ -497,6 +568,7 @@ export const useStudio = create<StudioState>()((set, get) => {
     },
 
     undo() {
+      if (get().hold) return; // History の操作（切り替えなど）の途中は変えない
       const s = get();
       const prev = s.past[s.past.length - 1];
       if (!prev || !s.project) return;
@@ -513,6 +585,7 @@ export const useStudio = create<StudioState>()((set, get) => {
     },
 
     redo() {
+      if (get().hold) return; // History の操作（切り替えなど）の途中は変えない
       const s = get();
       const next = s.future[0];
       if (!next || !s.project) return;
@@ -529,6 +602,7 @@ export const useStudio = create<StudioState>()((set, get) => {
     },
 
     applyMap(map, opts) {
+      if (get().hold) return; // History の操作（切り替えなど）の途中は変えない
       const s = get();
       const p = s.project;
       if (!p) return;

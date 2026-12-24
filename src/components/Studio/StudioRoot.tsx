@@ -9,6 +9,10 @@ import { Home } from './Home';
 import { MapWorkspace } from './Map/MapWorkspace';
 import { HistoryWorkspace } from './History/HistoryWorkspace';
 import { SavePointDialog } from './History/SavePointDialog';
+import { BranchDialog } from './History/BranchDialog';
+import { ExportDialog } from './History/ExportDialog';
+import h from './History/History.module.css';
+import s from './Studio.module.css';
 import { resetPointData } from './History/pointData';
 import { resetHistoryView, useHistoryView } from '../../store/historyView';
 import { clearHashCache } from '../../history/hash';
@@ -32,6 +36,9 @@ export default function StudioRoot() {
   const workspace = useStudio((s) => s.workspace);
   const projectId = useStudio((s) => s.project?.id ?? null);
   const dialog = useHistoryView((s) => s.dialog);
+  const branchFrom = useHistoryView((s) => s.branchFrom);
+  const exportOpen = useHistoryView((s) => s.exportOpen);
+  const hold = useStudio((s) => s.hold);
   useHistoryNotice();
   // 制作物を閉じた・別の制作物を開いたら、History の状態と、地点の表示に使ったデータ・URL を捨てる
   useEffect(
@@ -55,6 +62,18 @@ export default function StudioRoot() {
           {workspace === 'map' && <MapWorkspace />}
           {workspace === 'history' && <HistoryWorkspace />}
           {dialog && projectId && <SavePointDialog />}
+          {branchFrom && projectId && <BranchDialog />}
+          {exportOpen && projectId && <ExportDialog />}
+          {/* 案の切り替えなどの途中：終わるまで編集を止めていることを見せる（作業の画面は縮めない） */}
+          {hold && (
+            <div className={`${s.studio} ${h.holdOverlay}`} role="status" aria-live="polite">
+              <div className={h.holdBox}>
+                <span className={h.spinner} aria-hidden />
+                <b>{hold}</b>
+                <small>いまの案を保存してから切り替えます。終わるまで編集はできません。</small>
+              </div>
+            </div>
+          )}
         </>
       )}
       <ConfirmDialog />

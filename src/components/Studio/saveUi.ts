@@ -3,7 +3,8 @@
 // 再試行・控えの書き出し・（はっきり確かめたうえで）保存せずに離れる、を選べるようにする。
 import { brokenAssets } from '../../doc/assetCheck';
 import { useEffect } from 'react';
-import { getProject } from '../../store/docStorage';
+import { loadProjectBound } from '../../history/historyDB';
+import { resetHistoryView, useHistoryView } from '../../store/historyView';
 import { projectSaves, useStudio } from '../../store/studio';
 import { pendingDrafts, useFlowView } from '../../store/flowView';
 import { choiceDialog, confirmDialog } from '../Dialog/confirm';
@@ -58,6 +59,11 @@ export async function leaveEditor(): Promise<boolean> {
   if (leaving) return false;
   const s = st();
   if (!s.project) return true;
+  // 案の切り替えなどの途中は、終わるまで離れない
+  if (s.hold) {
+    toast(`${s.hold}終わるまでお待ちください`);
+    return false;
+  }
   // Page Flow の href の下書き（まだ HTML に書き込んでいない入力）は保存されないので、先に聞く
   const drafts = pendingDrafts();
   if (drafts.length) {
@@ -136,7 +142,8 @@ export async function reopenLatest(): Promise<boolean> {
     const projectId = p.id;
     // 操作のあいだに制作物・編集の回が変わったら（ほかの操作で閉じた・開き直した）、何もしない
     const same = () => st().saveSession === session && st().project?.id === projectId;
-    const read = () => getProject(projectId).then((x) => x ?? false, () => null); // false：削除された／null：読めない
+    // 中身と、それがどの案の作業かを一緒に読む（false：削除された／null：読めない）
+    const read = () => loadProjectBound(projectId).then((x) => x ?? false, () => null);
     let seen = await read();
     for (;;) {
       if (seen === null) {
@@ -196,7 +203,10 @@ export async function reopenLatest(): Promise<boolean> {
       useFlowView.getState().set({ drafts: {} });
       closeEditor();
       if (latest) {
-        st().openProject(latest);
+        st().openProject(latest.project, latest.bind);
+        // 同じ制作物を開き直したので、History の表示（古い案の記録）も読み直す
+        resetHistoryView();
+        void useHistoryView.getState().load(projectId);
         toast('最新の内容を開き直しました');
       }
       return true;

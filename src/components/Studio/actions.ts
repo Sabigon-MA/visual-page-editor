@@ -1,5 +1,5 @@
 // 新しい編集基盤の操作（キャンバス・レイヤー・ショートカットから共通に使う）
-import { exportAssets } from '../../doc/assetRefs';
+import { exportAssets, scanRefs, type RefScan } from '../../doc/assetRefs';
 import { brokenAssets, decodeDataUrl, PROBLEM_LABEL } from '../../doc/assetCheck';
 import { currentScan, historyScans, retiredOf } from './assetScan';
 import { zipSync, strToU8 } from 'fflate';
@@ -11,6 +11,10 @@ import { missingCss, type Snippet } from '../../doc/snippets';
 import { isHtml, pageList, resolvePath, type DocProject } from '../../doc/types';
 import { dirOf, placeCopy, renameHref, type MapData } from '../../doc/map';
 import { logActivity } from '../../store/docStorage';
+import type { HistoryHead } from '../../history/types';
+import { useHistoryView } from '../../store/historyView';
+import { checkTab, loadPlanProject } from './History/planOps';
+import { tabPlanOf } from '../../store/tabPlan';
 import { blockedBy, docOf, pageDoc, useStudio } from '../../store/studio';
 import { choiceDialog, promptDialog } from '../Dialog/confirm';
 import { undoAction } from './undoToast';
@@ -320,17 +324,76 @@ const fileName = (name: string) => name.replace(/[\\/:*?"<>|]/g, '_') || 'site';
 export async function exportZip() {
   const p = st().project;
   if (!p) return;
+  // 案が 2 つ以上あるときは、書き出す案を選ぶ（はじめはメインの案）。履歴のない制作物・案が 1 つだけのときは今のまま。
+  // 先に、このタブの中身と案を確かめる（checkTab）。競合を検出済み・削除済み・履歴を読めない・案がずれているときは書き出さない（控えは書き出せる）
+  const g = await checkTab();
+  if (st().project?.id !== p.id) return;
+  if (!g.ok) {
+    toast(g.reason, { label: '控えを書き出す', run: () => void backupFromToast() });
+    return;
+  }
+  const head = g.head;
+  if (head && head.plans.filter((x) => !x.archived).length > 1) {
+    useHistoryView.getState().set({ exportOpen: true });
+    return;
+  }
+  const tp = head ? tabPlanOf(head) : null;
+  const plan = head && tp ? head.plans.find((x) => x.id === tp.planId) : null;
+  const suffix = head && plan && plan.id !== head.mainPlanId ? `-${plan.name}` : '';
+  await exportProjectZip(p, { scan: currentScan()!, history: historyScans(), retired: retiredOf(), editing: true, suffix, missing: [] });
+}
+
+// お知らせの「控えを書き出す」（saveUi の説明つきの書き出しを使う。saveUi はこのファイルを読み込むので、遅れて読む）
+async function backupFromToast() {
+  const { backupWithNotice } = await import('./saveUi');
+  await backupWithNotice();
+}
+
+const readyHead = (projectId: string): HistoryHead | null => {
+  const h = useHistoryView.getState();
+  return h.projectId === projectId && h.status === 'ready' ? h.head : null;
+};
+
+// 選んだ案を書き出す。編集中の案は画面の最新（保存していない変更も入る。J-16）、ほかの案はその案の保存した作業と素材だけ。
+// ファイル名は、メインではない案のときだけ案の名前を足す（J-08）。履歴は入れない。書き出せたら null、できなければ理由
+// どの中身がその案かを正しく決められないとき（ほかのタブで案が切り替わった）は、書き出さずに理由を返す
+export async function exportPlan(planId: string): Promise<string | null> {
+  const r = await loadPlanProject(planId);
+  if (!r.ok) return r.gate ? r.reason : `この案の作業を読めないため、書き出していません（${r.reason}）`;
+  const plan = r.head.plans.find((x) => x.id === planId)!;
+  const suffix = planId === r.head.mainPlanId ? '' : `-${plan.name}`;
+  if (r.editing) {
+    await exportProjectZip(r.project, { scan: currentScan()!, history: historyScans(), retired: retiredOf(), editing: true, suffix, missing: [] });
+    return null;
+  }
+  const keys = Object.keys(r.project.assets);
+  await exportProjectZip(r.project, { scan: scanRefs(r.project.files, keys), history: r.history, retired: r.project.meta.retiredAssets ?? {}, editing: false, suffix, missing: r.missing });
+  return null;
+}
+
+interface ZipSource {
+  scan: RefScan;
+  history: RefScan[];
+  retired: Record<string, string>;
+  editing: boolean; // 画面で編集している中身か（素材トレイで直せるか）
+  suffix: string; // ファイル名に足す文字（案の名前）
+  missing: string[]; // 画像のデータが見つからない素材（ほかの案のとき）
+}
+
+async function exportProjectZip(p: DocProject, src: ZipSource) {
   // 履歴にだけ残っている素材と、使っていない改名前の名前は入れない。参照不明・未使用の素材は外さない
-  const keep = exportAssets(Object.keys(p.assets), currentScan()!, historyScans(), retiredOf());
+  const keep = exportAssets(Object.keys(p.assets), src.scan, src.history, src.retired);
   // 壊れた素材があれば、書き出す前に知らせる（黙って抜け落ちたり 0 バイトになったりしないように）
   const broken = brokenAssets(p.assets);
   const bad = keep.filter((a) => broken[a]);
-  if (bad.length) {
+  if (bad.length || src.missing.length) {
+    const lines = [...bad.map((a) => `・${a}：${PROBLEM_LABEL[broken[a]]}`), ...src.missing.map((a) => `・${a}：画像のデータが見つかりません`)];
+    const n = bad.length + src.missing.length;
     const c = await choiceDialog({
-      title: `壊れた素材が ${bad.length} 件あります`,
-      message: `${bad.slice(0, 5).map((a) => `・${a}：${PROBLEM_LABEL[broken[a]]}`).join('\n')}${bad.length > 5 ? `\n・ほか ${bad.length - 5} 件` : ''}\n\nこのまま書き出すと、これらの画像は zip に入らず、書き出したページでは表示されません。素材トレイで「画像を選び直す」と直せます。`,
+      title: `壊れた素材が ${n} 件あります`,
+      message: `${lines.slice(0, 5).join('\n')}${lines.length > 5 ? `\n・ほか ${lines.length - 5} 件` : ''}\n\nこのまま書き出すと、これらの画像は zip に入らず、書き出したページでは表示されません。${src.editing ? '素材トレイで「画像を選び直す」と直せます。' : 'この案に切り替えてから、素材トレイで直せます。'}`,
       ok: '壊れた素材を除いて書き出す',
-      alt: '素材トレイで直す',
+      ...(src.editing && bad.length ? { alt: '素材トレイで直す' } : {}),
       cancel: 'やめる',
     });
     if (c === 'alt') {
@@ -340,11 +403,11 @@ export async function exportZip() {
     if (c !== 'ok' || st().project?.id !== p.id) return;
   }
   const { zip, skipped } = zipProject(p.files, p.assets, keep);
-  saveAs(new Blob([zip as BlobPart], { type: 'application/zip' }), `${fileName(p.name)}.zip`);
-  logActivity({ kind: 'export', projectId: p.id, name: p.name, detail: 'サイト一式（zip）' });
-  toast(skipped.length ? `サイト一式を zip で書き出しました（壊れていて読めない素材 ${skipped.length} 件は入れていません）` : 'サイト一式を zip で書き出しました');
+  const lost = skipped.length + src.missing.length;
+  saveAs(new Blob([zip as BlobPart], { type: 'application/zip' }), `${fileName(p.name + src.suffix)}.zip`);
+  logActivity({ kind: 'export', projectId: p.id, name: p.name, detail: `サイト一式（zip）${src.suffix ? `・${src.suffix.slice(1)}` : ''}` });
+  toast(lost ? `サイト一式を zip で書き出しました（壊れていて読めない素材 ${lost} 件は入れていません）` : 'サイト一式を zip で書き出しました');
 }
-
 // 控えに入れる復旧用の情報（サイトのファイルと名前がぶつからない場所に置く）
 export const RECOVERY_FORMAT = 'pageedit-recovery';
 export const RECOVERY_VERSION = 1;
@@ -354,13 +417,15 @@ export function recoveryPath(p: DocProject): string {
   for (let i = 2; taken(dir); i++) dir = `_pageedit-recovery-${i}`;
   return `${dir}/recovery.json`;
 }
-export function recoveryJson(p: DocProject): string {
+// plan：編集中の案（履歴のある制作物のとき。J-08。任意の項目なので version は 1 のまま）
+export function recoveryJson(p: DocProject, plan?: { id: string; name: string } | null): string {
   return JSON.stringify(
     {
       format: RECOVERY_FORMAT,
       version: RECOVERY_VERSION,
       note: 'PageEdit の控えに入れた復旧用の情報です（サイトには使いません）。今の PageEdit には、この控えから編集を再開する機能はまだありません。',
       project: { id: p.id, name: p.name },
+      ...(plan ? { plan: { id: plan.id, name: plan.name } } : {}),
       exportedAt: new Date().toISOString(),
       pageOrder: pageList(p),
       lastPage: p.meta.lastPage ?? null,
@@ -376,10 +441,14 @@ export function recoveryJson(p: DocProject): string {
 export function exportBackup() {
   const p = st().project;
   if (!p) return;
-  const { zip, skipped } = zipProject({ ...p.files, [recoveryPath(p)]: recoveryJson(p) }, p.assets, Object.keys(p.assets));
+  // 履歴のある制作物では、どの案の控えかを、ファイル名と recovery.json に入れる（J-08）。
+  // 案は「このタブの中身の案」（最新の履歴の編集中の案ではない。ほかのタブで切り替わっていても、中身と食い違わせない）
+  const head = readyHead(p.id);
+  const plan = head ? head.plans.find((x) => x.id === tabPlanOf(head).planId) ?? null : null;
+  const { zip, skipped } = zipProject({ ...p.files, [recoveryPath(p)]: recoveryJson(p, plan) }, p.assets, Object.keys(p.assets));
   const d = new Date();
   const stamp = `${d.getFullYear()}${String(d.getMonth() + 1).padStart(2, '0')}${String(d.getDate()).padStart(2, '0')}-${String(d.getHours()).padStart(2, '0')}${String(d.getMinutes()).padStart(2, '0')}`;
-  saveAs(new Blob([zip as BlobPart], { type: 'application/zip' }), `${fileName(p.name)}-控え-${stamp}.zip`);
+  saveAs(new Blob([zip as BlobPart], { type: 'application/zip' }), `${fileName(plan ? `${p.name}-${plan.name}` : p.name)}-控え-${stamp}.zip`);
   logActivity({ kind: 'export', projectId: p.id, name: p.name, detail: '控え（zip）' });
   toast(skipped.length ? `控えを書き出しました。壊れていて読めない素材 ${skipped.length} 件（${skipped.slice(0, 2).join('、')}${skipped.length > 2 ? ' など' : ''}）は入っていません` : '控えを zip で書き出しました');
 }

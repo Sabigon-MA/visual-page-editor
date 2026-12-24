@@ -8,6 +8,7 @@ import { prepareSnapshot } from '../../../history/snapshot';
 import { classifySaveError } from '../../../store/saveQueue';
 import { projectSaves, useStudio } from '../../../store/studio';
 import { useHistoryView, WORK } from '../../../store/historyView';
+import { STALE_MESSAGE } from '../../../store/tabPlan';
 import { toast } from '../../common/Toast';
 
 const st = () => useStudio.getState();
@@ -28,6 +29,7 @@ export function savePointBlocked(): string | null {
   if (!hashAvailable()) return 'このブラウザー（または開き方）では、保存地点を使えません。https で開くか、デスクトップ版を使ってください';
   if (h.status === 'future' || h.status === 'broken' || h.status === 'error' || h.status === 'unavailable') return h.reason;
   if (h.saving) return '地点を保存しています。終わるまでお待ちください';
+  if (h.stale !== null) return STALE_MESSAGE;
   if (s.saveState === 'error') return `自動保存に失敗しているため、地点を保存できません。${s.saveError?.message ?? ''}`;
   return null;
 }

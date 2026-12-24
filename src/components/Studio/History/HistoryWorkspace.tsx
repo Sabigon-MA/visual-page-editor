@@ -1,19 +1,22 @@
 // History（保存地点・制作案）。上部は Editor・Map と共通。配置は Map と同じ（左：制作案・探す・使用容量／中央：履歴マップ・一覧／右：詳細）。
-// 段階 6-4：保存地点の保存・名前とメモ・確認（読み取り専用）。分ける・切り替え・比較・復元は、このあとの段階（画面では「開発中」）
+// 段階 6-4：保存地点の保存・名前とメモ・確認（読み取り専用）。段階 6-5：別案を作る・案の切り替え・しまう・案の名前とメモ。
+// 比較・復元・メインの変更・削除は、このあとの段階（画面では「開発中」）
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { pageLabel, pageList } from '../../../doc/types';
-import { editingPlan, mainPlan, pointsOf } from '../../../history/head';
+import { archiveBlocked, editingPlan, mainPlan, pointsOf } from '../../../history/head';
 import { prepareSnapshot } from '../../../history/snapshot';
 import type { HistoryHead, PlanInfo, PointInfo } from '../../../history/types';
 import { isTauri } from '@tauri-apps/api/core';
 import { useHistoryView, WORK, type PointKindFilter } from '../../../store/historyView';
 import { useStudio } from '../../../store/studio';
 import { Icon } from '../../common/Fields';
+import { toast } from '../../common/Toast';
 import { TopBar } from '../Editor';
-import { saveNow } from '../saveUi';
+import { backupWithNotice, reopenLatest, saveNow } from '../saveUi';
 import { closeLook, lookPoint, openSaveDialog, savePointBlocked, savePointText, selectItem } from './ops';
+import { planOfSel, planWork, savePlanText, setPlanArchived, switchBlocked, switchToPlan } from './planOps';
 import { PointLook } from './PointLook';
-import { HICON, longDate, PointThumb, shortDate, WorkThumb } from './Thumbs';
+import { HICON, longDate, planColor, PlanWorkThumb, PointThumb, shortDate, WorkThumb } from './Thumbs';
 import s from '../Studio.module.css';
 import m from '../Map/Map.module.css';
 import h from './History.module.css';
@@ -52,6 +55,22 @@ function useWorkSame(head: HistoryHead | null): WorkSame {
   }, [project, base]);
   if (!base) return 'none';
   return r.key === project ? r.v : 'unknown';
+}
+
+// 表示する案（しまってある案を除く。作った順）
+export const visiblePlans = (head: HistoryHead) => head.plans.filter((p) => !p.archived);
+// 案の分かれ目の説明
+export function originText(head: HistoryHead, plan: PlanInfo): string {
+  if (!plan.fromPointId) return '最初の案';
+  const pt = head.points.find((p) => p.id === plan.fromPointId);
+  const from = pt ? head.plans.find((x) => x.id === pt.planId) : null;
+  return pt ? `「${from?.name ?? ''}」の「${pt.name}」から分かれた案` : '分かれ目の地点が見つかりません';
+}
+// 案のいまの作業を選ぶときの値
+const selOfPlan = (head: HistoryHead, planId: string) => (planId === head.editingPlanId ? WORK : planWork(planId));
+
+function PlanDot({ head, planId }: { head: HistoryHead | null; planId: string | undefined }) {
+  return <span className={h.dot} style={{ background: planColor(head, planId) }} />;
 }
 
 const workText = (w: WorkSame) => (w === 'same' ? '最新の地点と同じ' : w === 'diff' ? '地点に残していない変更あり' : w === 'none' ? '地点を保存すると履歴が始まります' : '確かめています…');
@@ -106,6 +125,132 @@ function HistoryToolBar() {
   );
 }
 
+// 案の ⋯ メニュー（この案を編集する・名前とメモ・しまう。メイン・比較・削除は開発中）
+function PlanMenu({ head, plan }: { head: HistoryHead; plan: PlanInfo }) {
+  const [open, setOpen] = useState(false);
+  const ref = useRef<HTMLSpanElement>(null);
+  useEffect(() => {
+    if (!open) return;
+    const off = (e: MouseEvent) => !ref.current?.contains(e.target as Node) && setOpen(false);
+    const esc = (e: KeyboardEvent) => e.key === 'Escape' && setOpen(false);
+    document.addEventListener('mousedown', off);
+    document.addEventListener('keydown', esc);
+    return () => {
+      document.removeEventListener('mousedown', off);
+      document.removeEventListener('keydown', esc);
+    };
+  }, [open]);
+  const editing = plan.id === head.editingPlanId;
+  const folded = useHistoryView((x) => !!x.folded[plan.id]);
+  const sw = editing ? 'いま編集している案です' : switchBlocked(plan.id);
+  const arch = archiveBlocked(head, plan.id);
+  const run = (f: () => void) => () => {
+    setOpen(false);
+    f();
+  };
+  return (
+    <span ref={ref} style={{ position: 'relative' }} onClick={(e) => e.stopPropagation()}>
+      <button type="button" className={s.iconBtn} aria-haspopup="menu" aria-expanded={open} aria-label={`「${plan.name}」のメニュー`} title="案のメニュー" onClick={() => setOpen(!open)}>
+        ⋯
+      </button>
+      {open && (
+        <div className={`${s.menu} ${h.planMenu}`} role="menu">
+          <button type="button" role="menuitem" disabled={!!sw} title={sw ?? undefined} onClick={run(() => void switchToPlan(plan.id))}>
+            <Icon path={HICON.pencil} size={13} /> この案を編集する{editing ? '（編集中）' : ''}
+          </button>
+          <button
+            type="button"
+            role="menuitem"
+            onClick={run(() => {
+              selectItem(selOfPlan(head, plan.id));
+              hv().set({ planEdit: plan.id, right: true });
+            })}
+          >
+            名前とメモを変える
+          </button>
+          <button type="button" role="menuitem" disabled title="メインの変更は、このあとの段階で使えるようになります（開発中）">
+            <Icon path={HICON.star} size={13} /> この案をメインにする（開発中）
+          </button>
+          <button type="button" role="menuitem" disabled title="比較は、このあとの段階で使えるようになります（開発中）">
+            <Icon path={HICON.compare} size={13} /> 比較に追加（開発中）
+          </button>
+          <button type="button" role="menuitem" title={folded ? '履歴マップで、この案の地点をカードで表示します' : '履歴マップで、この案の地点を小さな点だけにします（地点・保存データは変わりません）'} onClick={run(() => hv().fold(plan.id, !folded))}>
+            {folded ? 'マップで開く' : 'マップで折りたたむ'}
+          </button>
+          <button type="button" role="menuitem" disabled={!!arch} title={arch ?? '一覧と履歴マップから隠します。地点は消えません'} onClick={run(() => void setPlanArchived(plan.id, true).then((e) => e && toast(e)))}>
+            しまう
+          </button>
+          <button type="button" role="menuitem" disabled title="案の削除は、このあとの段階で使えるようになります（開発中）">
+            削除（開発中）
+          </button>
+        </div>
+      )}
+    </span>
+  );
+}
+
+function PlanCard({ head, plan }: { head: HistoryHead; plan: PlanInfo }) {
+  const sel = useHistoryView((x) => x.sel);
+  const editing = plan.id === head.editingPlanId;
+  const mine = selOfPlan(head, plan.id);
+  const selected = sel === mine || head.points.some((p) => p.id === sel && p.planId === plan.id);
+  const n = pointsOf(head, plan.id).length;
+  const folded = useHistoryView((x) => !!x.folded[plan.id]);
+  return (
+    <div className={`${h.planCard} ${editing ? '' : h.planIdle}`} data-selected={selected || undefined}>
+      <button type="button" className={h.planMain} aria-current={editing ? 'true' : undefined} onClick={() => jumpTo(mine)} title={`${plan.name}${plan.memo ? `\n${plan.memo}` : ''}\n押すと、この案のいまの作業へ移ります`}>
+        <span style={{ display: 'flex', alignItems: 'center', gap: 6, minWidth: 0 }}>
+          <PlanDot head={head} planId={plan.id} />
+          <b className={h.planName}>{plan.name}</b>
+        </span>
+        <span className={h.planTags}>
+          <PlanTags head={head} plan={plan} />
+          <span>
+            保存地点 {n} 件・{originText(head, plan)}
+            {folded ? '・マップでは折りたたみ中' : ''}
+          </span>
+        </span>
+      </button>
+      <span className={h.planMenuAt}>
+        <PlanMenu head={head} plan={plan} />
+      </span>
+    </div>
+  );
+}
+
+function ArchivedPlans({ head }: { head: HistoryHead }) {
+  const list = head.plans.filter((p) => p.archived);
+  const [busy, setBusy] = useState<string | null>(null);
+  if (!list.length) return null;
+  return (
+    <details className={h.leftSec} style={{ flex: 'none' }}>
+      <summary className={h.archSum}>
+        しまってある案 <span>{list.length} 件</span>
+      </summary>
+      {list.map((p) => (
+        <div key={p.id} className={h.archRow}>
+          <PlanDot head={head} planId={p.id} />
+          <span title={`${p.name}\n${originText(head, p)}`}>{p.name}</span>
+          <button
+            type="button"
+            className={s.btn}
+            disabled={busy === p.id}
+            onClick={() => {
+              setBusy(p.id);
+              void setPlanArchived(p.id, false).then((e) => {
+                setBusy(null);
+                if (e) toast(e);
+              });
+            }}
+          >
+            再表示
+          </button>
+        </div>
+      ))}
+    </details>
+  );
+}
+
 function LeftPanel() {
   const head = useHistoryView((x) => x.head);
   const q = useHistoryView((x) => x.q);
@@ -117,31 +262,35 @@ function LeftPanel() {
   useEffect(() => {
     if (focusSeq) inputRef.current?.focus();
   }, [focusSeq]);
-  const plan = head ? editingPlan(head) : null;
-  const points = head ? pointsOf(head, head.editingPlanId) : [];
+  const plans = head ? visiblePlans(head) : [];
+  const shown = new Set(plans.map((p) => p.id));
+  const points = head ? head.points.filter((p) => shown.has(p.planId)).sort((a, b) => a.createdAt - b.createdAt) : [];
   const filtering = !!q.trim() || kind !== 'all' || memoOnly;
   const found = points.filter((p) => matchPoint(p, q, kind, memoOnly)).reverse();
+  const planName = (id: string) => head?.plans.find((x) => x.id === id)?.name ?? '';
   return (
     <aside className={`${m.panel} ${m.left}`} aria-label="制作案と保存地点">
       <div className={m.panelHead}>
-        制作案 <span className={m.n}>1 案</span>
+        制作案 <span className={m.n}>{head ? `${plans.length} 案` : '1 案'}</span>
       </div>
-      <div style={{ padding: '0 12px 12px' }}>
-        <div className={h.planCard}>
-          <span style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-            <span className={h.dot} />
-            <b>{plan?.name ?? 'メインの案'}</b>
-            <span className={m.grow} />
-            <button type="button" className={s.iconBtn} disabled title="案のメニュー（しまう・名前を変えるなど）は、次の段階で使えるようになります（開発中）" aria-label="案のメニュー（開発中）">
-              ⋯
-            </button>
-          </span>
-          <span className={h.planTags}>
-            <PlanTags head={head} plan={plan} />
-            {head ? `保存地点 ${points.length} 件・最初の案` : '保存地点 0 件・地点を保存すると履歴が始まります'}
-          </span>
-        </div>
+      <div className={h.planList}>
+        {head ? (
+          plans.map((p) => <PlanCard key={p.id} head={head} plan={p} />)
+        ) : (
+          <div className={h.planCard}>
+            <span style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+              <span className={h.dot} />
+              <b>メインの案</b>
+            </span>
+            <span className={h.planTags}>
+              <PlanTags head={head} plan={null} />
+              保存地点 0 件・地点を保存すると履歴が始まります
+            </span>
+          </div>
+        )}
+        {head && plans.length === 1 && <span className={h.muted}>保存地点を選び「この地点から別案を作る」で、別の案を試せます。</span>}
       </div>
+      {head && <ArchivedPlans head={head} />}
       {points.length > 0 && (
         <div className={h.leftSec} style={{ flex: 1, minHeight: 0, overflow: 'auto' }}>
           <h3>
@@ -179,6 +328,7 @@ function LeftPanel() {
                 <button key={p.id} type="button" role="option" aria-selected={sel === p.id} onClick={() => jumpTo(p.id)}>
                   <b>{p.name}</b>
                   <small>
+                    {plans.length > 1 ? `${planName(p.planId)}・` : ''}
                     {shortDate(p.createdAt)}
                     {p.memo ? `・${p.memo.slice(0, 30)}` : ''}
                   </small>
@@ -195,9 +345,19 @@ function LeftPanel() {
   );
 }
 
+// 選んだもの（いまの作業・案のいまの作業・地点）が、どの案のものか
+function planOfItem(head: HistoryHead, id: string): string | null {
+  if (id === WORK) return head.editingPlanId;
+  return planOfSel(id) ?? head.points.find((p) => p.id === id)?.planId ?? null;
+}
+
+// その地点・作業へ移る（検索の結果・左の案・分かれ目から）。折りたたんだ案なら開いてから移る
 function jumpTo(id: string) {
+  const head = hv().head;
+  const plan = head ? planOfItem(head, id) : null;
+  if (plan && hv().folded[plan]) hv().fold(plan, false);
   selectItem(id);
-  requestAnimationFrame(() => document.getElementById(`hp-${id}`)?.scrollIntoView({ block: 'nearest', inline: 'center', behavior: 'smooth' }));
+  requestAnimationFrame(() => requestAnimationFrame(() => document.getElementById(`hp-${id}`)?.scrollIntoView({ block: 'nearest', inline: 'center', behavior: 'smooth' })));
 }
 
 // 使用容量（目安）。詳しい内訳は、このあとの段階
@@ -233,7 +393,8 @@ function Capacity({ head }: { head: HistoryHead | null }) {
   );
 }
 
-function PointCard({ projectId, p, selected }: { projectId: string; p: PointInfo; selected: boolean }) {
+function PointCard({ head, p, selected }: { head: HistoryHead; p: PointInfo; selected: boolean }) {
+  const forks = head.plans.filter((x) => x.fromPointId === p.id);
   return (
     <button
       type="button"
@@ -243,15 +404,20 @@ function PointCard({ projectId, p, selected }: { projectId: string; p: PointInfo
       onClick={() => selectItem(p.id)}
       onDoubleClick={() => lookPoint(p.id)}
       onKeyDown={(e) => e.key === 'Enter' && e.shiftKey && lookPoint(p.id)}
-      title={`${p.name}（${longDate(p.createdAt)}）${p.memo ? `\n${p.memo}` : ''}\n2 回押すと確認（見るだけ）`}
+      title={`${p.name}（${longDate(p.createdAt)}）${p.memo ? `\n${p.memo}` : ''}${forks.length ? `\nここから分かれた案：${forks.map((x) => x.name).join('、')}` : ''}\n2 回押すと確認（見るだけ）`}
     >
       <div className={h.pcardThumb}>
-        <PointThumb projectId={projectId} info={p} />
+        <PointThumb projectId={head.projectId} info={p} />
         {selected && <span className={`${h.tag} ${h.selTag}`}>● 選択中</span>}
+        {forks.length > 0 && (
+          <span className={`${h.tag} ${h.forkTag}`}>
+            <Icon path={HICON.branch} size={10} /> 分かれ目 {forks.length}
+          </span>
+        )}
       </div>
       <div className={h.pcardInfo}>
         <span className={h.pcardName}>
-          <span className={h.dot} />
+          <PlanDot head={head} planId={p.planId} />
           <Icon path={HICON.flag} size={12} />
           {p.name}
         </span>
@@ -275,7 +441,7 @@ function WorkCard({ head, selected, same }: { head: HistoryHead | null; selected
       </div>
       <div className={h.pcardInfo}>
         <span className={h.pcardName}>
-          <span className={h.dot} />
+          <PlanDot head={head} planId={plan?.id} />
           いまの作業
         </span>
         <span className={h.pcardMeta}>{workText(same)}</span>
@@ -287,32 +453,129 @@ function WorkCard({ head, selected, same }: { head: HistoryHead | null; selected
   );
 }
 
-function HistoryMap({ projectId, head, same }: { projectId: string; head: HistoryHead; same: WorkSame }) {
-  const sel = useHistoryView((x) => x.sel);
-  const plan = editingPlan(head);
+// 編集中ではない案のいまの作業（見るだけ。切り替えると編集できる）
+function PlanWorkCard({ head, plan, selected }: { head: HistoryHead; plan: PlanInfo; selected: boolean }) {
+  const id = planWork(plan.id);
+  return (
+    <button type="button" id={`hp-${id}`} className={`${h.pcard} ${h.work} ${h.idleWork}`} aria-selected={selected} onClick={() => selectItem(id)} title={`「${plan.name}」のいまの作業（編集していない案）。編集するときは、右の「この案に切り替えて編集する」を押します`}>
+      <div className={h.pcardThumb}>
+        <PlanWorkThumb projectId={head.projectId} plan={plan} />
+        {selected && <span className={`${h.tag} ${h.selTag}`}>● 選択中</span>}
+      </div>
+      <div className={h.pcardInfo}>
+        <span className={h.pcardName}>
+          <PlanDot head={head} planId={plan.id} />
+          いまの作業
+        </span>
+        <span className={h.pcardMeta}>編集していない案・{shortDate(plan.workUpdatedAt)}</span>
+        <span className={h.planTags}>
+          <PlanTags head={head} plan={plan} />
+        </span>
+      </div>
+    </button>
+  );
+}
+
+// 案ごとの横の位置（分かれた案は、分かれ目の地点の次の列から始める）。COL：カード 1 枚と矢印の幅
+const COL = 234;
+const FORK_W = 118; // 分かれ目の印と矢印の幅
+function laneColumns(head: HistoryHead): Map<string, number> {
+  const cols = new Map<string, number>();
+  for (const plan of [...head.plans].sort((a, b) => a.createdAt - b.createdAt)) {
+    const pt = plan.fromPointId ? head.points.find((p) => p.id === plan.fromPointId) : null;
+    if (!pt) {
+      cols.set(plan.id, 0);
+      continue;
+    }
+    const idx = pointsOf(head, pt.planId).findIndex((p) => p.id === pt.id);
+    cols.set(plan.id, (cols.get(pt.planId) ?? 0) + idx + 1);
+  }
+  return cols;
+}
+
+// 折りたたんだ案：カードの代わりに小さな点を、カードと同じ横の位置（同じ時間の順）に並べる。つながりの線と分かれ目は残す
+const CARD_MID = 98; // カードの中央（カードの幅 196 の半分）
+function FoldedRow({ head, plan, col, sel }: { head: HistoryHead; plan: PlanInfo; col: number; sel: string }) {
   const points = pointsOf(head, plan.id);
+  const editing = plan.id === head.editingPlanId;
+  const from = plan.fromPointId ? head.points.find((p) => p.id === plan.fromPointId) : null;
+  const workId = editing ? WORK : planWork(plan.id);
+  const x = (k: number) => (col + k) * COL + CARD_MID;
+  const start = from && col ? x(0) - FORK_W + 24 : x(0);
+  return (
+    <div className={h.foldRow} style={{ width: x(points.length) + CARD_MID }}>
+      <span className={h.foldLine} style={{ left: start, width: x(points.length) - start }} aria-hidden />
+      {from && col > 0 && (
+        <button type="button" className={h.foldFork} style={{ left: start - 12 }} onClick={() => jumpTo(from.id)} title={`分かれ目：「${from.name}」（押すと、その地点へ移ります）`} aria-label={`分かれ目：${from.name}`}>
+          <Icon path={HICON.branch} size={11} />
+        </button>
+      )}
+      {points.map((p, k) => (
+        <button key={p.id} type="button" id={`hp-${p.id}`} className={h.foldDot} style={{ left: x(k) - 9 }} aria-selected={sel === p.id} tabIndex={-1} onClick={() => selectItem(p.id)} onDoubleClick={() => lookPoint(p.id)} title={`${p.name}（${shortDate(p.createdAt)}）`} aria-label={`保存地点 ${p.name}・${plan.name}・${shortDate(p.createdAt)}（折りたたみ中）`} />
+      ))}
+      <button type="button" id={`hp-${workId}`} className={`${h.foldDot} ${h.foldWork}`} style={{ left: x(points.length) - 9 }} aria-selected={sel === workId} tabIndex={-1} onClick={() => selectItem(workId)} title={`「${plan.name}」のいまの作業`} aria-label={`${plan.name}のいまの作業（折りたたみ中）`} />
+    </div>
+  );
+}
+
+function HistoryMap({ head, same }: { head: HistoryHead; same: WorkSame }) {
+  const sel = useHistoryView((x) => x.sel);
+  const folded = useHistoryView((x) => x.folded);
+  const plans = visiblePlans(head);
+  const cols = laneColumns(head);
+  const nFolded = plans.filter((p) => folded[p.id]).length;
   useEffect(() => {
-    // 開いたときは、いまの作業（右端）が見えるように
+    // 開いたときは、編集中の案のいまの作業が見えるように
     document.getElementById(`hp-${WORK}`)?.scrollIntoView({ block: 'nearest', inline: 'end' });
   }, []);
   return (
     <div className={h.mapScroll}>
-      <div className={h.lane} role="group" aria-label={`${plan.name} の保存地点`}>
-        <div className={h.laneHead}>
-          <span className={h.dot} />
-          {plan.name}
-          <PlanTags head={head} plan={plan} />
-          <small>最初の案</small>
-        </div>
-        <div className={h.laneRow}>
-          {points.map((p) => (
-            <span key={p.id} style={{ display: 'contents' }}>
-              <PointCard projectId={projectId} p={p} selected={sel === p.id} />
-              <span className={h.arrow} aria-hidden />
-            </span>
-          ))}
-          <WorkCard head={head} selected={sel === WORK} same={same} />
-        </div>
+      <div className={h.lanes}>
+        {plans.map((plan) => {
+          const points = pointsOf(head, plan.id);
+          const editing = plan.id === head.editingPlanId;
+          const from = plan.fromPointId ? head.points.find((p) => p.id === plan.fromPointId) : null;
+          const col = cols.get(plan.id) ?? 0;
+          const fold = !!folded[plan.id];
+          const last = points[points.length - 1];
+          return (
+            <div key={plan.id} className={`${h.lane} ${editing ? h.laneEditing : ''} ${fold ? h.laneFolded : ''}`} role="group" aria-label={`${plan.name} の保存地点${fold ? '（折りたたみ中）' : ''}`} style={{ ['--lane' as string]: planColor(head, plan.id) }}>
+              <div className={h.laneHead}>
+                <button type="button" className={h.foldBtn} aria-expanded={!fold} onClick={() => hv().fold(plan.id, !fold)} title={`${fold ? '開く' : '折りたたむ'}（${plan.name}）`} aria-label={`${plan.name}を${fold ? '開く' : '折りたたむ'}`}>
+                  <span aria-hidden>{fold ? '▸' : '▾'}</span>
+                </button>
+                <PlanDot head={head} planId={plan.id} />
+                {plan.name}
+                <PlanTags head={head} plan={plan} />
+                <small>{originText(head, plan)}</small>
+                {fold && <small className={h.foldSum}>地点 {points.length} 件{last ? `・最新「${last.name}」${shortDate(last.createdAt)}` : ''}</small>}
+              </div>
+              {fold ? (
+                <FoldedRow head={head} plan={plan} col={col} sel={sel} />
+              ) : (
+              <div className={h.laneRow} style={from && col ? { marginLeft: Math.max(0, col * COL - FORK_W) } : undefined}>
+                {from && (
+                  <>
+                    <button type="button" className={h.forkFrom} onClick={() => jumpTo(from.id)} title={`分かれ目：「${from.name}」（押すと、その地点へ移ります）`}>
+                      <Icon path={HICON.branch} size={12} />
+                      <span>分かれ目</span>
+                      <b>{from.name}</b>
+                    </button>
+                    <span className={`${h.arrow} ${h.dashed}`} aria-hidden />
+                  </>
+                )}
+                {points.map((p) => (
+                  <span key={p.id} style={{ display: 'contents' }}>
+                    <PointCard head={head} p={p} selected={sel === p.id} />
+                    <span className={h.arrow} aria-hidden />
+                  </span>
+                ))}
+                {editing ? <WorkCard head={head} selected={sel === WORK} same={same} /> : <PlanWorkCard head={head} plan={plan} selected={sel === planWork(plan.id)} />}
+              </div>
+              )}
+            </div>
+          );
+        })}
       </div>
       <div className={h.legendBar} aria-label="見分け方">
         <span>
@@ -326,11 +589,25 @@ function HistoryMap({ projectId, head, same }: { projectId: string; head: Histor
           <i className={h.legendBox} style={{ borderColor: 'var(--s-accent)', borderWidth: 2 }} /> 選択中
         </span>
         <span>
+          <Icon path={HICON.branch} size={11} /> 分かれ目
+        </span>
+        <span>
           <Icon path={HICON.star} size={11} /> メイン
         </span>
         <span>
           <Icon path={HICON.pencil} size={11} /> 編集中
         </span>
+        <span>
+          <i className={h.legendDot} /> 折りたたみ中の地点
+        </span>
+        {nFolded > 0 && (
+          <span>
+            ・折りたたみ中 {nFolded} 案
+            <button type="button" className={`${s.btn} ${h.legendBtn}`} onClick={() => hv().set({ folded: {} })}>
+              すべて開く
+            </button>
+          </span>
+        )}
       </div>
     </div>
   );
@@ -344,16 +621,16 @@ function HistoryList({ projectId, head, same }: { projectId: string; head: Histo
   const project = useStudio((x) => x.project)!;
   const page = useStudio((x) => x.page);
   const plan = editingPlan(head);
-  const points = pointsOf(head, plan.id)
-    .filter((p) => matchPoint(p, q, kind, memoOnly))
-    .reverse();
+  const plans = visiblePlans(head);
+  const shown = new Set(plans.map((x) => x.id));
+  const points = head.points
+    .filter((p) => shown.has(p.planId) && matchPoint(p, q, kind, memoOnly))
+    .sort((a, b) => b.createdAt - a.createdAt);
   const pageName = (f: string) => (f === 'index.html' ? 'ホーム' : f.replace(/\.html?$/, ''));
-  const planCell = (
-    <>
-      <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
-        <span className={h.dot} /> {plan.name}
-      </span>
-    </>
+  const planCell = (id: string) => (
+    <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
+      <PlanDot head={head} planId={id} /> {head.plans.find((x) => x.id === id)?.name}
+    </span>
   );
   return (
     <div className={h.tableWrap}>
@@ -381,7 +658,7 @@ function HistoryList({ projectId, head, same }: { projectId: string; head: Histo
               <div className={h.muted}>自動保存</div>
             </td>
             <td>
-              {planCell}
+              {planCell(plan.id)}
               <div className={h.planTags}>
                 <PlanTags head={head} plan={plan} />
               </div>
@@ -393,6 +670,31 @@ function HistoryList({ projectId, head, same }: { projectId: string; head: Histo
             </td>
             <td className={h.muted}>{workText(same)}</td>
           </tr>
+          {plans
+            .filter((x) => x.id !== plan.id)
+            .map((x) => (
+              <tr key={x.id} id={`hp-${planWork(x.id)}`} aria-selected={sel === planWork(x.id)} onClick={() => selectItem(planWork(x.id))} tabIndex={0}>
+                <td>
+                  <div className={h.miniThumb}>
+                    <PlanWorkThumb projectId={projectId} plan={x} />
+                  </div>
+                </td>
+                <td>
+                  <b>いまの作業</b>
+                  <div className={h.muted}>編集していない案</div>
+                </td>
+                <td>
+                  {planCell(x.id)}
+                  <div className={h.planTags}>
+                    <PlanTags head={head} plan={x} />
+                  </div>
+                </td>
+                <td className={h.muted}>{shortDate(x.workUpdatedAt)}</td>
+                <td className={h.muted}>—</td>
+                <td className={h.muted}>—</td>
+                <td className={h.muted}>{originText(head, x)}</td>
+              </tr>
+            ))}
           {points.map((p) => (
             <tr key={p.id} id={`hp-${p.id}`} aria-selected={sel === p.id} onClick={() => selectItem(p.id)} onDoubleClick={() => lookPoint(p.id)} tabIndex={0} onKeyDown={(e) => e.key === 'Enter' && lookPoint(p.id)}>
               <td>
@@ -404,8 +706,9 @@ function HistoryList({ projectId, head, same }: { projectId: string; head: Histo
                 <b style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
                   <Icon path={HICON.flag} size={12} /> {p.name}
                 </b>
+                {head.plans.some((x) => x.fromPointId === p.id) && <div className={h.muted}>分かれ目</div>}
               </td>
-              <td>{planCell}</td>
+              <td>{planCell(p.planId)}</td>
               <td>{shortDate(p.createdAt)}</td>
               <td>{pageName(p.page)}</td>
               <td>
@@ -448,7 +751,181 @@ function RightPanel({ same }: { same: WorkSame }) {
   const head = useHistoryView((x) => x.head);
   const sel = useHistoryView((x) => x.sel);
   const point = head && sel !== WORK ? head.points.find((p) => p.id === sel) ?? null : null;
-  return <aside className={`${m.panel} ${m.right}`} aria-label="詳細">{point ? <PointDetail key={point.id} head={head!} p={point} /> : <WorkDetail head={head} same={same} />}</aside>;
+  const planId = planOfSel(sel);
+  const other = head && planId ? head.plans.find((p) => p.id === planId && p.id !== head.editingPlanId) ?? null : null;
+  return (
+    <aside className={`${m.panel} ${m.right}`} aria-label="詳細">
+      {point ? <PointDetail key={point.id} head={head!} p={point} /> : other ? <PlanDetail key={other.id} head={head!} plan={other} /> : <WorkDetail head={head} same={same} />}
+    </aside>
+  );
+}
+
+// 案の名前とメモ（表示と変更）。ほかのタブが先に変えていたら、上書きせずに最新を見せる
+function PlanText({ head, plan }: { head: HistoryHead; plan: PlanInfo }) {
+  const planEdit = useHistoryView((x) => x.planEdit);
+  const [edit, setEdit] = useState(false);
+  const [name, setName] = useState(plan.name);
+  const [memo, setMemo] = useState(plan.memo);
+  const [err, setErr] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [before, setBefore] = useState({ name: plan.name, memo: plan.memo });
+  const [latest, setLatest] = useState<{ name: string; memo: string } | null>(null);
+  const start = () => {
+    setName(plan.name);
+    setMemo(plan.memo);
+    setBefore({ name: plan.name, memo: plan.memo });
+    setLatest(null);
+    setErr('');
+    setEdit(true);
+  };
+  useEffect(() => {
+    if (planEdit !== plan.id) return;
+    start();
+    hv().set({ planEdit: null });
+  }, [planEdit, plan.id]); // start は毎回作り直すので入れない
+  const save = async () => {
+    setBusy(true);
+    const r = await savePlanText(plan.id, { name, memo }, before);
+    setBusy(false);
+    if (r) {
+      setErr(r.error);
+      if (r.latest) {
+        setLatest(r.latest);
+        setBefore(r.latest);
+      }
+    } else {
+      setErr('');
+      setLatest(null);
+      setEdit(false);
+    }
+  };
+  if (!edit)
+    return (
+      <>
+        <h3 className={m.title} style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+          <PlanDot head={head} planId={plan.id} /> {plan.name}
+        </h3>
+        {plan.memo && <span style={{ whiteSpace: 'pre-wrap', lineHeight: 1.6 }}>{plan.memo}</span>}
+        <div>
+          <button type="button" className={s.btn} onClick={start}>
+            案の名前とメモを変える
+          </button>
+        </div>
+      </>
+    );
+  return (
+    <form
+      style={{ display: 'flex', flexDirection: 'column', gap: 8 }}
+      onSubmit={(e) => {
+        e.preventDefault();
+        void save();
+      }}
+    >
+      <label className={m.field}>
+        案の名前
+        <input value={name} onChange={(e) => setName(e.target.value)} maxLength={60} autoFocus />
+      </label>
+      <label className={m.field}>
+        案のメモ
+        <textarea value={memo} onChange={(e) => setMemo(e.target.value)} style={{ minHeight: 56 }} />
+      </label>
+      <span className={h.muted}>名前とメモだけが変わります。案の中身と地点は変わりません。</span>
+      {err && (
+        <div className={h.error} role="alert">
+          {err}
+        </div>
+      )}
+      {latest && (
+        <div className={h.latestBox}>
+          <b>いま保存されている内容</b>
+          <span>名前：{latest.name}</span>
+          <span style={{ whiteSpace: 'pre-wrap' }}>メモ：{latest.memo || '（なし）'}</span>
+          <button
+            type="button"
+            className={s.btn}
+            onClick={() => {
+              setName(latest.name);
+              setMemo(latest.memo);
+            }}
+          >
+            入力をこの内容に戻す
+          </button>
+        </div>
+      )}
+      <div className={m.actions}>
+        <button type="submit" className={`${s.btn} ${s.primary}`} disabled={busy}>
+          {busy ? '保存しています…' : '変える'}
+        </button>
+        <button
+          type="button"
+          className={s.btn}
+          onClick={() => {
+            setEdit(false);
+            setLatest(null);
+            setErr('');
+          }}
+        >
+          やめる
+        </button>
+      </div>
+    </form>
+  );
+}
+
+// 編集中ではない案のいまの作業（見るだけ。切り替えると編集できる）
+function PlanDetail({ head, plan }: { head: HistoryHead; plan: PlanInfo }) {
+  useStudio((x) => x.saveState);
+  useStudio((x) => x.hold);
+  useHistoryView((x) => x.saving);
+  const base = plan.basePointId ? head.points.find((p) => p.id === plan.basePointId) : null;
+  const n = pointsOf(head, plan.id).length;
+  const sw = switchBlocked(plan.id);
+  const arch = archiveBlocked(head, plan.id);
+  const editingName = editingPlan(head).name;
+  return (
+    <div style={{ overflow: 'auto' }}>
+      <div className={h.detailHead}>
+        <Icon path={HICON.pencil} size={13} /> 案のいまの作業
+        <span className={`${h.tag} ${h.ro}`}>
+          <Icon path={HICON.lock} size={10} /> 編集していない案
+        </span>
+      </div>
+      <div className={m.detail}>
+        <div className={h.thumbBox}>
+          <PlanWorkThumb projectId={head.projectId} plan={plan} />
+        </div>
+        <PlanText head={head} plan={plan} />
+        <span className={h.planTags}>
+          <PlanTags head={head} plan={plan} />
+        </span>
+        <dl className={m.stats}>
+          <dt>分かれ目</dt>
+          <dd>{originText(head, plan)}</dd>
+          <dt>元にした地点</dt>
+          <dd>{base ? `${base.name}（${shortDate(base.createdAt)}）` : 'なし'}</dd>
+          <dt>保存地点</dt>
+          <dd>{n} 件</dd>
+          <dt>最後の作業</dt>
+          <dd>{longDate(plan.workUpdatedAt)}</dd>
+        </dl>
+        <div className={h.btnCol}>
+          <button type="button" className={`${s.btn} ${s.primary}`} disabled={!!sw} title={sw ?? `いまの「${editingName}」を保存してから、この案に切り替えます`} onClick={() => void switchToPlan(plan.id)}>
+            <Icon path={HICON.pencil} size={13} /> この案に切り替えて編集する
+          </button>
+          {sw && <span className={h.muted}>{sw}</span>}
+          <button type="button" className={s.btn} disabled={!!arch} title={arch ?? '一覧と履歴マップから隠します。地点は消えません'} onClick={() => void setPlanArchived(plan.id, true).then((e) => e && toast(e))}>
+            この案をしまう
+          </button>
+          <button type="button" className={s.btn} disabled title="比較は、このあとの段階で使えるようになります（開発中）">
+            <Icon path={HICON.compare} size={13} /> 編集中の案と比較（開発中）
+          </button>
+        </div>
+        <div className={h.explain}>
+          切り替えると、いま編集している「{editingName}」の作業は自動で保存され、この案の作業と<b>元に戻す</b>の記録が出ます。切り替えても、どちらの案の中身も地点も変わりません。
+        </div>
+      </div>
+    </div>
+  );
 }
 
 function WorkDetail({ head, same }: { head: HistoryHead | null; same: WorkSame }) {
@@ -468,15 +945,25 @@ function WorkDetail({ head, same }: { head: HistoryHead | null; same: WorkSame }
         <div className={h.thumbBox}>
           <WorkThumb page={page} />
         </div>
-        <h3 className={m.title} style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-          <span className={h.dot} /> {plan?.name ?? 'メインの案'}
-        </h3>
+        {head && plan ? (
+          <PlanText head={head} plan={plan} />
+        ) : (
+          <h3 className={m.title} style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+            <span className={h.dot} /> メインの案
+          </h3>
+        )}
         <span className={h.planTags}>
           <PlanTags head={head} plan={plan} />
         </span>
         <dl className={m.stats}>
           <dt>状態</dt>
           <dd>{SAVE_LABEL[saveState]}</dd>
+          {head && plan && (
+            <>
+              <dt>分かれ目</dt>
+              <dd>{originText(head, plan)}</dd>
+            </>
+          )}
           <dt>元にした地点</dt>
           <dd>{base ? `${base.name}（${shortDate(base.createdAt)}）` : 'なし'}</dd>
           <dt>地点との違い</dt>
@@ -647,8 +1134,8 @@ function PointDetail({ head, p }: { head: HistoryHead; p: PointInfo }) {
           <button type="button" className={s.btn} disabled title="比較は、このあとの段階で使えるようになります（開発中）">
             <Icon path={HICON.compare} size={13} /> 「{plan?.name}」のいまの作業と比較（開発中）
           </button>
-          <button type="button" className={s.btn} disabled title="別案は、次の段階で作れるようになります（開発中）">
-            <Icon path={HICON.branch} size={13} /> この地点から別案を作る…（開発中）
+          <button type="button" className={s.btn} onClick={() => hv().set({ branchFrom: p.id })} title="この地点と同じ中身で、新しい案を作ります。元の案・地点・編集中の案は変わりません">
+            <Icon path={HICON.branch} size={13} /> この地点から別案を作る…
           </button>
           <button type="button" className={s.btn} disabled title="メインの変更は、このあとの段階で使えるようになります（開発中）">
             <Icon path={HICON.star} size={13} /> この地点から新しい案を作ってメインにする…（開発中）
@@ -671,6 +1158,7 @@ function HistoryStatus() {
   const point = head && sel !== WORK ? head.points.find((p) => p.id === sel) : null;
   const plan = head ? editingPlan(head) : null;
   const main = head ? mainPlan(head) : null;
+  const other = head && planOfSel(sel) ? head.plans.find((p) => p.id === planOfSel(sel)) : null;
   const lookP = looking && head ? head.points.find((p) => p.id === looking) : null;
   return (
     <footer className={s.status}>
@@ -678,7 +1166,7 @@ function HistoryStatus() {
         History・<b>{looking ? '確認' : mode === 'map' ? '履歴マップ' : '一覧'}</b>
       </span>
       <span aria-live="polite">
-        {lookP ? `確認中：${lookP.name}（${plan?.name ?? ''}・${shortDate(lookP.createdAt)}）` : point ? `選択中：${point.name}（${shortDate(point.createdAt)}）` : `選択中：${plan?.name ?? 'メインの案'}のいまの作業`}
+        {lookP ? `確認中：${lookP.name}（${head?.plans.find((x) => x.id === lookP.planId)?.name ?? ''}・${shortDate(lookP.createdAt)}）` : point ? `選択中：${point.name}（${head?.plans.find((x) => x.id === point.planId)?.name ?? ''}・${shortDate(point.createdAt)}）` : other ? `選択中：${other.name}のいまの作業（編集していない案）` : `選択中：${plan?.name ?? 'メインの案'}のいまの作業`}
       </span>
       {looking && (
         <span className={`${h.tag} ${h.ro}`}>
@@ -702,7 +1190,7 @@ function useHistoryShortcuts() {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const s0 = st();
-      if (s0.screen !== 'editor' || s0.workspace !== 'history' || hv().dialog) return;
+      if (s0.screen !== 'editor' || s0.workspace !== 'history' || hv().dialog || hv().branchFrom || hv().exportOpen) return;
       const t = e.target as HTMLElement | null;
       const typing = !!t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT' || t.isContentEditable);
       const mod = e.ctrlKey || e.metaKey;
@@ -743,6 +1231,7 @@ export function HistoryWorkspace() {
   const left = useHistoryView((x) => x.left);
   const right = useHistoryView((x) => x.right);
   const looking = useHistoryView((x) => x.looking);
+  const stale = useHistoryView((x) => x.stale);
   const same = useWorkSame(head);
   useHistoryShortcuts();
   useEffect(() => {
@@ -765,7 +1254,7 @@ export function HistoryWorkspace() {
         </div>
       );
     if (!hasPoints) return <Empty />;
-    return mode === 'list' ? <HistoryList projectId={project.id} head={head!} same={same} /> : <HistoryMap projectId={project.id} head={head!} same={same} />;
+    return mode === 'list' ? <HistoryList projectId={project.id} head={head!} same={same} /> : <HistoryMap head={head!} same={same} />;
   }, [status, reason, hasPoints, mode, head, project.id, same]);
   return (
     <div className={s.studio}>
@@ -774,6 +1263,20 @@ export function HistoryWorkspace() {
       <div className={m.body}>
         {left && <LeftPanel />}
         <section className={h.center} aria-label="履歴">
+          {stale !== null && status === 'ready' && (
+            // ほかのタブで案が切り替わった：このタブの中身は古い（画面の案の名前は、このタブの中身の案のまま）
+            <div className={h.staleBar} role="alert">
+              <span>
+                ⚠ ほかのタブ（または画面）で、編集中の案が「{stale}」に切り替わりました。この画面の「{head ? editingPlan(head).name : ''}」は古い内容のため、書き出し・切り替え・地点の保存を止めています。今の編集内容は消えていません。
+              </span>
+              <button type="button" className={s.btn} onClick={() => void backupWithNotice()}>
+                控えを書き出す
+              </button>
+              <button type="button" className={s.btn} onClick={() => void reopenLatest()}>
+                最新を開き直す…
+              </button>
+            </div>
+          )}
           {center}
           {looking && status === 'ready' && <PointLook key={looking} projectId={project.id} id={looking} />}
         </section>

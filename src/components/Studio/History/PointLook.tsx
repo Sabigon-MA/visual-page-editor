@@ -72,8 +72,8 @@ export function PointLook({ projectId, id }: { projectId: string; id: string }) 
           </span>
           <span className={`${h.muted} ${h.lookHint}`}>見ているだけで、いまの制作物は変わりません</span>
         </div>
-        <button type="button" className={s.btn} disabled title="この地点から別案を作る機能は、次の段階で使えるようになります（開発中）">
-          <Icon path={HICON.branch} size={13} /> 別案を作る（開発中）
+        <button type="button" className={s.btn} onClick={() => useHistoryView.getState().set({ branchFrom: info.id })} title="この地点と同じ中身で、新しい案を作ります。元の案・地点・編集中の案は変わりません">
+          <Icon path={HICON.branch} size={13} /> 別案を作る…
         </button>
         <button type="button" className={s.btn} disabled title="この地点への復元は、このあとの段階で使えるようになります（開発中）">
           <Icon path={HICON.restore} size={13} /> 復元…（開発中）

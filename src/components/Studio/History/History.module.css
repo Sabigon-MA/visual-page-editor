@@ -818,3 +818,427 @@
     display: none;
   }
 }
+
+/* 段階 6-5：制作案 */
+.planChipBtn {
+  cursor: pointer;
+  font: inherit;
+  font-weight: 700;
+  color: inherit;
+}
+.planChipBtn:hover {
+  border-color: #b8b2ee;
+}
+.planChipBtn[aria-expanded='true'] {
+  border-color: var(--s-accent);
+}
+.chev {
+  color: var(--s-text3);
+  font-size: 10px;
+}
+.notMain {
+  background: var(--s-bg);
+  color: var(--s-text2);
+  border: 1px solid var(--s-line2);
+}
+.planDrop {
+  left: auto;
+  right: 0;
+  min-width: 300px;
+  max-width: 380px;
+  max-height: min(70vh, 520px);
+  overflow: auto;
+  gap: 2px;
+}
+.planDropHead {
+  padding: 4px 10px 6px;
+  color: var(--s-text3);
+  font-size: 11.5px;
+}
+.planDropItem {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.planDropItem:disabled {
+  cursor: default;
+}
+.planDropItem[aria-checked='true'] {
+  background: var(--s-accent-soft);
+}
+.planDropItem:disabled:not([aria-checked='true']) {
+  opacity: 0.6;
+}
+.planDropName {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  flex: 1;
+}
+.planDropName b,
+.planDropName small {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.planDropName small {
+  color: var(--s-text3);
+  font-size: 11px;
+}
+.planDropNote {
+  padding: 6px 10px;
+  color: var(--s-text2);
+  font-size: 12px;
+  line-height: 1.5;
+}
+.planList {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 0 12px 12px;
+  max-height: 40vh;
+  overflow: auto;
+  flex: none;
+}
+.planCard {
+  cursor: pointer;
+}
+.planIdle {
+  border-color: var(--s-line2);
+  background: var(--s-panel);
+}
+.planIdle:hover {
+  border-color: #b8b2ee;
+}
+.planCard[aria-pressed='true'] {
+  outline: 2px solid var(--s-accent);
+  outline-offset: 1px;
+}
+.planName {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  min-width: 0;
+}
+.planMenu {
+  left: auto;
+  right: 0;
+  min-width: 230px;
+}
+.planMenu button:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+.planMenu button:disabled:hover {
+  background: none;
+}
+.archSum {
+  cursor: pointer;
+  font-size: 13px;
+  font-weight: 700;
+}
+.archSum span {
+  color: var(--s-text3);
+  font-weight: 400;
+  font-size: 11.5px;
+}
+.archRow {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.archRow > span:not(.dot) {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.lanes {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  width: max-content;
+  min-width: 100%;
+  padding-bottom: 44px; /* 下の「見分け方」に隠れないように */
+  box-sizing: border-box;
+}
+.lanes .lane {
+  border-left: 4px solid var(--lane, #2f7f86);
+}
+.laneEditing {
+  box-shadow: inset 0 0 0 1.5px var(--s-accent);
+}
+.forkTag {
+  position: absolute;
+  right: 6px;
+  top: 6px;
+  background: #fff;
+  color: var(--s-text);
+  border: 1px solid var(--s-line2);
+}
+.forkFrom {
+  width: 80px;
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  padding: 6px 8px;
+  border: 1px dashed var(--s-line2);
+  border-radius: 8px;
+  background: var(--s-panel);
+  font: inherit;
+  font-size: 11px;
+  color: var(--s-text2);
+  cursor: pointer;
+  text-align: left;
+  box-sizing: border-box;
+}
+.forkFrom b {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--s-text);
+}
+.forkFrom:hover {
+  border-color: var(--s-accent);
+}
+.idleWork {
+  background: #fcfcfe;
+}
+.holdOverlay {
+  position: fixed;
+  inset: 0;
+  z-index: 250;
+  display: flex;
+  flex-direction: row;
+  align-items: flex-start;
+  justify-content: center;
+  padding-top: 72px;
+  background: rgba(250, 249, 253, 0.55);
+  cursor: progress;
+}
+.holdBox {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  max-width: 420px;
+  padding: 16px 22px;
+  border: 1px solid var(--s-line);
+  border-radius: 12px;
+  background: var(--s-panel);
+  box-shadow: 0 10px 30px rgba(20, 16, 60, 0.16);
+  text-align: center;
+}
+.holdBox small {
+  color: var(--s-text2);
+}
+.spinner {
+  width: 18px;
+  height: 18px;
+  border: 2.5px solid var(--s-accent-bg);
+  border-top-color: var(--s-accent);
+  border-radius: 50%;
+  animation: spin 0.8s linear infinite;
+}
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+.exportDialog {
+  width: 640px;
+}
+.exportList {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
+  gap: 8px;
+  max-height: 46vh;
+  overflow: auto;
+}
+.exportCard {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 8px;
+  border: 1px solid var(--s-line2);
+  border-radius: 10px;
+  cursor: pointer;
+  background: var(--s-panel);
+}
+.exportCard[data-checked] {
+  border-color: var(--s-accent);
+  outline: 2px solid var(--s-accent);
+  outline-offset: 0;
+}
+.exportCard input {
+  position: absolute;
+  left: 12px;
+  top: 12px;
+  z-index: 1;
+}
+.exportThumb {
+  height: 96px;
+  position: relative;
+  border: 1px solid var(--s-line);
+  border-radius: 6px;
+  overflow: hidden;
+}
+.exportInfo {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+.exportInfo b {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.exportFile {
+  padding: 8px 10px;
+  border-radius: 8px;
+  background: var(--s-bg);
+  word-break: break-all;
+}
+.planCard {
+  position: relative;
+}
+.planCard[data-selected] {
+  outline: 2px solid var(--s-accent);
+  outline-offset: 1px;
+}
+.planMain {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  width: 100%;
+  min-width: 0;
+  padding: 0 28px 0 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.planMenuAt {
+  position: absolute;
+  right: 6px;
+  top: 5px;
+}
+
+/* ほかのタブで案が切り替わった（このタブの中身は古い）。上に 1 段だけ出す */
+.staleBar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  padding: 8px 12px;
+  background: #fff4e5;
+  color: #7a4100;
+  border-bottom: 1px solid #f3c58a;
+  font-size: 12px;
+  line-height: 1.5;
+}
+.staleBar > span {
+  flex: 1;
+  min-width: 260px;
+}
+.staleTag {
+  background: #fff4e5;
+  color: #7a4100;
+  border: 1px solid #f3c58a;
+}
+
+/* 履歴マップの折りたたみ（DH-10）。折りたたんだ案は、カードの代わりに小さな点を同じ横の位置に並べる */
+.foldBtn {
+  width: 20px;
+  height: 20px;
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  border: 1px solid var(--s-line2);
+  border-radius: 5px;
+  background: var(--s-panel);
+  color: var(--s-text2);
+  font: inherit;
+  font-size: 11px;
+  cursor: pointer;
+}
+.foldBtn:hover {
+  border-color: var(--s-accent);
+  color: var(--s-accent);
+}
+.lanes .laneFolded {
+  gap: 4px;
+  padding: 6px 14px 8px;
+}
+.foldSum {
+  color: var(--s-text2) !important;
+}
+.foldRow {
+  position: relative;
+  height: 24px;
+  flex: none;
+}
+.foldLine {
+  position: absolute;
+  top: 11px;
+  height: 2px;
+  background: var(--lane, #2f7f86);
+  opacity: 0.55;
+}
+.foldDot {
+  position: absolute;
+  top: 3px;
+  width: 18px;
+  height: 18px;
+  padding: 0;
+  border: 2px solid var(--s-panel);
+  border-radius: 50%;
+  background: var(--lane, #2f7f86);
+  box-shadow: 0 0 0 1px var(--lane, #2f7f86);
+  cursor: pointer;
+}
+.foldDot[aria-selected='true'] {
+  box-shadow: 0 0 0 2px var(--s-accent);
+}
+.foldWork {
+  background: var(--s-panel);
+  border: 2px dashed var(--lane, #2f7f86);
+  box-shadow: none;
+}
+.foldFork {
+  position: absolute;
+  top: 1px;
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 1px dashed var(--s-line2);
+  border-radius: 6px;
+  background: var(--s-panel);
+  color: var(--s-text2);
+  cursor: pointer;
+}
+.legendDot {
+  display: inline-block;
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: #2f7f86;
+}
+.legendBtn {
+  margin-left: 6px;
+  padding: 1px 8px !important;
+  font-size: 11px !important;
+}

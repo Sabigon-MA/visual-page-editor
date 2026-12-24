@@ -4,9 +4,10 @@
 import { useEffect, useState } from 'react';
 import { decodeDataUrl } from '../../../doc/assetCheck';
 import type { DocProject } from '../../../doc/types';
-import { loadBlobs, loadPointBody } from '../../../history/historyDB';
+import { loadBlobs, loadPointBody, loadWork } from '../../../history/historyDB';
 import { viewProject } from '../../../history/snapshot';
-import type { AssetHash, PointInfo, PointState } from '../../../history/types';
+import type { AssetHash, PlanInfo, PointInfo, PointState } from '../../../history/types';
+import type { BodyCheck } from '../../../history/snapshot';
 
 export type PointView =
   | { ok: true; project: DocProject; state: PointState; missing: string[]; damaged: string[] }
@@ -30,8 +31,8 @@ export function resetPointData() {
   owner = null;
 }
 
-async function read(projectId: string, info: PointInfo): Promise<PointView> {
-  const body = await loadPointBody(projectId, info);
+async function read(projectId: string, info: PointInfo | PlanInfo): Promise<PointView> {
+  const body: BodyCheck = 'planId' in info ? await loadPointBody(projectId, info) : await loadWork(projectId, info.id);
   if (!body.ok) return { ok: false, reason: body.reason };
   const need = Object.values(body.state.assets).filter((h) => !blobs.has(h));
   const r = need.length ? await loadBlobs(projectId, need) : { data: new Map<AssetHash, string>(), missing: [], damaged: [] };
@@ -56,6 +57,34 @@ export function pointView(projectId: string, info: PointInfo): Promise<PointView
     });
   }
   return p;
+}
+
+// 編集中ではない案のいまの作業（works）を、表示のために読む。案の作業が変わると workUpdatedAt が変わるので、読み直す
+export function workView(projectId: string, plan: PlanInfo): Promise<PointView> {
+  own(projectId);
+  const key = `work:${plan.id}\n${plan.workUpdatedAt}`;
+  let p = views.get(key);
+  if (!p) {
+    p = read(projectId, plan).catch((e: unknown) => ({ ok: false as const, reason: `案の作業を読み込めませんでした（${e instanceof Error ? e.message : String(e)}）` }));
+    views.set(key, p);
+    void p.then((v) => {
+      if (!v.ok && views.get(key) === p) views.delete(key);
+    });
+  }
+  return p;
+}
+
+export function useWorkView(projectId: string, plan: PlanInfo): PointView | null {
+  const [v, setV] = useState<{ key: string; view: PointView } | null>(null);
+  const key = `${plan.id}\n${plan.workUpdatedAt}`;
+  useEffect(() => {
+    let live = true;
+    void workView(projectId, plan).then((view) => live && setV({ key, view }));
+    return () => {
+      live = false;
+    };
+  }, [projectId, key]); // plan の中身は key で見分ける
+  return v && v.key === key ? v.view : null;
 }
 
 export function usePointView(projectId: string, info: PointInfo | null): PointView | null {

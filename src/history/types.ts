@@ -24,6 +24,14 @@ export interface HistoryHead {
   [extra: string]: unknown; // 新しい版の項目は消さずに残す
 }
 
+// このタブ（編集の回）の中身が、どの案のどの回の作業か（保存しない。画面の中だけで持つ）。
+// planId が null：開いたときに履歴がなかった（workEpoch が 1 のままなら、編集中の案＝最初の案のもの）
+export interface PlanBind {
+  planId: PlanId | null;
+  epoch: number;
+}
+export const UNBOUND: PlanBind = { planId: null, epoch: 0 };
+
 export interface PlanInfo {
   id: PlanId;
   name: string;

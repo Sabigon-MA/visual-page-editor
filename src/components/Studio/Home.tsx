@@ -5,6 +5,7 @@ import { assetUrlFor, homeScope, releaseAssetUrls } from '../../doc/assetUrls';
 import { renderPage } from '../../doc/render';
 import { coffeeProject, newId, STARTERS } from '../../doc/samples';
 import { pageList, type DocProject } from '../../doc/types';
+import { loadProjectBound } from '../../history/historyDB';
 import { DeleteChangedError, deleteProject, getProject, hasHistory, listProjects, loadActivity, logActivity, onStorageBlocked, putProject, readDeleteState, renameProject, type Activity, type DeleteState } from '../../store/docStorage';
 import { switchEngine } from './engine';
 import { projectSaves, useStudio } from '../../store/studio';
@@ -134,10 +135,12 @@ export function Home() {
     try {
       // 前に開いていたときの保存が終わってから読む（古い内容を開かない）
       await projectSaves.settled(id);
-      const p = await getProject(id);
-      if (!p) throw new Error('ブラウザの中に見つかりませんでした（削除されたか、別のブラウザで作ったものです）');
+      // 中身と、それがどの案の作業かを 1 つのトランザクションで読む（ほかのタブの切り替えと食い違わせない）
+      const r = await loadProjectBound(id);
+      if (!r) throw new Error('ブラウザの中に見つかりませんでした（削除されたか、別のブラウザで作ったものです）');
+      const p = r.project;
       if (p.version !== 2 || !p.files) throw new Error('この制作物の形式を読めませんでした');
-      useStudio.getState().openProject(p);
+      useStudio.getState().openProject(p, r.bind);
     } catch (e) {
       setFailed({ id, name, reason: e instanceof Error ? e.message : String(e) });
     }

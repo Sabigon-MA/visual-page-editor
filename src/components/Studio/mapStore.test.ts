@@ -10,6 +10,11 @@ vi.mock('../../store/docStorage', async (orig) => ({
   putProject: (p: DocProject) => put(p),
   logActivity: vi.fn(),
 }));
+// 書き出しの前の確かめ（DH-11）：保存先には履歴のない正常な制作物がある（この環境には IndexedDB がない）
+vi.mock('../../history/historyDB', async (orig) => ({
+  ...(await orig<typeof import('../../history/historyDB')>()),
+  loadHeadAndWork: vi.fn(async () => ({ exists: true, head: { kind: 'none' }, work: undefined })),
+}));
 vi.mock('../common/Toast', () => ({ toast: vi.fn(), useToast: { getState: () => ({ hide: vi.fn(), checkAction: vi.fn() }) } }));
 // 確認の画面：テストごとに答えを決める
 const answers: { prompt: (string | null)[]; choice: string[] } = { prompt: [], choice: [] };

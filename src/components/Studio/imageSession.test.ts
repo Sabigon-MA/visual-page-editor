@@ -117,7 +117,7 @@ describe('読み込み中に別の制作物へ移ったとき', () => {
     expect(await job).toBeNull();
     expect(Object.keys(st().project!.assets)).toEqual(['images/a.png']);
     expect(st().project!.name).toBe('B');
-    expect(toasts.some((m) => m.includes('別の制作物に移った'))).toBe(true);
+    expect(toasts.some((m) => m.includes('制作物や案の切り替えがあった'))).toBe(true);
   });
 
   it('挿入：B のページに画像が足されない', async () => {

@@ -49,3 +49,34 @@ export function editPointText(h: HistoryHead, id: string, text: { name: string; 
   if (!h.points.some((p) => p.id === id)) return null;
   return { ...h, rev: h.rev + 1, points: h.points.map((p) => (p.id === id ? { ...p, name: text.name.trim() || p.name, memo: text.memo } : p)) };
 }
+
+// 地点から別案を作る（分かれ目＝その地点。編集中の案とメインは変えない）
+export function addPlan(h: HistoryHead, plan: { id: string; name: string; memo: string; fromPointId: string }, now: number): HistoryHead {
+  const info: PlanInfo = { id: plan.id, name: plan.name.trim() || '新しい案', memo: plan.memo, createdAt: now, fromPointId: plan.fromPointId, basePointId: plan.fromPointId, archived: false, workUpdatedAt: now };
+  return { ...h, rev: h.rev + 1, plans: [...h.plans, info] };
+}
+
+// 編集中の案を切り替える（回を必ず変える：日時ではなく 1 つ増やす）
+export function switchHead(h: HistoryHead, to: string, now: number): HistoryHead {
+  return { ...h, rev: h.rev + 1, editingPlanId: to, workEpoch: h.workEpoch + 1, plans: h.plans.map((p) => (p.id === h.editingPlanId ? { ...p, workUpdatedAt: now } : p)) };
+}
+
+// しまえない理由（しまえるなら null）
+export function archiveBlocked(h: HistoryHead, planId: string): string | null {
+  if (planId === h.mainPlanId) return 'メインの案はしまえません';
+  if (planId === h.editingPlanId) return '編集中の案はしまえません。先にほかの案に切り替えてください';
+  return null;
+}
+
+// しまう・再表示する（一覧から隠すだけ。地点と容量は変わらない）
+export function setArchived(h: HistoryHead, planId: string, archived: boolean, now: number): HistoryHead | null {
+  if (!h.plans.some((p) => p.id === planId)) return null;
+  if (archived && archiveBlocked(h, planId)) return null;
+  return { ...h, rev: h.rev + 1, plans: h.plans.map((p) => (p.id === planId ? (archived ? { ...p, archived: true, archivedAt: now } : { ...p, archived: false, archivedAt: undefined }) : p)) };
+}
+
+// 案の名前とメモを変える（中身は変えない）。案がなければ null
+export function editPlanText(h: HistoryHead, id: string, text: { name: string; memo: string }): HistoryHead | null {
+  if (!h.plans.some((p) => p.id === id)) return null;
+  return { ...h, rev: h.rev + 1, plans: h.plans.map((p) => (p.id === id ? { ...p, name: text.name.trim() || p.name, memo: text.memo } : p)) };
+}

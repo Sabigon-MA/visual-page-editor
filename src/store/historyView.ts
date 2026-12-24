@@ -1,10 +1,12 @@
 // History（保存地点・制作案）の画面の状態。履歴の一覧（head）は IndexedDB から読んだものを持つだけで、ここでは書き換えない。
+// ただし head.editingPlanId は、いつも「このタブが編集している案」にそろえて持つ（tabPlan.ts の seenHead。ほかのタブが切り替えたら stale に記録）。
 // 並べ方・パネルの開閉はユーザー設定（StudioPrefs.history）に 1 つだけ覚える（DH-U02）。保存地点には入れない
 import { create } from 'zustand';
 import type { HistoryHead } from '../history/types';
 import { hashAvailable } from '../history/hash';
 import { loadHead } from '../history/historyDB';
 import { loadPrefs, savePrefs } from './docStorage';
+import { seenHead } from './tabPlan';
 
 export type HistoryMode = 'map' | 'list';
 // unavailable：このブラウザーでは使えない（crypto.subtle がない）／future：新しい版の履歴／broken：読めない／error：読み込みの失敗
@@ -18,6 +20,8 @@ interface HistoryViewState {
   status: HistoryStatus;
   reason: string;
   head: HistoryHead | null;
+  stale: string | null; // ほかのタブで編集中の案が切り替わった（その案の名前）。このタブの中身は古い
+  staleId: string | null; // そのときの、ほかのタブで編集中の案の ID
   mode: HistoryMode;
   left: boolean;
   right: boolean;
@@ -27,10 +31,16 @@ interface HistoryViewState {
   memoOnly: boolean;
   looking: string | null; // 確認（読み取り専用）で開いている地点
   dialog: boolean; // 地点を保存するダイアログ
+  branchFrom: string | null; // 別案を作るダイアログ（元にする地点）
+  exportOpen: boolean; // 書き出す案を選ぶダイアログ
+  planEdit: string | null; // 名前とメモを変え始める案（左のメニューから）
   saving: boolean;
+  // 履歴マップで折りたたんでいる案（画面の中だけ。保存データ・元に戻すの記録には入れない。別の制作物を開いたら戻す）
+  folded: Record<string, true>;
   focusSeq: number; // 増えたら検索の欄へ
   load(projectId: string, force?: boolean): Promise<void>;
   setHead(head: HistoryHead | null): void;
+  fold(planId: string, on: boolean): void;
   patch(p: Partial<Pick<HistoryViewState, 'mode' | 'left' | 'right'>>): void;
   set(p: Partial<HistoryViewState>): void;
 }
@@ -47,11 +57,23 @@ function readPrefs(): Partial<Pick<HistoryViewState, 'mode' | 'left' | 'right'>>
 
 let loadSeq = 0;
 
+// 選択が今の履歴にあるか（なければ、いまの作業に戻す）。'work:案の ID'：編集中ではない案のいまの作業
+function validSel(head: HistoryHead | null, sel: string): string {
+  if (sel === WORK || !head) return WORK;
+  if (sel.startsWith('work:')) {
+    const plan = head.plans.find((p) => p.id === sel.slice(5));
+    return plan && !plan.archived && plan.id !== head.editingPlanId ? sel : WORK;
+  }
+  return head.points.some((p) => p.id === sel) ? sel : WORK;
+}
+
 export const useHistoryView = create<HistoryViewState>()((set, get) => ({
   projectId: null,
   status: 'idle',
   reason: '',
   head: null,
+  stale: null,
+  staleId: null,
   mode: 'map',
   left: true,
   right: true,
@@ -62,14 +84,18 @@ export const useHistoryView = create<HistoryViewState>()((set, get) => ({
   memoOnly: false,
   looking: null,
   dialog: false,
+  branchFrom: null,
+  exportOpen: false,
+  planEdit: null,
   saving: false,
+  folded: {},
   focusSeq: 0,
   async load(projectId, force = false) {
     const s = get();
     if (!force && s.projectId === projectId && s.status !== 'idle' && s.status !== 'error') return;
     const seq = ++loadSeq;
     const fresh = s.projectId !== projectId;
-    set({ projectId, status: 'loading', reason: '', ...(fresh ? { head: null, sel: WORK, q: '', looking: null, dialog: false, saving: false } : {}) });
+    set({ projectId, status: 'loading', reason: '', ...(fresh ? { head: null, stale: null, staleId: null, sel: WORK, q: '', looking: null, dialog: false, branchFrom: null, exportOpen: false, saving: false, folded: {} } : {}) });
     if (!hashAvailable()) {
       set({ status: 'unavailable', reason: 'このブラウザー（または開き方）では、保存地点を使えません。https で開くか、デスクトップ版を使ってください。編集と自動保存はこれまでどおり使えます' });
       return;
@@ -80,9 +106,14 @@ export const useHistoryView = create<HistoryViewState>()((set, get) => ({
       if (r.kind === 'future') set({ status: 'future', head: null, reason: '新しい版の PageEdit で作られた履歴のため、表示できません（書き換えもしません）。編集と自動保存はこれまでどおり使えます' });
       else if (r.kind === 'broken') set({ status: 'broken', head: null, reason: `履歴を読めません（${r.reason}）。履歴は書き換えずに残しています。編集と自動保存はこれまでどおり使えます` });
       else {
-        const head = r.kind === 'ok' ? r.head : null;
-        const sel = get().sel;
-        set({ status: 'ready', head, sel: sel === WORK || head?.points.some((p) => p.id === sel) ? sel : WORK });
+        // 読んでいるあいだに、もっと新しい履歴が入っていたら（切り替え・地点の保存のあと）、古い方で戻さない
+        const now = get().head;
+        if (r.kind === 'ok' && now && now.projectId === projectId && r.head.rev < now.rev) {
+          set({ status: 'ready' });
+          return;
+        }
+        const seen = seenHead(r.kind === 'ok' ? r.head : null);
+        set({ status: 'ready', ...seen, sel: validSel(seen.head, get().sel) });
       }
     } catch (e) {
       if (seq !== loadSeq) return;
@@ -90,7 +121,14 @@ export const useHistoryView = create<HistoryViewState>()((set, get) => ({
     }
   },
   setHead(head) {
-    set({ head, status: 'ready' });
+    const seen = seenHead(head);
+    set({ ...seen, status: 'ready', sel: validSel(seen.head, get().sel) });
+  },
+  fold(planId, on) {
+    const f = { ...get().folded };
+    if (on) f[planId] = true;
+    else delete f[planId];
+    set({ folded: f });
   },
   patch(p) {
     set(p);
@@ -98,12 +136,13 @@ export const useHistoryView = create<HistoryViewState>()((set, get) => ({
     savePrefs({ history: { mode: s.mode, left: s.left, right: s.right } });
   },
   set(p) {
-    set(p);
+    // 履歴を入れるときは、このタブの案にそろえる
+    set('head' in p ? { ...p, ...seenHead(p.head ?? null) } : p);
   },
 }));
 
 // 制作物を閉じた・別の制作物を開いたとき
 export function resetHistoryView() {
   loadSeq++;
-  useHistoryView.setState({ projectId: null, status: 'idle', reason: '', head: null, sel: WORK, q: '', looking: null, dialog: false, saving: false });
+  useHistoryView.setState({ projectId: null, status: 'idle', reason: '', head: null, stale: null, staleId: null, sel: WORK, q: '', looking: null, dialog: false, branchFrom: null, exportOpen: false, saving: false, folded: {} });
 }

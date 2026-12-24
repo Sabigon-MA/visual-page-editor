@@ -8,10 +8,14 @@ vi.mock('../../store/docStorage', async (orig) => ({
   ...(await orig<typeof import('../../store/docStorage')>()),
   putProject: vi.fn(async () => {}),
   logActivity: vi.fn(),
-  getProject: vi.fn(async () => {
+}));
+// 開き直すときは、中身と案を 1 つのトランザクションで読む（6-5.1）
+vi.mock('../../history/historyDB', async (orig) => ({
+  ...(await orig<typeof import('../../history/historyDB')>()),
+  loadProjectBound: vi.fn(async () => {
     stored.onRead?.();
     if (stored.value === 'fail') throw new Error('読めない');
-    return stored.value;
+    return stored.value ? { project: stored.value, bind: { planId: null, epoch: 0 } } : undefined;
   }),
 }));
 // 確認画面：テストの中で、押すボタンを順に決める（画面が出ているあいだに何かを起こすこともできる）

@@ -50,6 +50,7 @@ interface Session {
 
 const CONFLICT_MESSAGE = {
   changed: 'ほかのタブ（または画面）でこの制作物が保存されたため、古い内容で上書きしないよう保存を止めました。今の編集内容はこの画面に残っています。控えを zip で書き出してから、制作物を開き直してください',
+  planSwitched: 'ほかのタブ（または画面）で、この制作物の編集中の案が切り替わったため、古い内容で上書きしないよう保存を止めました。今の編集内容はこの画面に残っています。控えを zip で書き出してから、最新を開き直してください',
   deleted: 'この制作物は、ほかのタブ（または画面）で削除されています。復活させないよう保存を止めました。今の編集内容を残すときは、控えを zip で書き出してください',
 };
 
@@ -156,6 +157,17 @@ export class SaveQueue {
       if (s.error) return false;
     }
     return s.savedRev >= s.rev;
+  }
+
+  // 保存を止める（ほかのタブで案が切り替わったと分かったときなど）。自動では保存し直さない。編集の内容は覚えておく
+  stop(id: number, e: Error) {
+    const s = this.sessions.get(id);
+    if (!s || s.closed) return;
+    this.clearTimer(s);
+    if (s.retryTimer) clearTimeout(s.retryTimer);
+    s.retryTimer = null;
+    s.error = classifySaveError(e);
+    this.emit(id);
   }
 
   // 回を終える（保存せずに離れた・保存を終えて離れた）。待っている保存と再試行はやめる。書き込み中のものは最後まで行う

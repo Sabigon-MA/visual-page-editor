@@ -18,7 +18,7 @@ export function undoAction(): ToastAction {
     alive,
     run: () => {
       const s = st();
-      if (!s.project || s.saveSession !== saveSession) return toast('別の制作物に移ったため、元に戻せません');
+      if (!s.project || s.saveSession !== saveSession) return toast('別の制作物や案に移ったため、元に戻せません');
       if (!alive()) return toast('このあとに別の編集をしたため、この知らせからは戻せません（上の「元に戻す」で順に戻せます）');
       s.undo();
     },

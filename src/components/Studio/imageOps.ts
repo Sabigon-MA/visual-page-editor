@@ -38,12 +38,12 @@ export interface EditTicket {
 
 export function editTicket(): EditTicket | null {
   const s = st();
-  if (!s.project) return null;
+  if (!s.project || s.hold) return null; // 案の切り替えなどの途中は、新しい読み込みを始めない
   return { session: s.saveSession, page: s.page, html: s.project.files[s.page] };
 }
 
-// 同じ回（同じ制作物を、開き直さずに編集している）か
-export const sameSession = (t: EditTicket) => !!st().project && st().saveSession === t.session;
+// 同じ回（同じ制作物を、開き直さずに編集している）か。案の切り替えの途中も違う回とみなす（読み込みの結果をどちらの案にも入れない）
+export const sameSession = (t: EditTicket) => !!st().project && st().saveSession === t.session && !st().hold;
 // 同じ回で、同じページの中身も変わっていないか（要素の場所を指す path がそのまま使えるか）
 export const samePage = (t: EditTicket) => sameSession(t) && st().page === t.page && st().project!.files[t.page] === t.html;
 
@@ -162,7 +162,7 @@ export async function importImages(files: File[], retry?: () => void, ticket: Ed
 }
 
 function left(files: File[]): null {
-  if (st().project) toast(`別の制作物に移ったため、読み込み中だった画像（${files.map((f) => f.name).slice(0, 2).join('、')}${files.length > 2 ? ' など' : ''}）は追加していません`);
+  if (st().project) toast(`読み込んでいる間に、制作物や案の切り替えがあったため、読み込み中だった画像（${files.map((f) => f.name).slice(0, 2).join('、')}${files.length > 2 ? ' など' : ''}）は追加していません`);
   return null;
 }
 

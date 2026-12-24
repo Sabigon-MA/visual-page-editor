@@ -3,9 +3,10 @@ import { useEffect, useMemo, useState } from 'react';
 import { assetUrlFor, editScope } from '../../../doc/assetUrls';
 import { renderPage } from '../../../doc/render';
 import { pageList } from '../../../doc/types';
-import type { PointInfo } from '../../../history/types';
+import type { HistoryHead, PlanInfo, PointInfo } from '../../../history/types';
 import { useStudio } from '../../../store/studio';
-import { pointAssetUrl, usePointView } from './pointData';
+import { useHistoryView } from '../../../store/historyView';
+import { pointAssetUrl, usePointView, useWorkView, type PointView } from './pointData';
 import h from './History.module.css';
 
 export const HICON = {
@@ -22,6 +23,10 @@ export const HICON = {
   panelLeft: '<rect x="2" y="2.5" width="12" height="11" rx="1.5"/><path d="M6 2.5v11"/>',
   panelRight: '<rect x="2" y="2.5" width="12" height="11" rx="1.5"/><path d="M10 2.5v11"/>',
 };
+
+// 案の色（案を作った順。色だけに頼らず、名前と印も必ず一緒に出す）
+const PLAN_COLORS = ['#2f7f86', '#c2410c', '#7c3aed', '#0f766e', '#b45309', '#be185d', '#1d4ed8', '#4d7c0f'];
+export const planColor = (head: HistoryHead | null, planId: string | undefined) => PLAN_COLORS[Math.max(0, head?.plans.findIndex((p) => p.id === planId) ?? 0) % PLAN_COLORS.length];
 
 const pad = (n: number) => String(n).padStart(2, '0');
 export const shortDate = (t: number) => {
@@ -69,15 +74,27 @@ export function WorkThumb({ page }: { page?: string }) {
   return <Frame html={html} />;
 }
 
-// 保存地点の縮小表示（必要になったときに読む）
-export function PointThumb({ projectId, info }: { projectId: string; info: PointInfo }) {
-  const view = usePointView(projectId, info);
+function ViewThumb({ view, page }: { view: PointView | null; page: string | undefined }) {
   const html = useMemo(() => {
     if (!view?.ok) return '';
-    const pg = view.project.files[info.page] !== undefined ? info.page : pageList(view.project)[0];
+    const pg = page && view.project.files[page] !== undefined ? page : pageList(view.project)[0];
     return pg ? renderPage(view.project.files, pg, { mode: 'thumb', inert: true, assetUrl: pointAssetUrl(view.state) }).html : '';
-  }, [view, info.page]);
+  }, [view, page]);
   if (!view) return <div className={h.frameMsg}>読み込み中…</div>;
   if (!view.ok) return <div className={h.frameMsg}>⚠ {view.reason}</div>;
   return <Frame html={html} />;
+}
+
+// 保存地点の縮小表示（必要になったときに読む）
+export function PointThumb({ projectId, info }: { projectId: string; info: PointInfo }) {
+  return <ViewThumb view={usePointView(projectId, info)} page={info.page} />;
+}
+
+// 編集中ではない案のいまの作業の縮小表示
+export function PlanWorkThumb({ projectId, plan, page }: { projectId: string; plan: PlanInfo; page?: string }) {
+  const view = useWorkView(projectId, plan);
+  // ほかのタブで編集中の案（その作業は、このタブでは読めない）
+  const other = useHistoryView((x) => x.staleId === plan.id);
+  if (other) return <div className={h.frameMsg}>ほかのタブで編集中の案です。最新を開き直すと見られます</div>;
+  return <ViewThumb view={view} page={page} />;
 }
