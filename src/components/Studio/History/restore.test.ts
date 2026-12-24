@@ -26,7 +26,7 @@ const { savePoint } = await import('./ops');
 const { createBranch, switchToPlan, planWork } = await import('./planOps');
 const { askMain, makeMain, revertMain } = await import('./adoptOps');
 const { checkRestore, runRestore, needBackup, backupInfo } = await import('./restoreOps');
-const { deleteImpact, runDelete, repairSource, runRepair } = await import('./manageOps');
+const { deleteImpact, runDelete, repairSource, runRepair, matchRepair, svgVariants } = await import('./manageOps');
 const { openCompare, closeCompare, autoCompareMode, loadCompareMode, saveCompareMode, MODE_KEY } = await import('./compareOps');
 const { pointView, scopedAssetUrl, releaseHistoryScope, liveHistoryUrls, resetPointData } = await import('./pointData');
 const { loadProjectBound, loadBlobs, readHistoryUsage } = await import('../../../history/historyDB');
@@ -640,6 +640,46 @@ describe('6-6.1：削除の確認のあとの変化（DH-17）', () => {
     expect(!r.ok && r.changed?.freed).toEqual([hy]);
     expect(rows('blobs').map((x) => x.hash)).toEqual(expect.arrayContaining([hx, hy]));
   });
+  it('確認のあとで、消える画像のデータが同じ長さの別の中身に変わったら、削除しない（中身そのものを比べる。6-7・DH-14）', async () => {
+    st().setAsset('images/x.png', IMG_B);
+    edit('A');
+    const a = await point('A');
+    st().setAsset('images/x.png', null);
+    edit('B');
+    await point('B');
+    const hx = await assetHash(IMG_B);
+    const imp = await deleteImpact({ kind: 'point', id: a.id });
+    expect('error' in imp ? null : imp.freed).toEqual([hx]);
+    const row = rows('blobs').find((b) => b.hash === hx)!;
+    const d = row.data as string;
+    row.data = d.slice(0, -3) + (d.endsWith('AAA') ? 'BBB' : 'AAA'); // 長さも hash のキーも同じまま、中身だけ変わった
+    const r = await del({ kind: 'point', id: a.id }, imp);
+    expect(r.ok).toBe(false);
+    expect(head().points.some((p) => p.id === a.id)).toBe(true);
+    expect(rows('blobs').map((x) => x.hash)).toContain(hx);
+  });
+});
+
+describe('退避を省いたときの、元の地点の確かめ（6-7・DH-14）', () => {
+  it('確かめたあとで、元の地点の画像のデータが同じ長さの別の中身に変わったら、復元のトランザクションで止める', async () => {
+    const { needBackup: need } = await import('./restoreOps');
+    const { writeRestore } = await import('../../../history/historyDB');
+    edit('初稿');
+    const p1 = await point('初稿');
+    st().setAsset('images/new.png', IMG_B);
+    edit('最新');
+    const p2 = await point('最新');
+    const b = await need('p1', head(), head().editingPlanId, p2.fp);
+    expect(b.need).toBe(false);
+    const hb = await assetHash(IMG_B);
+    const row = rows('blobs').find((x) => x.hash === hb)!;
+    const d = row.data as string;
+    row.data = d.slice(0, -3) + (d.endsWith('AAA') ? 'BBB' : 'AAA');
+    const cur = rows('projects').find((x) => x.id === 'p1') as unknown as DocProject;
+    const before = structuredClone(cur);
+    await expect(writeRestore({ projectId: 'p1', expectRev: head().rev, planId: head().editingPlanId, stamp: cur.meta.updatedAt, point: p1, project: project(), now: Date.now(), keep: b.keep })).rejects.toMatchObject({ why: 'baseChanged' });
+    expect(rows('projects').find((x) => x.id === 'p1')).toEqual(before);
+  });
 });
 
 describe('壊れた共有素材の修復と、過去の地点（6-14）', () => {
@@ -665,6 +705,45 @@ describe('壊れた共有素材の修復と、過去の地点（6-14）', () => 
     expect(await repairSource(ha)).toBeNull();
     expect(await runRepair(ha, IMG_B)).toContain('見つからない');
   });
+  it('選んだファイルの中身で直す（DH-13）：hash が完全に一致したときだけ。地点の指紋・ファイル・Map・日時は変わらない', async () => {
+    const p1 = await point('一');
+    const ha = await assetHash(IMG_A);
+    rows('blobs').find((b) => b.hash === ha)!.data = IMG_B;
+    st().setAsset('images/hero.png', IMG_C); // 編集中の案には修復元がない
+    await flush();
+    expect(await repairSource(ha)).toBeNull();
+    const before = structuredClone(rows('points').find((x) => x.id === p1.id));
+    const h0 = structuredClone(head());
+    // 見た目が違う・別の画像は使わない
+    expect(await matchRepair(ha, [IMG_B, IMG_C])).toBeNull();
+    expect(await runRepair(ha, IMG_B, IMG_C)).toContain('見つからない');
+    expect((await loadBlobs('p1', [ha])).damaged).toEqual([ha]);
+    // 元の画像と同じ中身
+    expect(await matchRepair(ha, [IMG_C, IMG_A])).toBe(IMG_A);
+    expect(await runRepair(ha, IMG_B, IMG_A)).toBeNull();
+    expect((await loadBlobs('p1', [ha])).damaged).toEqual([]);
+    expect(rows('points').find((x) => x.id === p1.id)).toEqual(before);
+    await hv().load('p1', true);
+    expect(head()).toEqual(h0);
+  });
+  it('選んだファイルで直す前に、ほかのタブが同じ画像のデータを変えていたら直さない', async () => {
+    await point('一');
+    const ha = await assetHash(IMG_A);
+    rows('blobs').find((b) => b.hash === ha)!.data = IMG_B;
+    st().setAsset('images/hero.png', IMG_C);
+    rows('blobs').find((b) => b.hash === ha)!.data = 'data:image/png;base64,ほかのタブ';
+    expect(await runRepair(ha, IMG_B, IMG_A)).toContain('データが変わったため');
+    expect(rows('blobs').find((b) => b.hash === ha)!.data).toBe('data:image/png;base64,ほかのタブ');
+  });
+  it('SVG：保存したときの書き方（URL エンコード）と同じ候補が一致したときだけ使う。Base64 とは一致しない', async () => {
+    const svg = '<svg xmlns="http://www.w3.org/2000/svg" width="4" height="4"><rect width="4" height="4" fill="#2f6f73"/></svg>';
+    const saved = `data:image/svg+xml,${encodeURIComponent(svg)}`;
+    const h = await assetHash(saved);
+    const b64 = `data:image/svg+xml;base64,${btoa(svg)}`;
+    expect(await matchRepair(h, [b64])).toBeNull();
+    expect(await matchRepair(h, [b64, ...svgVariants(svg)])).toBe(saved);
+    expect(await matchRepair(h, svgVariants(svg.replace('#2f6f73', '#000000')))).toBeNull();
+  });
   it('いまの作業で画像を選び直しても、過去の地点はその時点の画像のまま。保存したときから壊れていた画像は、そのまま見せる（6-14）', async () => {
     st().setAsset('images/broken.png', 'data:image/png;base64,@@@');
     const p1 = await point('一');
@@ -676,6 +755,44 @@ describe('壊れた共有素材の修復と、過去の地点（6-14）', () => 
     expect(v.ok && v.project.assets['images/hero.png']).toBe(IMG_A);
     expect(v.ok && v.project.assets['images/broken.png']).toBe('data:image/png;base64,@@@');
     expect(v.ok && v.damaged).toEqual([]);
+  });
+});
+
+describe('たくさんの地点の縮小表示（6-7・DH-18）', () => {
+  it('たくさんの地点を一度に読み始めても、同じ画像は 1 回だけ読み、同じデータを使う（地点の数だけ写しを作らない）', async () => {
+    const ps = [await point('一'), await point('二'), await point('三'), await point('四')];
+    resetPointData();
+    let reads = 0;
+    const orig = mem.transaction.bind(mem);
+    mem.transaction = ((names: string | string[], mode = 'readonly') => {
+      if (sameStores(Array.isArray(names) ? names : [names], ['blobs'])) reads++;
+      return orig(names, mode);
+    }) as typeof mem.transaction;
+    try {
+      const vs = await Promise.all(ps.map((p) => pointView('p1', p)));
+      expect(reads).toBe(1);
+      expect(vs.every((v) => v.ok && v.project.assets['images/hero.png'] === IMG_A && v.damaged.length === 0)).toBe(true);
+      const a = vs.map((v) => (v.ok ? v.project.assets['images/hero.png'] : ''));
+      expect(a.every((x) => x === a[0])).toBe(true);
+    } finally {
+      mem.transaction = orig;
+    }
+  });
+  it('壊れた画像は覚えず、読み込み中に重なった地点にも「壊れている」と伝える。直したあとは読み直す', async () => {
+    const ps = [await point('一'), await point('二')];
+    const h = await assetHash(IMG_A);
+    const raw = mem.raw('blobs');
+    const key = JSON.stringify(['p1', h]);
+    const row = raw.get(key) as unknown as { value: { data: string } };
+    row.value.data = IMG_B;
+    resetPointData();
+    const vs = await Promise.all(ps.map((p) => pointView('p1', p)));
+    expect(vs.map((v) => v.ok && v.damaged)).toEqual([['images/hero.png'], ['images/hero.png']]);
+    row.value.data = IMG_A;
+    resetPointData();
+    const v = await pointView('p1', ps[0]);
+    expect(v.ok && v.damaged).toEqual([]);
+    expect(v.ok && v.project.assets['images/hero.png']).toBe(IMG_A);
   });
 });
 

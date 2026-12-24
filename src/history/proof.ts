@@ -33,19 +33,28 @@ export function recordSig(raw: unknown): string {
   return `${stableStringify(rest)}|${files instanceof Uint8Array ? mixBytes(files) : stableStringify(files ?? null)}`;
 }
 
+// texts を渡したときは、素材の中身（data URL）をそのまま texts に入れ、しるしには長さだけを書く。
+// 比べるときは sameTexts で中身の文字そのものを比べる（32 ビットの値より確かで、50MB の素材でも 1 文字ずつ計算しなくてよい。段階 6-7・DH-14）
+const text = (s: string, texts?: string[]) => (texts ? (texts.push(s), `t${s.length}`) : mixText(s));
+
 // 素材のデータ（blobs）の記録
-export function blobSig(raw: unknown): string {
+export function blobSig(raw: unknown, texts?: string[]): string {
   if (!raw || typeof raw !== 'object') return 'none';
   const b = raw as { hash?: unknown; data?: unknown; bytes?: unknown };
-  return `${String(b.hash)}|${typeof b.data === 'string' ? mixText(b.data) : 'nodata'}|${String(b.bytes)}`;
+  return `${String(b.hash)}|${typeof b.data === 'string' ? text(b.data, texts) : 'nodata'}|${String(b.bytes)}`;
 }
 
 // 制作物（projects）の素材の中身
-export function assetsSig(assets: unknown): string {
+export function assetsSig(assets: unknown, texts?: string[]): string {
   if (!assets || typeof assets !== 'object') return 'none';
   const a = assets as Record<string, unknown>;
   return Object.keys(a)
     .sort()
-    .map((k) => `${JSON.stringify(k)}=${typeof a[k] === 'string' ? mixText(a[k] as string) : 'x'}`)
+    .map((k) => `${JSON.stringify(k)}=${typeof a[k] === 'string' ? text(a[k] as string, texts) : 'x'}`)
     .join(',');
+}
+
+// texts どうしが、同じ順で同じ文字か（しるしが同じなら、入れた順も同じ）
+export function sameTexts(a: readonly string[], b: readonly string[]): boolean {
+  return a.length === b.length && a.every((x, i) => x === b[i]);
 }

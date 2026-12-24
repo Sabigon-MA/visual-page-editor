@@ -28,6 +28,7 @@ export function resetPointData() {
   urls.clear();
   for (const k of [...scoped.keys()]) releaseHistoryScope(k);
   blobs.clear();
+  loading.clear();
   views.clear();
   owner = null;
 }
@@ -37,6 +38,7 @@ export function resetViews(hash?: AssetHash) {
   views.clear();
   if (!hash) return;
   blobs.delete(hash);
+  loading.delete(hash);
   const u = urls.get(hash);
   if (u) URL.revokeObjectURL(u);
   urls.delete(hash);
@@ -47,15 +49,36 @@ export function resetViews(hash?: AssetHash) {
   }
 }
 
+// 読み込み中の素材（hash ごとに 1 つ）。縮小表示が一度にたくさん読み始めても、同じ画像を重ねて読まない（重ねて読むと、地点の数だけ画像のデータの写しができ、メモリが足りなくなる）
+type BlobState = 'ok' | 'missing' | 'damaged';
+const loading = new Map<AssetHash, Promise<BlobState>>();
+
+function fetchBlobs(projectId: string, hashes: AssetHash[]): Promise<BlobState>[] {
+  const need = [...new Set(hashes)].filter((h) => !blobs.has(h) && !loading.has(h));
+  if (need.length) {
+    const batch = loadBlobs(projectId, need).then((r) => {
+      // 制作物が変わったら覚えない（resetPointData で捨てたあとに入れない）
+      if (owner === projectId) for (const [h, d] of r.data) if (!blobs.has(h)) blobs.set(h, d);
+      return r;
+    });
+    for (const h of need) {
+      const p: Promise<BlobState> = batch.then((r) => (r.data.has(h) ? 'ok' : r.damaged.includes(h) ? 'damaged' : 'missing'));
+      loading.set(h, p);
+      // 読み終わったら外す（失敗・壊れた画像は覚えないので、次に開いたときに読み直す）
+      void p.catch(() => 'missing' as const).then(() => loading.get(h) === p && loading.delete(h));
+    }
+  }
+  return hashes.map((h) => (blobs.has(h) ? Promise.resolve<BlobState>('ok') : loading.get(h)!));
+}
+
 async function read(projectId: string, info: PointInfo | PlanInfo): Promise<PointView> {
   const body: BodyCheck = 'planId' in info ? await loadPointBody(projectId, info) : await loadWork(projectId, info.id);
   if (!body.ok) return { ok: false, reason: body.reason };
-  const need = Object.values(body.state.assets).filter((h) => !blobs.has(h));
-  const r = need.length ? await loadBlobs(projectId, need) : { data: new Map<AssetHash, string>(), missing: [], damaged: [] };
+  const want = [...new Set(Object.values(body.state.assets))];
+  const states = await Promise.all(fetchBlobs(projectId, want));
   if (owner !== projectId) return { ok: false, reason: '制作物が変わりました' };
-  for (const [h, d] of r.data) blobs.set(h, d);
   const { project, missing } = viewProject({ id: projectId, name: '' }, body.state, blobs);
-  const bad = new Set(r.damaged);
+  const bad = new Set(want.filter((_, i) => states[i] === 'damaged'));
   const damaged = Object.entries(body.state.assets).filter(([, h]) => bad.has(h)).map(([n]) => n);
   return { ok: true, project, state: body.state, missing: missing.filter((m) => !damaged.includes(m)), damaged };
 }
@@ -90,10 +113,12 @@ export function workView(projectId: string, plan: PlanInfo): Promise<PointView> 
   return p;
 }
 
-export function useWorkView(projectId: string, plan: PlanInfo): PointView | null {
+// plan が null のあいだは読まない（縮小表示が画面に近づくまで）
+export function useWorkView(projectId: string, plan: PlanInfo | null): PointView | null {
   const [v, setV] = useState<{ key: string; view: PointView } | null>(null);
-  const key = `${plan.id}\n${plan.workUpdatedAt}`;
+  const key = plan ? `${plan.id}\n${plan.workUpdatedAt}` : '';
   useEffect(() => {
+    if (!plan) return;
     let live = true;
     void workView(projectId, plan).then((view) => live && setV({ key, view }));
     return () => {
@@ -103,9 +128,10 @@ export function useWorkView(projectId: string, plan: PlanInfo): PointView | null
   return v && v.key === key ? v.view : null;
 }
 
-export function usePointView(projectId: string, info: PointInfo | null): PointView | null {
+// seq：変えると読み直す（壊れた画像を直したあとなど）
+export function usePointView(projectId: string, info: PointInfo | null, seq = 0): PointView | null {
   const [v, setV] = useState<{ key: string; view: PointView } | null>(null);
-  const key = info ? `${info.id}\n${info.fp}` : '';
+  const key = info ? `${info.id}\n${info.fp}\n${seq}` : '';
   useEffect(() => {
     if (!info) return;
     let live = true;

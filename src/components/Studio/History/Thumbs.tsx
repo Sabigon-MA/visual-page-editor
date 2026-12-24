@@ -85,16 +85,46 @@ function ViewThumb({ view, page }: { view: PointView | null; page: string | unde
   return <Frame html={html} />;
 }
 
-// 保存地点の縮小表示（必要になったときに読む）
+// 画面（スクロールの枠）に近づいたか。一度近づいたら、そのまま（地点が多いときに、見えていない縮小表示を読まない・描かない。段階 6-7・DH-14）
+const SEEN_BOX: React.CSSProperties = { position: 'absolute', inset: 0 };
+function useSeen(): [(el: HTMLDivElement | null) => void, boolean] {
+  const [el, setEl] = useState<HTMLDivElement | null>(null);
+  const [seen, setSeen] = useState(() => typeof IntersectionObserver === 'undefined');
+  useEffect(() => {
+    if (!el || seen) return;
+    const io = new IntersectionObserver((es) => {
+      if (es.some((e) => e.isIntersecting)) {
+        setSeen(true);
+        io.disconnect();
+      }
+    }, { rootMargin: '300px' });
+    io.observe(el);
+    return () => io.disconnect();
+  }, [el, seen]);
+  return [setEl, seen];
+}
+
+// 保存地点の縮小表示（画面に近づいたときに読む）
 export function PointThumb({ projectId, info }: { projectId: string; info: PointInfo }) {
-  return <ViewThumb view={usePointView(projectId, info)} page={info.page} />;
+  const [ref, seen] = useSeen();
+  const view = usePointView(projectId, seen ? info : null);
+  return (
+    <div ref={ref} style={SEEN_BOX}>
+      <ViewThumb view={view} page={info.page} />
+    </div>
+  );
 }
 
 // 編集中ではない案のいまの作業の縮小表示
 export function PlanWorkThumb({ projectId, plan, page }: { projectId: string; plan: PlanInfo; page?: string }) {
-  const view = useWorkView(projectId, plan);
+  const [ref, seen] = useSeen();
+  const view = useWorkView(projectId, seen ? plan : null);
   // ほかのタブで編集中の案（その作業は、このタブでは読めない）
   const other = useHistoryView((x) => x.staleId === plan.id);
   if (other) return <div className={h.frameMsg}>ほかのタブで編集中の案です。最新を開き直すと見られます</div>;
-  return <ViewThumb view={view} page={page} />;
+  return (
+    <div ref={ref} style={SEEN_BOX}>
+      <ViewThumb view={view} page={page} />
+    </div>
+  );
 }

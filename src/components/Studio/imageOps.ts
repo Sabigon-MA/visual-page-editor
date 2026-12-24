@@ -99,7 +99,7 @@ export function pickImageFiles(multiple = false): Promise<File[]> {
   });
 }
 
-function readAsDataUrl(file: Blob): Promise<string> {
+export function readAsDataUrl(file: Blob): Promise<string> {
   return new Promise((resolve, reject) => {
     const r = new FileReader();
     r.onload = () => resolve(r.result as string);

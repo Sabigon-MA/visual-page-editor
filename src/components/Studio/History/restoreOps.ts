@@ -26,7 +26,7 @@ export const backupName = (target: string) => `${target}に戻す前`;
 export interface BackupNeed {
   need: boolean;
   reason: string;
-  keep?: { pointId: string; sig: string }; // 退避を省くとき：確かめた元の地点のしるし（復元のトランザクションで同じかを確かめる）
+  keep?: { pointId: string; sig: string; texts: string[] }; // 退避を省くとき：確かめた元の地点のしるしと素材の中身（復元のトランザクションで同じかを確かめる）
 }
 
 // 退避が要るか（6-01・段階 6-6.1）。退避を省けるのは、次のすべてを確かめられたときだけ：
@@ -57,7 +57,7 @@ export async function needBackup(projectId: string, head: HistoryHead, planId: s
   }
   const built = viewProject({ id: projectId, name: '' }, body.state, data).project;
   if (validateProject(built)) return unsure('その地点の中身から制作物を組み立てられない');
-  return { need: false, reason: `いまの作業は地点「${base.name}」と同じで、その地点から戻せることを確かめたので、退避は要りません`, keep: { pointId: base.id, sig: proof.sig } };
+  return { need: false, reason: `いまの作業は地点「${base.name}」と同じで、その地点から戻せることを確かめたので、退避は要りません`, keep: { pointId: base.id, sig: proof.sig, texts: proof.texts } };
 }
 
 // 退避の地点の情報（6-02）：名前「（戻す先）に戻す前」・種類 backup・restoreOf・メモに戻す先の名前と日時

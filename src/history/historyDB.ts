@@ -5,7 +5,7 @@ import type { DocProject } from '../doc/types';
 import { inTx, nextStamp, projectRange, req, STORE } from '../store/docStorage';
 import { assetHash } from './hash';
 import { addPlan, addPoint, archiveBlocked, createHead, editPlanText, editPointText, planDeleteBlocked, pointDeleteBlocked, readHead, removePlan, removePoint, restoreHead, setArchived, setMain, switchHead, type HeadRead } from './head';
-import { assetsSig, blobSig, recordSig } from './proof';
+import { assetsSig, blobSig, recordSig, sameTexts } from './proof';
 import { tableOf, unusedHashes } from './reach';
 import { checkBody, dataBytes, type BodyCheck, type Prepared } from './snapshot';
 import { HISTORY_VERSION, UNBOUND, type AssetBlob, type PlanBind, type AssetHash, type HistoryHead, type PointBody, type PointInfo, type PointState, type WorkBody } from './types';
@@ -346,16 +346,18 @@ export async function writeBackup(a: { projectId: string; expectRev: number; pla
 
 // 元になった地点の本体と、それが使う素材のデータを、1 つのトランザクションで読む（段階 6-6.1）。
 // sig：読んだ記録のしるし。退避を省くときは、復元のトランザクションの中で同じかを確かめる
-async function baseRead(tx: IDBTransaction, projectId: string, pointId: string): Promise<{ raw: unknown; blobs: Map<AssetHash, AssetBlob | undefined>; sig: string }> {
+// texts：素材の中身（しるしと一緒に、sameTexts で比べる）
+async function baseRead(tx: IDBTransaction, projectId: string, pointId: string): Promise<{ raw: unknown; blobs: Map<AssetHash, AssetBlob | undefined>; sig: string; texts: string[] }> {
   const raw = await req(tx.objectStore(STORE.points).get([projectId, pointId]));
   const blobs = new Map<AssetHash, AssetBlob | undefined>();
   const t = tableOf(raw);
   if (t) for (const h of Object.values(t)) if (typeof h === 'string' && !blobs.has(h)) blobs.set(h, (await req(tx.objectStore(STORE.blobs).get([projectId, h]))) as AssetBlob | undefined);
+  const texts: string[] = [];
   const sig = `${recordSig(raw)}#${[...blobs.keys()]
     .sort()
-    .map((h) => blobSig(blobs.get(h)))
+    .map((h) => blobSig(blobs.get(h), texts))
     .join(',')}`;
-  return { raw, blobs, sig };
+  return { raw, blobs, sig, texts };
 }
 
 export async function readBaseProof(projectId: string, pointId: string) {
@@ -366,7 +368,7 @@ export async function readBaseProof(projectId: string, pointId: string) {
 // head の rev がトランザクション 1 のあとの値と同じで、編集中の案が対象の案で、projects の保存の印が手順 2 のときと同じかを確かめる。
 // keep：退避を省いたとき、元になった地点（本体と素材のデータ）が、確かめたときと同じであること（違えば、いまの作業が戻れなくなるので止める）。
 // 戻す中身は、id・名前・版・作成日時を今の記録に合わせる（制作物の名前は地点に入れていない）
-export async function writeRestore(a: { projectId: string; expectRev: number; planId: string; stamp: number | undefined; point: PointInfo; project: DocProject; now: number; keep?: { pointId: string; sig: string } }): Promise<{ head: HistoryHead; project: DocProject }> {
+export async function writeRestore(a: { projectId: string; expectRev: number; planId: string; stamp: number | undefined; point: PointInfo; project: DocProject; now: number; keep?: { pointId: string; sig: string; texts: string[] } }): Promise<{ head: HistoryHead; project: DocProject }> {
   return inTx([STORE.projects, STORE.histories, STORE.points, STORE.blobs], 'readwrite', async (tx) => {
     const cur = (await req(tx.objectStore(STORE.projects).get(a.projectId))) as DocProject | undefined;
     if (!cur) throw new HistoryError('deleted');
@@ -377,7 +379,8 @@ export async function writeRestore(a: { projectId: string; expectRev: number; pl
     if (a.keep) {
       const plan = head.plans.find((p) => p.id === a.planId);
       if (plan?.basePointId !== a.keep.pointId) throw new HistoryError('baseChanged');
-      if ((await baseRead(tx, a.projectId, a.keep.pointId)).sig !== a.keep.sig) throw new HistoryError('baseChanged');
+      const now = await baseRead(tx, a.projectId, a.keep.pointId);
+      if (now.sig !== a.keep.sig || !sameTexts(now.texts, a.keep.texts)) throw new HistoryError('baseChanged');
     }
     const project: DocProject = { ...a.project, id: cur.id, name: cur.name, version: cur.version, meta: { ...a.project.meta, createdAt: cur.meta.createdAt, updatedAt: nextStamp(cur.meta.updatedAt) } };
     await req(tx.objectStore(STORE.projects).put(project));
@@ -393,6 +396,7 @@ export interface DeleteImpact {
   rev: number;
   stamp: number | null; // 確認したときの制作物の保存の印
   sig: string; // 確認したときの記録のしるし（地点・案の作業・素材・制作物の素材。削除のときに同じかを確かめる）
+  texts: string[]; // 確認したときの素材の中身（候補の画像のデータと制作物の画像。sig と一緒に、文字そのものを比べる）
   blocked: string | null;
   points: PointInfo[]; // 消える地点
   relink: number; // 1 つ前をつなぎ直す地点の数
@@ -420,15 +424,16 @@ async function deleteSnap(tx: IDBTransaction, projectId: string, head: HistoryHe
   if (what.kind === 'plan') addCands(works.find((x) => x?.planId === what.id));
   const blobs = new Map<AssetHash, AssetBlob | undefined>();
   for (const h of new Set(cands)) blobs.set(h, (await req(tx.objectStore(STORE.blobs).get([projectId, h]))) as AssetBlob | undefined);
+  const texts: string[] = [];
   const sig = [
     `rev=${head.rev}`,
     `stamp=${project?.meta?.updatedAt ?? 'none'}`,
-    `assets=${assetsSig(project?.assets)}`,
+    `assets=${assetsSig(project?.assets, texts)}`,
     ...bodies.map((b) => `p:${b!.id}=${recordSig(b)}`).sort(),
     ...works.map((w) => `w:${w!.planId}=${recordSig(w)}`).sort(),
-    ...[...blobs.keys()].sort().map((h) => `b:${h}=${blobSig(blobs.get(h))}`),
+    ...[...blobs.keys()].sort().map((h) => `b:${h}=${blobSig(blobs.get(h), texts)}`),
   ].join('\n');
-  return { gone, bodies, works, project, byId, cands, bodyBytes, blobs, sig };
+  return { gone, bodies, works, project, byId, cands, bodyBytes, blobs, sig, texts };
 }
 
 // 削除の影響（確認の画面に出す）。
@@ -478,7 +483,7 @@ export async function readDeleteImpact(projectId: string, what: DeleteWhat): Pro
     return typeof b?.bytes === 'number' ? b.bytes : 0;
   };
   const relink = what.kind === 'point' ? head.points.filter((p) => p.parentId === what.id).length : 0;
-  return { what, rev: head.rev, stamp: snap.project?.meta?.updatedAt ?? null, sig: snap.sig, blocked, points: snap.gone, relink, freed, freedBytes: snap.bodyBytes + (r.unknown ? 0 : freed.reduce((a, h) => a + size(h), 0)), unknown: r.unknown };
+  return { what, rev: head.rev, stamp: snap.project?.meta?.updatedAt ?? null, sig: snap.sig, texts: snap.texts, blocked, points: snap.gone, relink, freed, freedBytes: snap.bodyBytes + (r.unknown ? 0 : freed.reduce((a, h) => a + size(h), 0)), unknown: r.unknown };
 }
 
 // 地点・案を削除する（1 つのトランザクション）。confirmed：利用者が確かめた影響（readDeleteImpact の結果）。
@@ -491,7 +496,7 @@ export async function writeDelete(projectId: string, confirmed: DeleteImpact): P
     if (r.kind !== 'ok') throw new HistoryError(r.kind === 'none' ? 'deleteChanged' : 'unreadable');
     if (r.head.rev !== confirmed.rev) throw new HistoryError('deleteChanged');
     const snap = await deleteSnap(tx, projectId, r.head, what);
-    if (snap.sig !== confirmed.sig || (snap.project?.meta?.updatedAt ?? null) !== confirmed.stamp) throw new HistoryError('deleteChanged');
+    if (snap.sig !== confirmed.sig || !sameTexts(snap.texts, confirmed.texts) || (snap.project?.meta?.updatedAt ?? null) !== confirmed.stamp) throw new HistoryError('deleteChanged');
     const blocked = what.kind === 'point' ? pointDeleteBlocked(r.head, what.id) : planDeleteBlocked(r.head, what.id);
     if (blocked) throw new Error(blocked);
     const ids = snap.gone.map((p) => p.id).sort();

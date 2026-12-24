@@ -10,6 +10,7 @@ import { classifySaveError } from '../../../store/saveQueue';
 import { projectSaves, useStudio } from '../../../store/studio';
 import { useHistoryView } from '../../../store/historyView';
 import { toast } from '../../common/Toast';
+import { pickImageFiles, readAsDataUrl, readImage } from '../imageOps';
 import { closeCompare } from './compareOps';
 import { resetViews } from './pointData';
 
@@ -76,11 +77,50 @@ export async function repairUsers(hash: AssetHash) {
   return readBlobUsers(projectId, hash);
 }
 
-// 直す（利用者が確かめたあと）。broken：確認のときに読んだ壊れた中身
-export async function runRepair(hash: AssetHash, broken: string): Promise<string | null> {
+// SVG は、同じ絵でも data URL の書き方（文字のまま・URL エンコード・Base64）で中身が変わる。
+// 保存したときの書き方は分からないので、よく使われる書き方を候補にする（hash が完全に一致したものだけを使う）
+export function svgVariants(text: string): string[] {
+  const enc = encodeURIComponent(text);
+  return [`data:image/svg+xml,${enc}`, `data:image/svg+xml;charset=utf-8,${enc}`, `data:image/svg+xml;utf8,${enc}`, `data:image/svg+xml,${text}`, `data:image/svg+xml;utf8,${text}`, `data:image/svg+xml;charset=utf-8,${text}`];
+}
+
+// 候補の中から、hash が壊れた素材のキーと完全に一致するものを探す（見た目が同じだけの画像は使わない）
+export async function matchRepair(hash: AssetHash, candidates: string[]): Promise<string | null> {
+  for (const c of [...new Set(candidates)]) if ((await assetHash(c)) === hash) return c;
+  return null;
+}
+
+export type FileRepair = { kind: 'cancel' } | { kind: 'ok'; file: string; data: string } | { kind: 'bad'; file: string; reason: string };
+
+// 画像ファイルを選んで、修復元にできるかを確かめる（段階 6-7・DH-13）。素材トレイには入れない。
+// 読み込みは画像の取り込みと同じ（中身から形式を決め、データの種類をそろえ、画像として表示できるかを確かめる）
+export async function repairFromFile(hash: AssetHash): Promise<FileRepair> {
+  const files = await pickImageFiles(false);
+  const f = files[0];
+  if (!f) return { kind: 'cancel' };
+  const r = await readImage(f);
+  if (typeof r === 'string') return { kind: 'bad', file: f.name, reason: r };
+  const cands = [r.dataUrl];
+  try {
+    cands.push(await readAsDataUrl(f)); // ファイルの種類の表示のままの書き方（以前の取り込み方で入った画像）
+    if (r.ext === 'svg') cands.push(...svgVariants(await f.text()));
+  } catch {
+    // 追加の候補が作れなくても、取り込みと同じ書き方だけで確かめる
+  }
+  const data = await matchRepair(hash, cands);
+  if (data) return { kind: 'ok', file: f.name, data };
+  return {
+    kind: 'bad',
+    file: f.name,
+    reason: `選んだ「${f.name}」は、保存したときの画像とデータが一致しないため、使えません。見た目が同じでも、縮小・圧縮・形式の変換をした画像や、${r.ext === 'svg' ? 'SVG の保存のしかた（文字のまま・Base64 など）が違うもの、' : ''}名前が同じで中身が違う画像では直せません。PageEdit に取り込む前の元の画像か、PageEdit で書き出した zip・控えの中の画像を選んでください`,
+  };
+}
+
+// 直す（利用者が確かめたあと）。broken：確認のときに読んだ壊れた中身。picked：利用者が選んだファイルの中身（なければ編集中の案から探す）
+export async function runRepair(hash: AssetHash, broken: string, picked?: string): Promise<string | null> {
   const projectId = st().project?.id;
   if (!projectId) return '制作物が開かれていません';
-  const src = await repairSource(hash);
+  const src = picked !== undefined ? { data: picked } : await repairSource(hash);
   if (!src || (await assetHash(src.data)) !== hash) return '正しい中身（修復元）が見つからないため、直していません。元の状態のままです';
   try {
     await projectSaves.serialize(projectId, () => writeRepair(projectId, hash, src.data, broken));

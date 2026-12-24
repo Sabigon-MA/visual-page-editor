@@ -6,7 +6,7 @@ import { useHistoryView } from '../../../store/historyView';
 import { useStudio } from '../../../store/studio';
 import { Icon } from '../../common/Fields';
 import { toast } from '../../common/Toast';
-import { deleteImpact, formatBytes, repairSource, repairUsers, runDelete, runRepair } from './manageOps';
+import { deleteImpact, formatBytes, repairFromFile, repairSource, repairUsers, runDelete, runRepair, type FileRepair } from './manageOps';
 import { setPlanArchived } from './planOps';
 import { freeSpace } from './restoreOps';
 import { HICON, longDate, PointThumb, shortDate } from './Thumbs';
@@ -252,6 +252,7 @@ export function RepairDialog({ hash, name, onClose }: { hash: AssetHash; name: s
   const [info, setInfo] = useState<{ src: { name: string } | null; users: { points: string[]; plans: string[]; data: string | undefined } | null } | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  const [picked, setPicked] = useState<FileRepair | null>(null);
   const close = useCallback(() => onClose(false), [onClose]);
   useEffect(() => {
     let live = true;
@@ -262,17 +263,42 @@ export function RepairDialog({ hash, name, onClose }: { hash: AssetHash; name: s
   }, [hash]);
   const pts = info?.users?.points.map((id) => head?.points.find((p) => p.id === id)).filter((p) => !!p) ?? [];
   const plans = info?.users?.plans.map((id) => head?.plans.find((p) => p.id === id)?.name).filter(Boolean) ?? [];
-  const can = !!info?.src && info.users?.data !== undefined;
+  const fromFile = picked?.kind === 'ok' ? picked : null;
+  const can = (!!info?.src || !!fromFile) && info?.users?.data !== undefined;
+  const pick = async () => {
+    setError('');
+    setBusy(true);
+    const r = await repairFromFile(hash);
+    setBusy(false);
+    if (r.kind !== 'cancel') setPicked(r); // やめたときは、前の結果のまま
+  };
   return (
     <Shell title={`画像「${name}」のデータを直す`} onClose={close} busy={busy}>
-      <p className={h.dialogLead}>この画像は、保存したあとでデータが壊れました。いま編集中の案に、同じ画像の正しいデータがあるときだけ、それで直せます。</p>
+      <p className={h.dialogLead}>この画像は、保存したあとでデータが壊れました。いま編集中の案に同じ画像の正しいデータがあるときか、元の画像ファイルを選んで中身が完全に一致したときだけ、それで直せます。</p>
       {!info ? (
         <p className={h.muted}>調べています…</p>
       ) : (
         <>
           <dl className={h.info}>
             <dt>修復元</dt>
-            <dd className={info.src ? undefined : h.warnText}>{info.src ? `編集中の案の「${info.src.name}」（中身が保存したときと同じことを確かめました）` : '見つかりません。推測で別の画像に置き換えることはしません'}</dd>
+            <dd className={info.src || fromFile ? undefined : h.warnText}>
+              {info.src ? `編集中の案の「${info.src.name}」（中身が保存したときと同じことを確かめました）` : fromFile ? `選んだファイル「${fromFile.file}」（中身が保存したときの画像と完全に一致しました）` : '編集中の案にはありません。推測で別の画像に置き換えることはしません'}
+              {!info.src && (
+                <div style={{ marginTop: 6 }}>
+                  <button type="button" className={s.btn} onClick={() => void pick()} disabled={busy}>
+                    <Icon path={HICON.restore} size={13} /> {fromFile ? '別のファイルを選び直す…' : '画像ファイルを選んで直す…'}
+                  </button>
+                  <div className={h.muted} style={{ marginTop: 4 }}>
+                    PageEdit に取り込む前の元の画像か、PageEdit で書き出した zip・控えから取り出した画像を選んでください。ファイルの名前は違っていてもかまいません
+                  </div>
+                </div>
+              )}
+              {picked?.kind === 'bad' && (
+                <div className={h.error} role="alert" style={{ marginTop: 6 }}>
+                  {picked.reason}
+                </div>
+              )}
+            </dd>
             <dt>使っている地点</dt>
             <dd>{pts.length ? pts.slice(0, 5).map((p) => `「${p!.name}」`).join('・') + (pts.length > 5 ? ` ほか ${pts.length - 5} 件` : '') : 'なし'}</dd>
             <dt>使っている案</dt>
@@ -298,7 +324,7 @@ export function RepairDialog({ hash, name, onClose }: { hash: AssetHash; name: s
           onClick={async () => {
             setBusy(true);
             setError('');
-            const err = await runRepair(hash, info!.users!.data!);
+            const err = await runRepair(hash, info!.users!.data!, info?.src ? undefined : fromFile?.data);
             setBusy(false);
             if (err) setError(err);
             else {

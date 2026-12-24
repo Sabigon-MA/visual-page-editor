@@ -35,7 +35,9 @@ export function PointLook({ projectId, id }: { projectId: string; id: string }) 
   const head = useHistoryView((x) => x.head);
   const info = head?.points.find((p) => p.id === id) ?? null;
   const plan = info ? head!.plans.find((p) => p.id === info.planId) : null;
-  const view = usePointView(projectId, info);
+  // 画像を直したら読み直す（画像の一覧のまま、続けてほかの画像も直せる）
+  const [seq, setSeq] = useState(0);
+  const view = usePointView(projectId, info, seq);
   const [tab, setTab] = useState<Tab>('design');
   const [page, setPage] = useState(info?.page ?? '');
   const [device, setDevice] = useState<Device>('pc');
@@ -165,7 +167,7 @@ export function PointLook({ projectId, id }: { projectId: string; id: string }) 
             </pre>
           </div>
         ) : tab === 'images' ? (
-          <Images assets={view.project.assets} missing={view.missing} damaged={view.damaged} hashes={view.state.assets} url={url} onFixed={closeLook} />
+          <Images assets={view.project.assets} missing={view.missing} damaged={view.damaged} hashes={view.state.assets} url={url} onFixed={() => setSeq((x) => x + 1)} />
         ) : (
           <Links files={view.project.files} label={(p) => pageLabel(view.project, p)} />
         )}
@@ -235,7 +237,7 @@ function Images({ assets, missing, damaged, hashes, url, onFixed }: { assets: Re
           <span>
             {n}
             <br />
-            <button type="button" className={s.btn} onClick={() => setFix(n)} title="編集中の案に同じ画像の正しいデータがあれば、それで直せます">
+            <button type="button" className={s.btn} onClick={() => setFix(n)} title="編集中の案に同じ画像の正しいデータがあるか、元の画像ファイルを選んで中身が一致すれば、直せます">
               直す…
             </button>
           </span>
