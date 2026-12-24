@@ -8,12 +8,38 @@ import { pageList, type DocProject } from '../../doc/types';
 import { loadProjectBound } from '../../history/historyDB';
 import { DeleteChangedError, deleteProject, getProject, hasHistory, listProjects, loadActivity, logActivity, onStorageBlocked, putProject, readDeleteState, renameProject, type Activity, type DeleteState } from '../../store/docStorage';
 import { switchEngine } from './engine';
+import { openBackup } from './backupImport';
+import { PERSIST_TEXT, usePersist } from './persist';
+import { desktop } from '../Shell/fileActions';
+import { openTuneFolder } from '../../tune/actions';
 import { projectSaves, useStudio } from '../../store/studio';
 import { classifySaveError } from '../../store/saveQueue';
 import { APP_ICON, ICONS } from '../Shell/icons';
 import { Icon } from '../common/Fields';
 import { choiceDialog, confirmDialog, promptDialog } from '../Dialog/confirm';
 import h from './Home.module.css';
+
+// 以前のエディターの自動保存が、このブラウザに残っているか（読むだけ。変換も削除もしない）
+function hasOldWork(): boolean {
+  try {
+    return !!localStorage.getItem('vpe-project');
+  } catch {
+    return false;
+  }
+}
+
+// 以前のエディターに切り替える（選んだことを覚え、次に起動したときも以前のエディターを開く）
+export async function openOldEditor() {
+  const ok = await confirmDialog({
+    title: '以前のエディターを開きます',
+    message:
+      '以前のエディター（自由に配置するエディター）に切り替えます。次に起動したときも、以前のエディターが開きます。\n' +
+      '新しい PageEdit に戻るときは、以前のエディターのスタート画面の「新しい PageEdit に戻る」を押してください。\n\n' +
+      '新しい PageEdit で作った制作物は、以前のエディターでは開けません（消えずに、新しい PageEdit に残っています）。',
+    ok: '以前のエディターを開く',
+  });
+  if (ok) switchEngine(false);
+}
 
 type View = 'home' | 'projects' | 'templates' | 'samples' | 'activity' | 'settings';
 
@@ -98,6 +124,7 @@ export function Home() {
   const [activity, setActivity] = useState<Activity[]>(loadActivity);
   const [loadError, setLoadError] = useState('');
   const [blocked, setBlocked] = useState(false);
+  const [oldWork, setOldWork] = useState(hasOldWork);
   useEffect(() => onStorageBlocked(setBlocked), []);
 
   const reload = () =>
@@ -305,6 +332,10 @@ export function Home() {
         <button type="button" className={h.newBtn} onClick={() => create(STARTERS[0].make, '白紙')}>
           ＋ 新規作成
         </button>
+        <button type="button" className={h.navBtn} onClick={() => void openBackup()} title="編集用バックアップ（ZIP）を読み込んで、新しい制作物として続きを編集します">
+          <Icon path={ICONS.open} size={16} />
+          バックアップから開く
+        </button>
         {NAV.map((n) => (
           <button key={n.id} type="button" className={h.navBtn} aria-pressed={view === n.id} onClick={() => setView(n.id)}>
             <Icon path={n.icon} size={16} />
@@ -312,6 +343,12 @@ export function Home() {
           </button>
         ))}
         <div style={{ flex: 1 }} />
+        {desktop && (
+          <button type="button" className={h.navBtn} onClick={() => void openTuneFolder()} title="Vite + React のプロジェクトをそのまま動かして、色・文字・余白だけを変えます。変更は CSS にだけ書くので、送信やデータの取得などの動きは変わりません">
+            <Icon path={ICONS.palette} size={16} />
+            見た目の調整
+          </button>
+        )}
         <button type="button" className={h.navBtn} aria-pressed={view === 'settings'} onClick={() => setView('settings')}>
           <Icon path={ICONS.gear} size={16} />
           設定
@@ -338,6 +375,20 @@ export function Home() {
             </div>
           )}
           {loadError && <div className={h.failed}>{loadError}</div>}
+          {oldWork && view === 'home' && (
+            <div className={h.notice} role="note">
+              <b>以前のエディターの作業が、このブラウザに残っています。</b>
+              以前のエディターを開くと、そのまま続きを編集できます。新しい PageEdit に自動で変換したり、消したりはしません。
+              <div className={h.failedBtns}>
+                <button type="button" onClick={() => void openOldEditor()}>
+                  以前のエディターを開く
+                </button>
+                <button type="button" onClick={() => setOldWork(false)}>
+                  閉じる
+                </button>
+              </div>
+            </div>
+          )}
           {view === 'home' && (
             <>
               <h2 className={h.h2}>新規作成</h2>
@@ -434,6 +485,7 @@ function Controls({ sort, setSort, layout, setLayout }: { sort: string; setSort(
 
 function Settings() {
   const codeFocus = useStudio((s) => s.codeFocus);
+  const persist = usePersist((s) => s.state);
   return (
     <>
       <h2 className={h.h2}>設定</h2>
@@ -444,14 +496,12 @@ function Settings() {
           Code Focus（コードのカーソル位置に対応する要素を、画面で琥珀色に示す）
         </label>
         <h3>保存</h3>
-        <p>制作物は、このブラウザの中に自動で保存します。ブラウザのデータを消すと消えることがあるので、大切なものは「書き出し」で zip にしておいてください。</p>
+        <p>制作物は、このブラウザの中に自動で保存します。ブラウザのデータを消すと消えることがあるので、大切なものは制作物の名前のメニューの「編集用バックアップ（ZIP）」で手元に残してください。ホームの「バックアップから開く」で、新しい制作物として続きを編集できます。</p>
+        {PERSIST_TEXT[persist] && <p>{PERSIST_TEXT[persist]}</p>}
         <h3>以前のエディター</h3>
-        <p>これまでの PageEdit（自由に配置するエディター）に戻せます。以前のエディターで作ったプロジェクトはそちらで開けます。</p>
-        <button
-          type="button"
-          onClick={() => switchEngine(false)}
-        >
-          以前のエディターに戻る
+        <p>これまでの PageEdit（自由に配置するエディター）を開けます。以前のエディターで作ったプロジェクト（.vpe）は、そちらで開いてください。新しい PageEdit で作った制作物は、以前のエディターでは開けません。</p>
+        <button type="button" onClick={() => void openOldEditor()}>
+          以前のエディターを開く
         </button>
       </section>
     </>

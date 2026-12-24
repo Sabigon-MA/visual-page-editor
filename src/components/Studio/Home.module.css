@@ -411,3 +411,14 @@
 .settings button {
   align-self: flex-start;
 }
+.notice {
+  margin: 12px 0;
+  padding: 12px 14px;
+  border-radius: 10px;
+  background: #eef2ff;
+  color: #312e81;
+  line-height: 1.6;
+}
+.notice .failedBtns {
+  justify-content: flex-start;
+}

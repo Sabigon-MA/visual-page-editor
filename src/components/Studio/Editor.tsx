@@ -63,8 +63,11 @@ export function TopBar() {
             <button type="button" onClick={rename}>
               名前を変える
             </button>
-            <button type="button" onClick={() => { setMenu(false); void exportZip(); }}>
+            <button type="button" onClick={() => { setMenu(false); void exportZip(); }} title="公開用：HTML・CSS・JS と、使っている画像を zip にします">
               書き出し（サイト一式 zip）
+            </button>
+            <button type="button" onClick={() => { setMenu(false); void backupWithNotice('backup'); }} title="あとで続きを編集するための zip。ホームの「バックアップから開く」で読み込めます">
+              編集用バックアップ（ZIP）…
             </button>
           </div>
         )}
@@ -117,7 +120,7 @@ export function TopBar() {
       <button type="button" className={s.btn} onClick={() => void saveNow()} title="保存（Ctrl + S）">
         保存
       </button>
-      <button type="button" className={`${s.btn} ${s.primary}`} onClick={() => void exportZip()} title="HTML・CSS・画像を zip で書き出します">
+      <button type="button" className={`${s.btn} ${s.primary}`} onClick={() => void exportZip()} title="公開用に、HTML・CSS・画像を zip で書き出します（続きを編集するための zip は、制作物の名前のメニューの「編集用バックアップ」）">
         書き出し
       </button>
     </header>

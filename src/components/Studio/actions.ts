@@ -1,6 +1,7 @@
 // 新しい編集基盤の操作（キャンバス・レイヤー・ショートカットから共通に使う）
 import { exportAssets, scanRefs, type RefScan } from '../../doc/assetRefs';
 import { brokenAssets, decodeDataUrl, PROBLEM_LABEL } from '../../doc/assetCheck';
+import { RECOVERY_FORMAT, RECOVERY_VERSION } from '../../doc/backup';
 import { currentScan, historyScans, retiredOf } from './assetScan';
 import { zipSync, strToU8 } from 'fflate';
 import { saveAs } from 'file-saver';
@@ -409,8 +410,7 @@ async function exportProjectZip(p: DocProject, src: ZipSource) {
   toast(lost ? `サイト一式を zip で書き出しました（壊れていて読めない素材 ${lost} 件は入れていません）` : 'サイト一式を zip で書き出しました');
 }
 // 控えに入れる復旧用の情報（サイトのファイルと名前がぶつからない場所に置く）
-export const RECOVERY_FORMAT = 'pageedit-recovery';
-export const RECOVERY_VERSION = 1;
+export { RECOVERY_FORMAT, RECOVERY_VERSION };
 export function recoveryPath(p: DocProject): string {
   const taken = (dir: string) => Object.keys(p.files).concat(Object.keys(p.assets)).some((f) => f === dir || f.startsWith(`${dir}/`));
   let dir = '_pageedit-recovery';
@@ -423,13 +423,16 @@ export function recoveryJson(p: DocProject, plan?: { id: string; name: string } 
     {
       format: RECOVERY_FORMAT,
       version: RECOVERY_VERSION,
-      note: 'PageEdit の控えに入れた復旧用の情報です（サイトには使いません）。今の PageEdit には、この控えから編集を再開する機能はまだありません。',
+      note: 'PageEdit の編集用バックアップの復旧用の情報です（サイトには使いません）。PageEdit のホームの「バックアップから開く」で、新しい制作物として編集を再開できます。',
       project: { id: p.id, name: p.name },
       ...(plan ? { plan: { id: plan.id, name: plan.name } } : {}),
       exportedAt: new Date().toISOString(),
       pageOrder: pageList(p),
       lastPage: p.meta.lastPage ?? null,
       map: p.meta.map ?? null,
+      // 任意の項目（K-03）。古い控えには無い
+      createdAt: p.meta.createdAt,
+      retiredAssets: p.meta.retiredAssets ?? {},
     },
     null,
     2,
@@ -438,7 +441,7 @@ export function recoveryJson(p: DocProject, plan?: { id: string; name: string } 
 
 // 保存できないときの控え：今の編集内容（保存できていない最新の変更を含む）のファイルと、すべての素材をそのまま zip にする。
 // Map の作業情報とページの並び順は、復旧用の情報（_pageedit-recovery/recovery.json）として入れる
-export function exportBackup() {
+export function exportBackup(kind: 'backup' | 'rescue' = 'rescue') {
   const p = st().project;
   if (!p) return;
   // 履歴のある制作物では、どの案の控えかを、ファイル名と recovery.json に入れる（J-08）。
@@ -448,7 +451,7 @@ export function exportBackup() {
   const { zip, skipped } = zipProject({ ...p.files, [recoveryPath(p)]: recoveryJson(p, plan) }, p.assets, Object.keys(p.assets));
   const d = new Date();
   const stamp = `${d.getFullYear()}${String(d.getMonth() + 1).padStart(2, '0')}${String(d.getDate()).padStart(2, '0')}-${String(d.getHours()).padStart(2, '0')}${String(d.getMinutes()).padStart(2, '0')}`;
-  saveAs(new Blob([zip as BlobPart], { type: 'application/zip' }), `${fileName(plan ? `${p.name}-${plan.name}` : p.name)}-控え-${stamp}.zip`);
-  logActivity({ kind: 'export', projectId: p.id, name: p.name, detail: '控え（zip）' });
-  toast(skipped.length ? `控えを書き出しました。壊れていて読めない素材 ${skipped.length} 件（${skipped.slice(0, 2).join('、')}${skipped.length > 2 ? ' など' : ''}）は入っていません` : '控えを zip で書き出しました');
+  saveAs(new Blob([zip as BlobPart], { type: 'application/zip' }), `${fileName(plan ? `${p.name}-${plan.name}` : p.name)}-${kind === 'backup' ? '編集用バックアップ' : '控え'}-${stamp}.zip`);
+  logActivity({ kind: 'export', projectId: p.id, name: p.name, detail: kind === 'backup' ? '編集用バックアップ（zip）' : '控え（zip）' });
+  toast(skipped.length ? `控えを書き出しました。壊れていて読めない素材 ${skipped.length} 件（${skipped.slice(0, 2).join('、')}${skipped.length > 2 ? ' など' : ''}）は入っていません` : kind === 'backup' ? '編集用バックアップを書き出しました。ホームの「バックアップから開く」で読み込めます' : '控えを zip で書き出しました');
 }

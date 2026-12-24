@@ -6,7 +6,7 @@ import { useEffect } from 'react';
 import { loadProjectBound } from '../../history/historyDB';
 import { resetHistoryView, useHistoryView } from '../../store/historyView';
 import { projectSaves, useStudio } from '../../store/studio';
-import { pendingDrafts, useFlowView } from '../../store/flowView';
+import { pendingDrafts, useFlowView, type FlowDraft } from '../../store/flowView';
 import { choiceDialog, confirmDialog } from '../Dialog/confirm';
 import { toast, useToast } from '../common/Toast';
 import { exportBackup } from './actions';
@@ -25,8 +25,9 @@ export async function saveNow(): Promise<boolean> {
   return ok;
 }
 
-// 控えを書き出す前に、控えでできること・できないことを伝える
-export async function backupWithNotice() {
+// 編集用バックアップ（控え）を書き出す前に、入るもの・入らないものを伝える（K-01・K-04）。
+// 通常のメニューからは「編集用バックアップ」、保存できないときは「控え」と呼ぶ。中身は同じ形
+export async function backupWithNotice(kind: 'backup' | 'rescue' = 'rescue') {
   const p = st().project;
   if (!p) return;
   // データが壊れている素材は、ファイルにできないので控えに入らない。書き出す前に名前と件数を知らせる
@@ -35,97 +36,187 @@ export async function backupWithNotice() {
   const assets = bad.length
     ? `素材は ${all.length} 件のうち ${all.length - bad.length} 件が入ります。データが壊れている次の ${bad.length} 件は入りません：\n${bad.slice(0, 8).map((a) => `・${a}`).join('\n')}${bad.length > 8 ? `\n・ほか ${bad.length - 8} 件` : ''}`
     : all.length ? `素材（${all.length} 件）もすべてそのまま入ります。` : '';
+  const drafts = pendingDrafts().length;
   const ok = await confirmDialog({
-    title: '控えを zip で書き出します',
+    title: kind === 'backup' ? '編集用バックアップ（ZIP）を書き出します' : '控えを zip で書き出します',
     message:
       `今の編集内容のファイル（HTML・CSS・JS）が入ります。保存できていない最新の変更も入ります。${assets}\n` +
-      'Map の作業情報（カードの配置・グループ・親子・メモ・構想ページ）とページの並び順は、復旧用の情報として「_pageedit-recovery」フォルダに入ります。\n\n' +
-      '控えに入らないもの：元に戻す・やり直すの履歴、パネルの配置やカーソルの位置、素材の改名前の名前の印。\n' +
-      'また、今の PageEdit には zip を読み込んで続きを編集する機能がまだありません。控えは「サイトのファイル一式」として残るもので、編集の状態を完全には元に戻せません。',
+      'Map の作業情報（カードの配置・グループ・親子・メモ・構想ページ）・ページの並び順・素材の改名前の名前は、復旧用の情報として「_pageedit-recovery」フォルダに入ります。\n' +
+      'ホームの「バックアップから開く」で読み込むと、新しい制作物として続きを編集できます。\n\n' +
+      `入らないもの：保存地点（History の過去の地点）・ほかの制作案・元に戻す／やり直すの履歴・パネルの配置やカーソルの位置・Page Flow の未確定の下書き${drafts ? `（いま ${drafts} 件あります）` : ''}。\n` +
+      'サイトとして公開するときは、「書き出し（サイト一式 zip）」を使ってください。',
     ok: '書き出す',
   });
-  if (ok) exportBackup();
+  if (ok) exportBackup(kind);
 }
 
 // 編集画面を閉じる。前の制作物の操作のお知らせも消す
 // （「選び直す」「元に戻す」などのボタンを、次に開いた制作物で押してしまわないように）
+// 離れると決まったので、Page Flow の未確定の下書きもここで捨てる
 function closeEditor() {
   useToast.getState().hide();
+  useFlowView.getState().set({ drafts: {} });
   st().closeEditor();
 }
 
-// 編集画面を離れる（ホームへ）。離れたら true
-export async function leaveEditor(): Promise<boolean> {
+// 作業を守ってから先へ進むときの、行き先ごとの言葉
+export type LeavePurpose = 'home' | 'quit' | 'switch';
+const LEAVE_WORDS: Record<LeavePurpose, { stay: string; go: string; sureTitle: string; discard: string; before: string }> = {
+  home: { stay: 'まだ移動していません', go: '離れる', sureTitle: '保存していない変更を捨てて離れますか', discard: '変更を捨てて離れる', before: '離れて' },
+  quit: { stay: 'まだ終了していません', go: '終了する', sureTitle: '保存していない変更を捨てて終了しますか', discard: '変更を捨てて終了する', before: '終了して' },
+  switch: { stay: 'まだ以前のエディターに移っていません', go: '以前のエディターへ移る', sureTitle: '保存していない変更を捨てて以前のエディターへ移りますか', discard: '変更を捨てて移る', before: '移って' },
+};
+
+// 案の切り替え・復元・地点の保存の途中なら、その理由（途中でなければ null）
+function busyReason(): string | null {
+  const hold = st().hold;
+  if (hold) return `${hold}終わるまでお待ちください`;
+  if (useHistoryView.getState().saving) return '保存地点を保存しています…終わるまでお待ちください';
+  return null;
+}
+
+// 編集中の作業を守る：Page Flow の下書きを確かめ、最新の変更まで保存できたことを確かめてから true を返す。
+// 保存できなければ、再試行・控えの書き出し・編集に戻る・（はっきり確かめたうえで）保存せずに進む、を選べる。
+// History の切り替え・復元・地点の保存の途中は進まない。確かめている途中にもう一度呼ばれたら、重ねずに false を返す。
+// 下書きはここでは捨てない（本当に離れると決まってから、閉じるときに捨てる）。
+// 保存を待つ・確認を出すあいだに状態が変わることがあるので、そのたびに最新の状態を確かめ直す
+export async function protectWork(purpose: LeavePurpose): Promise<boolean> {
+  return guardWork(purpose, new Set());
+}
+
+// accepted：捨ててよいと答えてもらった下書き（同じ下書きを何度も聞かない）
+async function guardWork(purpose: LeavePurpose, accepted: Set<FlowDraft>): Promise<boolean> {
   if (leaving) return false;
   const s = st();
   if (!s.project) return true;
-  // 案の切り替えなどの途中は、終わるまで離れない
-  if (s.hold) {
-    toast(`${s.hold}終わるまでお待ちください`);
-    return false;
-  }
-  // Page Flow の href の下書き（まだ HTML に書き込んでいない入力）は保存されないので、先に聞く
-  const drafts = pendingDrafts();
-  if (drafts.length) {
-    const ok = await confirmDialog({
-      title: '未確定の href の変更があります',
-      message: `Page Flow のコード欄に、まだ HTML に書き込んでいない変更が ${drafts.length} 件あります（${drafts.map((d) => `「${d.base.text}」→ ${d.value}`).slice(0, 3).join('、')}）。\n離れると、この下書きは消えます。残すときは「編集に戻る」を押し、Map の Page Flow で「適用」してください。`,
-      ok: '下書きを捨てて離れる',
-      cancel: '編集に戻る',
-      danger: true,
-    });
-    if (!ok) return false;
-    useFlowView.getState().set({ drafts: {} });
-  }
+  const w = LEAVE_WORDS[purpose];
+  const projectId = s.project.id;
+  const session = s.saveSession;
   leaving = true;
   try {
-    // まず最新の変更まで保存する（保存中なら、それが終わるのを待つ）
-    if (await projectSaves.flush(s.saveSession)) {
-      closeEditor();
-      return true;
-    }
-    for (;;) {
-      const err = st().saveError;
-      const choice = await choiceDialog({
-        title: '保存できなかったため、まだ移動していません',
-        message: `${err?.message ?? '保存できませんでした'}\n\n編集した内容はこの画面に残っています。${err?.detail ? `\n（詳しい理由：${err.detail}）` : ''}`,
-        ok: '再試行',
-        alt: '控えを zip で書き出す',
-        cancel: '編集に戻る',
-        extra: '保存せずに離れる…',
-      });
-      if (choice === 'ok') {
-        if (await projectSaves.flush(st().saveSession)) {
-          toast('保存しました');
-          closeEditor();
-          return true;
-        }
-        continue;
+    let saved = false; // 最新の変更まで保存できた（または、保存せずに進むとはっきり決めた）
+    let discard = false;
+    let resaves = 0; // 保存し終えたのに、また編集が増えていた回数
+    let retried = false; // 保存できずに「再試行」を選んだ
+    for (let round = 0; ; round++) {
+      // 確かめているあいだに、ほかの操作で制作物が閉じた・切り替わった：何もせずにやめる
+      if (st().project?.id !== projectId || st().saveSession !== session) {
+        toast(`編集中の制作物が変わったため、${w.stay}`);
+        return false;
       }
-      if (choice === 'alt') {
-        await backupWithNotice();
-        continue;
+      // 案の切り替え・復元などの途中は、終わるまで進まない
+      const busy = busyReason();
+      if (busy) {
+        toast(round ? `${w.stay}。${busy}` : busy);
+        return false;
       }
-      if (choice === 'extra') {
-        // 取り返しがつかないので、もう一度はっきり確かめる
-        const sure = await confirmDialog({
-          title: '保存していない変更を捨てて離れますか',
-          message: '保存できていない変更は失われ、元に戻せません。\n残しておきたいときは「やめる」を押し、控えを zip で書き出してから離れてください。',
-          ok: '変更を捨てて離れる',
-          cancel: 'やめる',
+      // Page Flow の href の下書き（まだ HTML に書き込んでいない入力）は保存されないので、先に聞く。待っているあいだに増えたものも聞く
+      const drafts = pendingDrafts();
+      if (drafts.some((d) => !accepted.has(d))) {
+        const ok = await confirmDialog({
+          title: '未確定の href の変更があります',
+          message: `Page Flow のコード欄に、まだ HTML に書き込んでいない変更が ${drafts.length} 件あります（${drafts.map((d) => `「${d.base.text}」→ ${d.value}`).slice(0, 3).join('、')}）。\n${w.go}と、この下書きは消えます。残すときは「編集に戻る」を押し、Map の Page Flow で「適用」してください。`,
+          ok: purpose === 'home' ? '下書きを捨てて離れる' : `下書きを捨てて${w.go}`,
+          cancel: '編集に戻る',
           danger: true,
         });
-        if (sure) {
-          closeEditor();
-          return true;
-        }
+        if (!ok) return false;
+        drafts.forEach((d) => accepted.add(d));
+        if (!discard) saved = false; // 確認のあいだの編集も保存する
         continue;
       }
-      return false; // 編集に戻る
+      if (saved && (discard || !projectSaves.dirty(session))) {
+        if (retried && !discard) toast('保存しました');
+        return true;
+      }
+      if (saved && ++resaves > 20) {
+        toast(`編集が続いているため、${w.stay}。少し待ってから、もう一度お試しください`);
+        return false;
+      }
+      // 最新の変更まで保存する（保存中なら、それが終わるのを待つ）。終わったら、状態をもう一度確かめる
+      if (await projectSaves.flush(session)) {
+        saved = true;
+        continue;
+      }
+      saved = false;
+      const choice = await askAfterFailure(w);
+      if (choice === 'back') return false;
+      if (choice === 'retry') {
+        retried = true;
+        continue; // もう一度保存する（状態も確かめ直す）
+      }
+      // 保存せずに進むと、はっきり決めた
+      saved = true;
+      discard = true;
     }
   } finally {
     leaving = false;
   }
+}
+
+// 保存できなかったときに、どうするかを聞く。「控え」は書き出してからもう一度聞く
+async function askAfterFailure(w: (typeof LEAVE_WORDS)[LeavePurpose]): Promise<'retry' | 'back' | 'discard'> {
+  for (;;) {
+    const err = st().saveError;
+    const choice = await choiceDialog({
+      title: `保存できなかったため、${w.stay}`,
+      message: `${err?.message ?? '保存できませんでした'}\n\n編集した内容はこの画面に残っています。${err?.detail ? `\n（詳しい理由：${err.detail}）` : ''}`,
+      ok: '再試行',
+      alt: '控えを zip で書き出す',
+      cancel: '編集に戻る',
+      extra: `保存せずに${w.go}…`,
+    });
+    if (choice === 'ok') return 'retry';
+    if (choice === 'alt') {
+      await backupWithNotice();
+      continue;
+    }
+    if (choice === 'extra') {
+      // 取り返しがつかないので、もう一度はっきり確かめる
+      const sure = await confirmDialog({
+        title: w.sureTitle,
+        message: `保存できていない変更は失われ、元に戻せません。\n残しておきたいときは「やめる」を押し、控えを zip で書き出してから${w.before}ください。`,
+        ok: w.discard,
+        cancel: 'やめる',
+        danger: true,
+      });
+      if (sure) return 'discard';
+      continue;
+    }
+    return 'back'; // 編集に戻る
+  }
+}
+
+// 編集画面を離れる（ホームへ）。離れたら true
+export async function leaveEditor(): Promise<boolean> {
+  if (!st().project) return true;
+  if (!(await protectWork('home'))) return false;
+  closeEditor();
+  return true;
+}
+
+// 以前のエディターへ移る（デスクトップ版で旧 .vpe を開いたとき）。移ってよければ true。
+// 作業を守れたら open（ファイルを開く）を呼び、開けたときだけ編集画面を閉じる。
+// 開けなかった・以前のエディター側でやめたときは、編集画面も下書きもそのまま残す
+export async function leaveForOldEditor(open?: () => Promise<boolean>): Promise<boolean> {
+  if (!st().project) return open ? open() : true;
+  const accepted = new Set<FlowDraft>();
+  if (!(await guardWork('switch', accepted))) return false;
+  if (open && !(await open())) return false;
+  // ファイルを開いているあいだに、編集や下書きが増えていたら、もう一度守る
+  if (st().project && (projectSaves.dirty(st().saveSession) || pendingDrafts().some((d) => !accepted.has(d)) || busyReason())) {
+    if (!(await guardWork('switch', accepted))) return false;
+  }
+  closeEditor();
+  return true;
+}
+
+// デスクトップ版のウィンドウのタイトル：制作物の名前と、保存できていない変更があるか
+export function studioWindowTitle(): string {
+  const s = st();
+  if (!s.project) return 'PageEdit';
+  const unsaved = s.saveState !== 'saved' || !!s.saveError;
+  return `${unsaved ? '● ' : ''}${s.project.name} — PageEdit`;
 }
 
 // ほかの画面で保存・削除されたため自動保存を止めたとき（conflict）：保存されている最新を開き直す。

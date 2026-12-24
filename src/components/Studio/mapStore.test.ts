@@ -225,6 +225,28 @@ describe('保存の失敗・控え・書き出し', () => {
     expect(strFromU8(z['_pageedit-recovery/recovery.json'])).toBe('{"site":true}');
     expect(JSON.parse(strFromU8(z['_pageedit-recovery-2/recovery.json'])).format).toBe('pageedit-recovery');
   });
+  it('編集用バックアップを書き出して読み込むと、ファイル・素材・ページの並び・Map・改名前の名前・作成日時が戻る', async () => {
+    const { readBackup } = await import('../../doc/backup');
+    const img = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==';
+    st().openProject(project({ createdAt: 4242 }));
+    st().applyFiles({ 'about.html': html('宿について', '<img src="images/a.png">') }, { origin: 'code' });
+    // 改名前の名前は、開いたときに不要なら整理されるので、開いたあとで入れる
+    useStudio.setState({ project: { ...st().project!, assets: { 'images/a.png': img }, meta: { ...st().project!.meta, retiredAssets: { 'images/old.png': 'images/a.png' } } } });
+    seedMap();
+    exportBackup('backup');
+    const bytes = new Uint8Array(await saved[0].arrayBuffer());
+    const r = readBackup(bytes);
+    expect(r.ok).toBe(true);
+    if (!r.ok) return;
+    const p = st().project!;
+    expect(r.content.files).toEqual(p.files);
+    expect(r.content.assets).toEqual(p.assets);
+    expect(r.content.meta.pageOrder).toEqual(['index.html', 'about.html', 'rooms.html']);
+    expect(r.content.meta.retiredAssets).toEqual({ 'images/old.png': 'images/a.png' });
+    expect(r.content.meta.createdAt).toBe(4242);
+    expect(readMap(r.content.meta.map).data.pos['about.html']).toEqual({ x: 300, y: 0 });
+    expect(r.content.missing).toEqual([]);
+  });
   it('通常のサイトの書き出しには Map 情報を入れない', async () => {
     seedMap();
     await exportZip();

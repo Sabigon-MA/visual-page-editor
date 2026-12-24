@@ -19,6 +19,9 @@ import s from './Studio.module.css';
 import { resetPointData } from './History/pointData';
 import { resetHistoryView, useHistoryView } from '../../store/historyView';
 import { clearHashCache } from '../../history/hash';
+import { setStudioGuard, setStudioTitle } from './engine';
+import { leaveForOldEditor, protectWork, studioWindowTitle } from './saveUi';
+import { requestPersist } from './persist';
 
 // 元に戻した／やり直した操作を知らせる。別の画面で行った操作を戻したときは、どちらの画面の何かを伝える。
 // 自動整列を元に戻したときは、整列の前の表示位置と倍率も戻す
@@ -34,6 +37,8 @@ function useHistoryNotice() {
   }, [note]);
 }
 
+let persistNoted = false;
+
 export default function StudioRoot() {
   const screen = useStudio((s) => s.screen);
   const workspace = useStudio((s) => s.workspace);
@@ -47,6 +52,20 @@ export default function StudioRoot() {
   const capOpen = useHistoryView((s) => s.capOpen);
   const hold = useStudio((s) => s.hold);
   useHistoryNotice();
+  // デスクトップ版：ウィンドウを閉じる前・以前のエディターへ移る前に、作業を守る処理と、ウィンドウのタイトルを渡す
+  useEffect(() => setStudioGuard((purpose, open) => (purpose === 'quit' ? protectWork('quit') : leaveForOldEditor(open))), []);
+  useEffect(() => setStudioTitle({ get: studioWindowTitle, subscribe: (fn) => useStudio.subscribe(fn) }), []);
+  // 制作物を初めて開いたときに、保存した制作物を消さないようブラウザに頼む（1 回の起動で 1 回）。
+  // 断られても編集と保存は続ける。そのときは 1 回だけ、編集用バックアップを勧める
+  useEffect(() => {
+    if (!projectId) return;
+    void requestPersist().then((r) => {
+      if (r === 'denied' && !persistNoted) {
+        persistNoted = true;
+        toast('このブラウザは、容量が足りないときに保存した制作物を消すことがあります。大切な制作物は「編集用バックアップ（ZIP）」で手元に残してください');
+      }
+    });
+  }, [projectId]);
   // 制作物を閉じた・別の制作物を開いたら、History の状態と、地点の表示に使ったデータ・URL を捨てる
   useEffect(
     () => () => {

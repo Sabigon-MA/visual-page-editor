@@ -15,6 +15,7 @@ import { buildTemplate, type SiteTemplate } from '../../model/templates';
 import { IMAGE_EXTS, loadImage, mimeOf } from '../../utils/image';
 import { choiceDialog, confirmDialog, promptDialog } from '../Dialog/confirm';
 import { toast } from '../common/Toast';
+import { onStudioTitle, openOldEditorOnce, protectStudio, studioTitle, useEngine } from '../Studio/engine';
 
 // デスクトップ版（Tauri）では OS のダイアログでパスを選んで直接書き込む。
 // ブラウザ版も保存先を選んで書き込む（File System Access API。Chrome・Edge）。使えないブラウザはダウンロード。
@@ -218,26 +219,42 @@ export async function newProject(template?: SiteTemplate) {
 }
 
 // handle はブラウザ版で開いたファイル（上書き保存先にする）
-async function loadProjectText(name: string, read: () => Promise<string>, path: string | null, handle: FileSystemFileHandle | null = null) {
+async function loadProjectText(name: string, read: () => Promise<string>, path: string | null, handle: FileSystemFileHandle | null = null): Promise<boolean> {
   try {
     const project = parseProject(await read());
-    if (!(await askSaveChanges())) return;
+    if (!(await askSaveChanges())) return false;
     projectHandle = handle;
     useEditor.getState().loadProject(project, path);
     if (path) useRecent.getState().add(path);
+    return true;
   } catch (e) {
     await showError('プロジェクトを開けませんでした', new Error(`${name}: ${(e as Error).message}`));
+    return false;
   }
 }
 
 // デスクトップ版：パスを指定して開く（最近使ったファイル・関連付けから起動）
-export async function openProjectPath(path: string) {
+export async function openProjectPath(path: string): Promise<boolean> {
   if (!(await exists(path).catch(() => false))) {
     useRecent.getState().remove(path);
     await showError('プロジェクトを開けませんでした', new Error(`「${path}」が見つかりません。移動または削除された可能性があります。`));
+    return false;
+  }
+  return loadProjectText(baseName(path), () => readTextFile(path), path);
+}
+
+// 関連付け（ダブルクリック）・2 回目の起動から旧 .vpe を開く。.vpe は以前のエディターで開く（新しい PageEdit への変換は段階 10）。
+// 新しい PageEdit を使っているときは、先に今の作業を保存して守り、開けたときだけ以前のエディターへ移る（選んだことは覚えない）
+async function openFromOs(path: string) {
+  if (useEngine.getState().studio) {
+    // 作業を守れたあとでファイルを開き、開けたときだけ編集画面を閉じる（開けない・やめたときは、編集も下書きもそのまま）
+    let tried = false;
+    const moved = await protectStudio('switch', () => ((tried = true), openProjectPath(path)));
+    if (moved) openOldEditorOnce();
+    else if (!tried) toast('今の作業を保存できなかったため、ファイルはまだ開いていません。編集を続けられます');
     return;
   }
-  await loadProjectText(baseName(path), () => readTextFile(path), path);
+  await openProjectPath(path);
 }
 
 export function openProjectFile() {
@@ -329,24 +346,37 @@ export function initDesktop() {
   if (!desktop) return;
   const win = getCurrentWindow();
 
-  // タイトルにファイル名を出す。保存していない変更があれば先頭に ● を付ける。
+  // タイトルにファイル名（新しい PageEdit では制作物の名前）を出す。保存していない変更があれば先頭に ● を付ける。
   let title = '';
   const updateTitle = () => {
     const s = useEditor.getState();
-    const next = `${isDirty(s) ? '● ' : ''}${projectName(s.filePath)} — visual-page-editor`;
+    const next = useEngine.getState().studio ? (studioTitle() ?? 'PageEdit') : `${isDirty(s) ? '● ' : ''}${projectName(s.filePath)} — visual-page-editor`;
     if (next !== title) void win.setTitle((title = next));
   };
   updateTitle();
   useEditor.subscribe(updateTitle);
+  useEngine.subscribe(updateTitle);
+  onStudioTitle(updateTitle);
 
+  // 閉じる前に、新しい PageEdit の作業を保存して守る（自動保存の待ちがあればすぐ保存し、保存中なら終わるのを待つ）。
+  // 次に、以前のエディターの保存していない変更を確かめる。どちらかで「編集に戻る」を選んだら閉じない。
+  // 確かめている途中にもう一度閉じる操作をしても、確認や保存を重ねない
+  let closing = false;
   void win.onCloseRequested(async (e) => {
-    if (!isDirty(useEditor.getState())) return;
     e.preventDefault();
-    if (await askSaveChanges()) await win.destroy();
+    if (closing) return;
+    closing = true;
+    try {
+      if (useEngine.getState().studio && !(await protectStudio('quit'))) return;
+      if (!(await askSaveChanges())) return;
+      await win.destroy();
+    } finally {
+      closing = false;
+    }
   });
 
   void invoke<string | null>('startup_file').then((path) => {
-    if (path) void openProjectPath(path);
+    if (path) void openFromOs(path);
   });
-  void listen<string>('open-file', (e) => void openProjectPath(e.payload));
+  void listen<string>('open-file', (e) => void openFromOs(e.payload));
 }

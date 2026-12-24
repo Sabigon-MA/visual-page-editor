@@ -43,8 +43,8 @@ export function StartScreen() {
           <img className={styles.mark} src={APP_ICON} alt="" />PageEdit
         </button>
         <span className={styles.grow} />
-        <button className={styles.topBtn} onClick={() => switchEngine(true)} title="設計書 v1.1 にもとづく、HTML と CSS のファイルを直接編集する新しいエディターです（開発中）">
-          新しい PageEdit を試す（開発中）
+        <button className={styles.topBtn} onClick={() => switchEngine(true)} title="HTML と CSS のファイルを直接編集する、いまの PageEdit に戻ります。次に起動したときも新しい PageEdit が開きます。ここ（以前のエディター）の作業はそのまま残ります">
+          新しい PageEdit に戻る
         </button>
         <button className={styles.topBtn} onClick={openProjectFile}>
           <Icon path={ICONS.open} size={15} />{desktop ? 'ファイルを開く…' : 'プロジェクトファイルを開く…'}
