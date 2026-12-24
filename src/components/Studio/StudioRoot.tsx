@@ -11,6 +11,9 @@ import { HistoryWorkspace } from './History/HistoryWorkspace';
 import { SavePointDialog } from './History/SavePointDialog';
 import { BranchDialog } from './History/BranchDialog';
 import { ExportDialog } from './History/ExportDialog';
+import { MainDialog } from './History/MainDialog';
+import { RestoreDialog } from './History/RestoreDialog';
+import { CapacityDialog, DeleteDialog } from './History/ManageDialogs';
 import h from './History/History.module.css';
 import s from './Studio.module.css';
 import { resetPointData } from './History/pointData';
@@ -38,6 +41,10 @@ export default function StudioRoot() {
   const dialog = useHistoryView((s) => s.dialog);
   const branchFrom = useHistoryView((s) => s.branchFrom);
   const exportOpen = useHistoryView((s) => s.exportOpen);
+  const mainAsk = useHistoryView((s) => s.mainAsk);
+  const restoreAsk = useHistoryView((s) => s.restoreAsk);
+  const delAsk = useHistoryView((s) => s.delAsk);
+  const capOpen = useHistoryView((s) => s.capOpen);
   const hold = useStudio((s) => s.hold);
   useHistoryNotice();
   // 制作物を閉じた・別の制作物を開いたら、History の状態と、地点の表示に使ったデータ・URL を捨てる
@@ -64,8 +71,12 @@ export default function StudioRoot() {
           {dialog && projectId && <SavePointDialog />}
           {branchFrom && projectId && <BranchDialog />}
           {exportOpen && projectId && <ExportDialog />}
-          {/* 案の切り替えなどの途中：終わるまで編集を止めていることを見せる（作業の画面は縮めない） */}
-          {hold && (
+          {mainAsk && projectId && <MainDialog />}
+          {restoreAsk && projectId && <RestoreDialog />}
+          {delAsk && projectId && <DeleteDialog />}
+          {capOpen && projectId && <CapacityDialog />}
+          {/* 案の切り替えなどの途中：終わるまで編集を止めていることを見せる（作業の画面は縮めない）。復元は、復元の画面に進み具合を出す */}
+          {hold && !restoreAsk && (
             <div className={`${s.studio} ${h.holdOverlay}`} role="status" aria-live="polite">
               <div className={h.holdBox}>
                 <span className={h.spinner} aria-hidden />

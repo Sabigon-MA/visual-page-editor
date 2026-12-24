@@ -130,6 +130,14 @@ export function SavePointDialog() {
         {error && (
           <div className={h.error} role="alert">
             {error}
+            {/* 容量が足りないとき（6-18）：容量の内訳へ案内する */}
+            {error.includes('容量が足りない') && (
+              <div style={{ marginTop: 6 }}>
+                <button type="button" className={s.btn} onClick={() => useHistoryView.getState().set({ dialog: false, capOpen: true })}>
+                  容量の内訳を見る
+                </button>
+              </div>
+            )}
           </div>
         )}
         <div className={h.dialogFoot}>

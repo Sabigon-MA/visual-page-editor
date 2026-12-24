@@ -26,9 +26,25 @@ function own(projectId: string) {
 export function resetPointData() {
   for (const u of urls.values()) if (u) URL.revokeObjectURL(u);
   urls.clear();
+  for (const k of [...scoped.keys()]) releaseHistoryScope(k);
   blobs.clear();
   views.clear();
   owner = null;
+}
+
+// 覚えている中身を読み直させる（削除・素材の修復のあと）。hash：直した素材（表示用の URL も作り直す）
+export function resetViews(hash?: AssetHash) {
+  views.clear();
+  if (!hash) return;
+  blobs.delete(hash);
+  const u = urls.get(hash);
+  if (u) URL.revokeObjectURL(u);
+  urls.delete(hash);
+  for (const m of scoped.values()) {
+    const x = m.get(hash);
+    if (x) URL.revokeObjectURL(x);
+    m.delete(hash);
+  }
 }
 
 async function read(projectId: string, info: PointInfo | PlanInfo): Promise<PointView> {
@@ -101,18 +117,46 @@ export function usePointView(projectId: string, info: PointInfo | null): PointVi
   return v && v.key === key ? v.view : null;
 }
 
-// 地点の素材の表示用 URL（hash ごとに 1 つ）
+function makeUrl(h: AssetHash): string | null {
+  const data = blobs.get(h);
+  const bytes = data ? decodeDataUrl(data) : null;
+  return bytes ? URL.createObjectURL(new Blob([bytes as BlobPart], { type: /^data:([^;,]+)/.exec(data!)?.[1] ?? 'application/octet-stream' })) : null;
+}
+
+// 地点の素材の表示用 URL（hash ごとに 1 つ。縮小表示で使い、制作物を閉じるまで残す）
 export function pointAssetUrl(state: PointState): (path: string) => string | null {
   return (path: string) => {
     const h = state.assets[path];
     if (!h) return null;
-    if (urls.has(h)) return urls.get(h)!;
-    const data = blobs.get(h);
-    const bytes = data ? decodeDataUrl(data) : null;
-    const url = bytes ? URL.createObjectURL(new Blob([bytes as BlobPart], { type: /^data:([^;,]+)/.exec(data!)?.[1] ?? 'application/octet-stream' })) : null;
-    urls.set(h, url);
-    return url;
+    if (!urls.has(h)) urls.set(h, makeUrl(h));
+    return urls.get(h)!;
   };
 }
 
-export const liveHistoryUrls = () => [...urls.values()].filter(Boolean).length;
+// 確認・比較の画面ごとの表示用 URL（hist:制作物ID:…）。画面を閉じたら releaseHistoryScope で解放する（6-17）
+const scoped = new Map<string, Map<AssetHash, string | null>>();
+export function scopedAssetUrl(state: PointState, scope: string): (path: string) => string | null {
+  return (path: string) => {
+    const h = state.assets[path];
+    if (!h) return null;
+    let m = scoped.get(scope);
+    if (!m) scoped.set(scope, (m = new Map()));
+    if (!m.has(h)) m.set(h, makeUrl(h));
+    return m.get(h)!;
+  };
+}
+
+export function releaseHistoryScope(scope: string) {
+  const m = scoped.get(scope);
+  if (!m) return;
+  for (const u of m.values()) if (u) URL.revokeObjectURL(u);
+  scoped.delete(scope);
+}
+
+// 作った表示用 URL の数（scope：確認・比較の画面の分だけ。'*'：画面の分すべて。なし：縮小表示の分）
+export function liveHistoryUrls(scope?: string): number {
+  if (scope === undefined) return [...urls.values()].filter(Boolean).length;
+  let n = 0;
+  for (const [k, m] of scoped) if (scope === '*' || k === scope) n += [...m.values()].filter(Boolean).length;
+  return n;
+}

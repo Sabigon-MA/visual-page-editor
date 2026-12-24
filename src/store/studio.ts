@@ -126,6 +126,8 @@ export interface StudioState extends Layout {
   // 編集中の案を入れ替える（切り替えのトランザクションが成功したあとだけ呼ぶ）。今の案の元に戻すの記録はしまい、切り替え先の分を出す。
   // openProject と違い、改名前の名前の整理はしない。trimmed：切り替え先の記録が上限のため一部だけ残っている
   switchPlan(a: { project: DocProject; stamp: number; from: string; to: string; epoch: number }): { trimmed: boolean };
+  // 復元が確定したあとだけ呼ぶ（段階 6-6）。前の回を閉じて新しい回を開き、その案の元に戻す・やり直すの記録を空にする
+  restoreWork(a: { project: DocProject; stamp: number; planId: string; epoch: number }): void;
   // 編集画面を閉じてホームへ（保存の確認は呼び出し側で済ませておく。saveUi.ts の leaveEditor を使う）
   closeEditor(): void;
   setPage(page: string): void;
@@ -433,6 +435,25 @@ export const useStudio = create<StudioState>()((set, get) => {
       });
       rememberWorkspace();
       return { trimmed: !!back?.trimmed };
+    },
+
+    restoreWork({ project: p, stamp, planId, epoch }) {
+      const s = get();
+      undoByPlan.delete(planId);
+      projectSaves.close(s.saveSession);
+      const session = projectSaves.open(p, { stamp });
+      const pages = pageList(p);
+      const page = p.files[s.page] !== undefined ? s.page : p.meta.lastPage && p.files[p.meta.lastPage] !== undefined ? p.meta.lastPage : (pages[0] ?? 'index.html');
+      const { errors, good } = checkAll(p.files, {});
+      const openFiles = s.openFiles.filter((f) => p.files[f] !== undefined);
+      lastKey = null;
+      set({
+        saveSession: session, saveError: null, saveRetrying: false, saveState: 'saved', hold: null, planBind: { planId, epoch },
+        project: p, page, selected: [], hover: null, past: [], future: [], editRev: s.editRev + 1, errors, good,
+        openFiles: openFiles.length ? openFiles : [page], activeFile: p.files[s.activeFile] !== undefined ? s.activeFile : page,
+        historyNote: null, editingText: null, preview: false, lastChange: null, cropping: null, altReview: null, trayAsset: null, cursor: null,
+      });
+      rememberWorkspace();
     },
 
     closeEditor() {

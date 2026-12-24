@@ -148,7 +148,7 @@ export async function switchToPlan(planId: string): Promise<boolean> {
     const { trimmed } = st().switchPlan({ project: res.project, stamp: res.project.meta.updatedAt, from: fromId, to: planId, epoch: res.head.workEpoch });
     if (hv().projectId === projectId) {
       hv().fold(planId, false); // 編集する案は、履歴マップで見失わないように開く
-      hv().set({ head: res.head, status: 'ready', sel: WORK, looking: null });
+      hv().set({ head: res.head, status: 'ready', sel: WORK, looking: null, cmp: null, tray: [] });
     }
     toast((trimmed ? `「${to.name}」に切り替えました。この案の元に戻すの記録は、一部だけ残っています` : `「${to.name}」に切り替えました。元に戻すの記録は案ごとに残ります`) + dropped);
     return true;
@@ -168,7 +168,8 @@ export async function switchToPlan(planId: string): Promise<boolean> {
 }
 
 // 地点から別案を作る（編集中の案・メイン・projects は変えない）。成功したら null、失敗したら画面に出す理由
-export async function createBranch(pointId: string, text: { name: string; memo: string }): Promise<string | null> {
+// main：新しい案をメインにもする（6-6。編集中の案は変えない。採用するのは、確かめた地点と同じ指紋の中身）
+export async function createBranch(pointId: string, text: { name: string; memo: string }, main = false): Promise<string | null> {
   const projectId = st().project?.id;
   const head = hv().head;
   if (!projectId || !head) return '制作物が開かれていません';
@@ -183,9 +184,16 @@ export async function createBranch(pointId: string, text: { name: string; memo: 
     const b = await loadBlobs(projectId, Object.values(body.state.assets));
     if (b.missing.length || b.damaged.length) return `この地点の画像のデータが${b.missing.length ? '見つからない' : '壊れている'}ため、別案を作っていません（${assetNames(body.state.assets, [...b.missing, ...b.damaged])}）。今の案と地点はそのままです`;
     const planId = newPlanId();
-    const next = await projectSaves.serialize(projectId, () => writeBranch({ projectId, expectRev: head.rev, point, plan: { id: planId, name: text.name.trim(), memo: text.memo }, now: Date.now() }));
+    let expectRev = head.rev;
+    if (main) {
+      // メインを変えるので、このタブの中身と案を確かめる（6-5.1）
+      const g = await checkTab();
+      if (!g.ok) return g.reason;
+      if (g.head) expectRev = g.head.rev;
+    }
+    const next = await projectSaves.serialize(projectId, () => writeBranch({ projectId, expectRev, point, plan: { id: planId, name: text.name.trim(), memo: text.memo }, now: Date.now(), main }));
     if (hv().projectId === projectId) hv().set({ head: next, status: 'ready', sel: planWork(planId) });
-    toast(`別案「${text.name.trim()}」を作りました。編集中の案は変わっていません`, { label: 'この案を編集する', run: () => void switchToPlan(planId), alive: () => st().project?.id === projectId && hv().head?.editingPlanId !== planId && hv().head?.plans.some((p) => p.id === planId) === true });
+    toast(main ? `新しい案「${text.name.trim()}」を作り、メインの案にしました。編集中の案は変わっていません` : `別案「${text.name.trim()}」を作りました。編集中の案は変わっていません`, { label: 'この案を編集する', run: () => void switchToPlan(planId), alive: () => st().project?.id === projectId && hv().head?.editingPlanId !== planId && hv().head?.plans.some((p) => p.id === planId) === true });
     return null;
   } catch (e) {
     if (e instanceof HistoryError) {

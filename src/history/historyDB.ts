@@ -4,7 +4,9 @@
 import type { DocProject } from '../doc/types';
 import { inTx, nextStamp, projectRange, req, STORE } from '../store/docStorage';
 import { assetHash } from './hash';
-import { addPlan, addPoint, archiveBlocked, createHead, editPlanText, editPointText, readHead, setArchived, switchHead, type HeadRead } from './head';
+import { addPlan, addPoint, archiveBlocked, createHead, editPlanText, editPointText, planDeleteBlocked, pointDeleteBlocked, readHead, removePlan, removePoint, restoreHead, setArchived, setMain, switchHead, type HeadRead } from './head';
+import { assetsSig, blobSig, recordSig } from './proof';
+import { tableOf, unusedHashes } from './reach';
 import { checkBody, dataBytes, type BodyCheck, type Prepared } from './snapshot';
 import { HISTORY_VERSION, UNBOUND, type AssetBlob, type PlanBind, type AssetHash, type HistoryHead, type PointBody, type PointInfo, type PointState, type WorkBody } from './types';
 
@@ -24,6 +26,10 @@ const MESSAGES = {
   missingBlob: '必要な画像のデータが見つからないため、操作を止めました。今の案はそのままです。',
   archived: 'しまってある案です。先に「再表示」してください',
   planTextChanged: 'ほかのタブ（または画面）で、この案の名前かメモが変わったため、変えていません。入力した内容はそのまま残っています。下に出ている最新の内容を確かめてから、もう一度「変える」を押してください',
+  adoptChanged: '確かめた中身のあとで、この案の作業が変わったため、メインにしていません（確かめたものより新しい中身を採用しないため）。もう一度確かめてください',
+  deleteChanged: '確認を開いたあとで、ほかのタブ（または画面）で制作物か履歴が変わったため、削除していません。最新の内容で、もう一度確かめてください',
+  baseChanged: '確かめたあとで、いまの作業の元になった地点が変わったため、復元していません',
+  repairChanged: '確認のあとで、この画像のデータが変わったため、直していません。もう一度お試しください',
 };
 export type HistoryProblem = keyof typeof MESSAGES;
 
@@ -203,7 +209,8 @@ async function blobsPresent(store: IDBObjectStore, projectId: string, hashes: It
 
 // 地点から別案を作る（histories・points・works・blobs を 1 つのトランザクションで）。
 // 新しい案のいまの作業は、地点の本体をそのまま写したもの（同じ指紋）。編集中の案・メイン・projects は変えない
-export async function writeBranch(a: { projectId: string; expectRev: number; point: PointInfo; plan: { id: string; name: string; memo: string }; now: number }): Promise<HistoryHead> {
+// main：新しい案をメインにもする（6-6。編集中の案は変えない）
+export async function writeBranch(a: { projectId: string; expectRev: number; point: PointInfo; plan: { id: string; name: string; memo: string }; now: number; main?: boolean }): Promise<HistoryHead> {
   const { projectId } = a;
   return inTx([STORE.histories, STORE.points, STORE.works, STORE.blobs], 'readwrite', async (tx) => {
     const head = okHead(readHead(await req(tx.objectStore(STORE.histories).get(projectId))), a.expectRev);
@@ -213,7 +220,7 @@ export async function writeBranch(a: { projectId: string; expectRev: number; poi
     await blobsPresent(tx.objectStore(STORE.blobs), projectId, Object.values(body.assets));
     const work: WorkBody = { v: HISTORY_VERSION, projectId, planId: a.plan.id, fp: body.fp, enc: body.enc, files: body.files, assets: body.assets, meta: body.meta, updatedAt: a.now, lastPage: a.point.page };
     await req(tx.objectStore(STORE.works).put(work));
-    const next = addPlan(head, { id: a.plan.id, name: a.plan.name, memo: a.plan.memo, fromPointId: a.point.id }, a.now);
+    const next = addPlan(head, { id: a.plan.id, name: a.plan.name, memo: a.plan.memo, fromPointId: a.point.id }, a.now, a.main);
     await req(tx.objectStore(STORE.histories).put(next));
     return next;
   });
@@ -290,5 +297,267 @@ export async function writePlanText(projectId: string, planId: string, text: { n
     const next = editPlanText(head, planId, text)!;
     await req(tx.objectStore(STORE.histories).put(next));
     return next;
+  });
+}
+
+// --- 段階 6-6：メイン・復元・削除・素材の修復・容量 ---
+
+// メインの案を変える（projects・histories。mainPlanId だけを書く）。
+// 採用する中身が、確かめたものと同じかを確かめる：編集中の案は保存の印（stamp）、ほかの案はその作業の日時（workUpdatedAt）
+export async function writeMain(a: { projectId: string; planId: string; expectRev: number; stamp?: number; workUpdatedAt?: number }): Promise<HistoryHead> {
+  return inTx([STORE.projects, STORE.histories], 'readwrite', async (tx) => {
+    const cur = (await req(tx.objectStore(STORE.projects).get(a.projectId))) as DocProject | undefined;
+    if (!cur) throw new HistoryError('deleted');
+    const head = okHead(readHead(await req(tx.objectStore(STORE.histories).get(a.projectId))), a.expectRev);
+    const plan = head.plans.find((p) => p.id === a.planId);
+    if (!plan) throw new HistoryError('noPlan');
+    if (plan.archived) throw new HistoryError('archived');
+    if (a.planId === head.editingPlanId) {
+      if (a.stamp !== undefined && cur.meta?.updatedAt !== a.stamp) throw new HistoryError('adoptChanged');
+    } else if (a.workUpdatedAt !== undefined && plan.workUpdatedAt !== a.workUpdatedAt) throw new HistoryError('adoptChanged');
+    const next = setMain(head, a.planId)!;
+    await req(tx.objectStore(STORE.histories).put(next));
+    return next;
+  });
+}
+
+// 復元のトランザクション 1（histories・points・blobs）：いまの作業を退避の地点として残す。
+// 書く直前の head の rev と、編集中の案が、準備したときと同じかを確かめる
+export async function writeBackup(a: { projectId: string; expectRev: number; planId: string; prepared: Prepared; info: Omit<PointInfo, 'planId' | 'parentId'>; now: number }): Promise<HistoryHead> {
+  const { projectId, prepared } = a;
+  const body: PointBody = { v: HISTORY_VERSION, projectId, id: a.info.id, fp: prepared.fp, enc: 'deflate-json', files: prepared.packed, assets: prepared.state.assets, meta: prepared.state.meta };
+  return inTx([STORE.histories, STORE.points, STORE.blobs], 'readwrite', async (tx) => {
+    const head = okHead(readHead(await req(tx.objectStore(STORE.histories).get(projectId))), a.expectRev);
+    if (head.editingPlanId !== a.planId) throw new HistoryError('planChanged');
+    const blobs = tx.objectStore(STORE.blobs);
+    const damaged: AssetHash[] = [];
+    for (const [hash, data] of prepared.blobs) {
+      const old = (await req(blobs.get([projectId, hash]))) as AssetBlob | undefined;
+      if (old === undefined) await req(blobs.put({ projectId, hash, data, bytes: dataBytes(data) } satisfies AssetBlob));
+      else if (old?.data !== data) damaged.push(hash);
+    }
+    if (damaged.length) throw new HistoryError('damagedBlob', undefined, damagedNames(prepared.state.assets, damaged));
+    await req(tx.objectStore(STORE.points).put(body));
+    const next = addPoint(head, a.info, a.now);
+    await req(tx.objectStore(STORE.histories).put(next));
+    return next;
+  });
+}
+
+// 元になった地点の本体と、それが使う素材のデータを、1 つのトランザクションで読む（段階 6-6.1）。
+// sig：読んだ記録のしるし。退避を省くときは、復元のトランザクションの中で同じかを確かめる
+async function baseRead(tx: IDBTransaction, projectId: string, pointId: string): Promise<{ raw: unknown; blobs: Map<AssetHash, AssetBlob | undefined>; sig: string }> {
+  const raw = await req(tx.objectStore(STORE.points).get([projectId, pointId]));
+  const blobs = new Map<AssetHash, AssetBlob | undefined>();
+  const t = tableOf(raw);
+  if (t) for (const h of Object.values(t)) if (typeof h === 'string' && !blobs.has(h)) blobs.set(h, (await req(tx.objectStore(STORE.blobs).get([projectId, h]))) as AssetBlob | undefined);
+  const sig = `${recordSig(raw)}#${[...blobs.keys()]
+    .sort()
+    .map((h) => blobSig(blobs.get(h)))
+    .join(',')}`;
+  return { raw, blobs, sig };
+}
+
+export async function readBaseProof(projectId: string, pointId: string) {
+  return inTx([STORE.points, STORE.blobs], 'readonly', (tx) => baseRead(tx, projectId, pointId));
+}
+
+// 復元のトランザクション 2（projects・histories）：確定する場所。
+// head の rev がトランザクション 1 のあとの値と同じで、編集中の案が対象の案で、projects の保存の印が手順 2 のときと同じかを確かめる。
+// keep：退避を省いたとき、元になった地点（本体と素材のデータ）が、確かめたときと同じであること（違えば、いまの作業が戻れなくなるので止める）。
+// 戻す中身は、id・名前・版・作成日時を今の記録に合わせる（制作物の名前は地点に入れていない）
+export async function writeRestore(a: { projectId: string; expectRev: number; planId: string; stamp: number | undefined; point: PointInfo; project: DocProject; now: number; keep?: { pointId: string; sig: string } }): Promise<{ head: HistoryHead; project: DocProject }> {
+  return inTx([STORE.projects, STORE.histories, STORE.points, STORE.blobs], 'readwrite', async (tx) => {
+    const cur = (await req(tx.objectStore(STORE.projects).get(a.projectId))) as DocProject | undefined;
+    if (!cur) throw new HistoryError('deleted');
+    if (cur.meta?.updatedAt !== a.stamp) throw new HistoryError('changed');
+    const head = okHead(readHead(await req(tx.objectStore(STORE.histories).get(a.projectId))), a.expectRev);
+    if (head.editingPlanId !== a.planId) throw new HistoryError('planChanged');
+    if (!head.points.some((p) => p.id === a.point.id && p.fp === a.point.fp)) throw new HistoryError('noPoint');
+    if (a.keep) {
+      const plan = head.plans.find((p) => p.id === a.planId);
+      if (plan?.basePointId !== a.keep.pointId) throw new HistoryError('baseChanged');
+      if ((await baseRead(tx, a.projectId, a.keep.pointId)).sig !== a.keep.sig) throw new HistoryError('baseChanged');
+    }
+    const project: DocProject = { ...a.project, id: cur.id, name: cur.name, version: cur.version, meta: { ...a.project.meta, createdAt: cur.meta.createdAt, updatedAt: nextStamp(cur.meta.updatedAt) } };
+    await req(tx.objectStore(STORE.projects).put(project));
+    const next = restoreHead(head, a.planId, a.point.id, a.now);
+    await req(tx.objectStore(STORE.histories).put(next));
+    return { head: next, project };
+  });
+}
+
+export type DeleteWhat = { kind: 'point' | 'plan'; id: string };
+export interface DeleteImpact {
+  what: DeleteWhat;
+  rev: number;
+  stamp: number | null; // 確認したときの制作物の保存の印
+  sig: string; // 確認したときの記録のしるし（地点・案の作業・素材・制作物の素材。削除のときに同じかを確かめる）
+  blocked: string | null;
+  points: PointInfo[]; // 消える地点
+  relink: number; // 1 つ前をつなぎ直す地点の数
+  freed: AssetHash[]; // 消える素材（ほかで使っていないもの）
+  freedBytes: number; // 空く量の目安（素材と地点の中身）
+  unknown: boolean; // 読めない・確かめられない地点・作業があるため、素材は消さない
+}
+
+// 削除の影響を調べるための記録を読む（読むだけのときも、書くときも、同じ読み方としるしを使う）
+async function deleteSnap(tx: IDBTransaction, projectId: string, head: HistoryHead, what: DeleteWhat) {
+  const gone = what.kind === 'point' ? head.points.filter((p) => p.id === what.id) : head.points.filter((p) => p.planId === what.id);
+  const bodies = ((await req(tx.objectStore(STORE.points).getAll(projectRange(projectId)))) as (PointBody | undefined)[]).filter((b) => b?.projectId === projectId);
+  const works = ((await req(tx.objectStore(STORE.works).getAll(projectRange(projectId)))) as (WorkBody | undefined)[]).filter((w) => w?.projectId === projectId);
+  const project = (await req(tx.objectStore(STORE.projects).get(projectId))) as DocProject | undefined;
+  const byId = new Map(bodies.map((b) => [b!.id, b]));
+  const cands: AssetHash[] = [];
+  let bodyBytes = 0;
+  const addCands = (raw: unknown) => {
+    const t = tableOf(raw);
+    if (t) for (const h of Object.values(t)) if (typeof h === 'string') cands.push(h);
+    const f = (raw as { files?: unknown } | undefined)?.files;
+    if (f instanceof Uint8Array) bodyBytes += f.length;
+  };
+  for (const p of gone) addCands(byId.get(p.id));
+  if (what.kind === 'plan') addCands(works.find((x) => x?.planId === what.id));
+  const blobs = new Map<AssetHash, AssetBlob | undefined>();
+  for (const h of new Set(cands)) blobs.set(h, (await req(tx.objectStore(STORE.blobs).get([projectId, h]))) as AssetBlob | undefined);
+  const sig = [
+    `rev=${head.rev}`,
+    `stamp=${project?.meta?.updatedAt ?? 'none'}`,
+    `assets=${assetsSig(project?.assets)}`,
+    ...bodies.map((b) => `p:${b!.id}=${recordSig(b)}`).sort(),
+    ...works.map((w) => `w:${w!.planId}=${recordSig(w)}`).sort(),
+    ...[...blobs.keys()].sort().map((h) => `b:${h}=${blobSig(blobs.get(h))}`),
+  ].join('\n');
+  return { gone, bodies, works, project, byId, cands, bodyBytes, blobs, sig };
+}
+
+// 削除の影響（確認の画面に出す）。
+// 残る地点・案の作業の素材は、形だけでなく、展開と指紋まで確かめた表だけを信じる（トランザクションの外で確かめる。
+// そのため、削除のトランザクションでは、記録のしるしが確認のときと同じかを比べる）。
+// いまの作業（projects）の素材は、保存されている中身から hash を計算する
+export async function readDeleteImpact(projectId: string, what: DeleteWhat): Promise<DeleteImpact> {
+  const snap = await inTx([STORE.projects, STORE.histories, STORE.points, STORE.works, STORE.blobs], 'readonly', async (tx) => {
+    const head = okHead(readHead(await req(tx.objectStore(STORE.histories).get(projectId))));
+    return { head, ...(await deleteSnap(tx, projectId, head, what)) };
+  });
+  const { head } = snap;
+  const blocked = what.kind === 'point' ? pointDeleteBlocked(head, what.id) : planDeleteBlocked(head, what.id);
+  const goneIds = new Set(snap.gone.map((p) => p.id));
+  const tables: (Record<string, unknown> | null)[] = [];
+  // 残る地点：本体があり、展開と指紋の確かめに通ったものだけ。通らなければ「分からない」
+  for (const p of head.points) {
+    if (goneIds.has(p.id)) continue;
+    const c = await checkBody(snap.byId.get(p.id), p.fp);
+    tables.push(c.ok ? c.state.assets : null);
+  }
+  // 残る案（編集中の案はいまの作業＝projects）：作業があり、確かめに通ったものだけ。ないときも「分からない」
+  for (const pl of head.plans) {
+    if (pl.id === head.editingPlanId || (what.kind === 'plan' && pl.id === what.id)) continue;
+    const c = await checkWork(snap.works.find((w) => w?.planId === pl.id));
+    tables.push(c.ok ? c.state.assets : null);
+  }
+  // head にない記録（どこからも使われない）も、形が読めれば、念のため使っているものとして数える
+  const known = new Set([...head.points.map((p) => `p:${p.id}`), ...head.plans.map((p) => `w:${p.id}`)]);
+  for (const b of snap.bodies) if (!known.has(`p:${b!.id}`)) {
+    const t = tableOf(b);
+    if (t) tables.push(t);
+  }
+  for (const w of snap.works) if (!known.has(`w:${w!.planId}`)) {
+    const t = tableOf(w);
+    if (t) tables.push(t);
+  }
+  const current = snap.project ? Object.values(snap.project.assets ?? {}).filter((d): d is string => typeof d === 'string') : [];
+  const currentHashes: AssetHash[] = [];
+  for (const d of current) currentHashes.push(await assetHash(d));
+  const blobData = new Map<AssetHash, string | undefined>();
+  for (const [h, b] of snap.blobs) blobData.set(h, typeof b?.data === 'string' ? b.data : undefined);
+  const r = unusedHashes({ candidates: snap.cands, tables, current, currentHashes, blobData });
+  const freed = r.unused.filter((h) => snap.blobs.get(h) !== undefined).sort();
+  const size = (h: AssetHash) => {
+    const b = snap.blobs.get(h);
+    return typeof b?.bytes === 'number' ? b.bytes : 0;
+  };
+  const relink = what.kind === 'point' ? head.points.filter((p) => p.parentId === what.id).length : 0;
+  return { what, rev: head.rev, stamp: snap.project?.meta?.updatedAt ?? null, sig: snap.sig, blocked, points: snap.gone, relink, freed, freedBytes: snap.bodyBytes + (r.unknown ? 0 : freed.reduce((a, h) => a + size(h), 0)), unknown: r.unknown };
+}
+
+// 地点・案を削除する（1 つのトランザクション）。confirmed：利用者が確かめた影響（readDeleteImpact の結果）。
+// トランザクションの中で同じ読み方をして、rev・制作物の保存の印・記録のしるしが確認のときと同じかを比べる。
+// 1 つでも違えば（ほかのタブが制作物か履歴を変えた）何も消さない。同じなら、確認で出した地点と素材だけを消す
+export async function writeDelete(projectId: string, confirmed: DeleteImpact): Promise<{ head: HistoryHead; impact: DeleteImpact }> {
+  const what = confirmed.what;
+  return inTx([STORE.projects, STORE.histories, STORE.points, STORE.works, STORE.blobs], 'readwrite', async (tx) => {
+    const r = readHead(await req(tx.objectStore(STORE.histories).get(projectId)));
+    if (r.kind !== 'ok') throw new HistoryError(r.kind === 'none' ? 'deleteChanged' : 'unreadable');
+    if (r.head.rev !== confirmed.rev) throw new HistoryError('deleteChanged');
+    const snap = await deleteSnap(tx, projectId, r.head, what);
+    if (snap.sig !== confirmed.sig || (snap.project?.meta?.updatedAt ?? null) !== confirmed.stamp) throw new HistoryError('deleteChanged');
+    const blocked = what.kind === 'point' ? pointDeleteBlocked(r.head, what.id) : planDeleteBlocked(r.head, what.id);
+    if (blocked) throw new Error(blocked);
+    const ids = snap.gone.map((p) => p.id).sort();
+    if (ids.join(',') !== confirmed.points.map((p) => p.id).sort().join(',')) throw new HistoryError('deleteChanged');
+    const next = what.kind === 'point' ? removePoint(r.head, what.id)! : removePlan(r.head, what.id)!;
+    const points = tx.objectStore(STORE.points);
+    for (const id of ids) await req(points.delete([projectId, id]));
+    if (what.kind === 'plan') await req(tx.objectStore(STORE.works).delete([projectId, what.id]));
+    if (!confirmed.unknown) for (const h of confirmed.freed) if (snap.blobs.has(h)) await req(tx.objectStore(STORE.blobs).delete([projectId, h]));
+    await req(tx.objectStore(STORE.histories).put(next));
+    return { head: next, impact: confirmed };
+  });
+}
+
+// 壊れた素材のデータを直す（blobs の data・bytes だけ）。data：修復元の中身（hash が blobs のキーと同じことを、呼ぶ側が確かめてある）。
+// broken：確認のときに読んだ、壊れた中身（そのあと変わっていたら直さない）
+export async function writeRepair(projectId: string, hash: AssetHash, data: string, broken: string): Promise<void> {
+  await inTx([STORE.blobs], 'readwrite', async (tx) => {
+    const store = tx.objectStore(STORE.blobs);
+    const b = (await req(store.get([projectId, hash]))) as AssetBlob | undefined;
+    if (!b) throw new HistoryError('missingBlob');
+    if (b.data !== broken) throw new HistoryError('repairChanged');
+    await req(store.put({ ...b, data, bytes: dataBytes(data) } satisfies AssetBlob));
+  });
+}
+
+// その素材を使う地点と案（直す前に一覧で見せる）
+export async function readBlobUsers(projectId: string, hash: AssetHash): Promise<{ points: string[]; plans: string[]; data: string | undefined }> {
+  return inTx([STORE.points, STORE.works, STORE.blobs], 'readonly', async (tx) => {
+    const bodies = (await req(tx.objectStore(STORE.points).getAll(projectRange(projectId)))) as PointBody[];
+    const works = (await req(tx.objectStore(STORE.works).getAll(projectRange(projectId)))) as WorkBody[];
+    const b = (await req(tx.objectStore(STORE.blobs).get([projectId, hash]))) as AssetBlob | undefined;
+    const uses = (t: Record<string, unknown> | null) => !!t && Object.values(t).includes(hash);
+    return { points: bodies.filter((x) => uses(tableOf(x))).map((x) => x.id), plans: works.filter((x) => uses(tableOf(x))).map((x) => x.planId), data: typeof b?.data === 'string' ? b.data : undefined };
+  });
+}
+
+export interface HistoryUsage {
+  points: number;
+  backups: number;
+  plans: number;
+  archived: number;
+  blobs: number; // 素材のデータの数（同じ中身は 1 つ）
+  blobBytes: number;
+  pointBytes: number; // 地点の中身（縮めたファイル）
+  workBytes: number; // 編集中ではない案の作業
+}
+
+// 容量の内訳（同じ素材は 1 つとして数える）
+export async function readHistoryUsage(projectId: string): Promise<HistoryUsage> {
+  return inTx([STORE.histories, STORE.points, STORE.works, STORE.blobs], 'readonly', async (tx) => {
+    const r = readHead(await req(tx.objectStore(STORE.histories).get(projectId)));
+    const head = r.kind === 'ok' ? r.head : null;
+    const bodies = (await req(tx.objectStore(STORE.points).getAll(projectRange(projectId)))) as PointBody[];
+    const works = (await req(tx.objectStore(STORE.works).getAll(projectRange(projectId)))) as WorkBody[];
+    const blobs = (await req(tx.objectStore(STORE.blobs).getAll(projectRange(projectId)))) as AssetBlob[];
+    const len = (x: { files?: unknown } | undefined) => (x?.files instanceof Uint8Array ? x.files.length : 0);
+    return {
+      points: head?.points.filter((p) => p.kind !== 'backup').length ?? bodies.length,
+      backups: head?.points.filter((p) => p.kind === 'backup').length ?? 0,
+      plans: head?.plans.length ?? 0,
+      archived: head?.plans.filter((p) => p.archived).length ?? 0,
+      blobs: blobs.length,
+      blobBytes: blobs.reduce((a, b) => a + (typeof b?.bytes === 'number' ? b.bytes : 0), 0),
+      pointBytes: bodies.reduce((a, b) => a + len(b), 0),
+      workBytes: works.reduce((a, b) => a + len(b), 0),
+    };
   });
 }

@@ -1,9 +1,9 @@
 // History（保存地点・制作案）。上部は Editor・Map と共通。配置は Map と同じ（左：制作案・探す・使用容量／中央：履歴マップ・一覧／右：詳細）。
 // 段階 6-4：保存地点の保存・名前とメモ・確認（読み取り専用）。段階 6-5：別案を作る・案の切り替え・しまう・案の名前とメモ。
-// 比較・復元・メインの変更・削除は、このあとの段階（画面では「開発中」）
+// 段階 6-6：比較（デザインとコードの違い）・メインにする・地点から新しいメイン・復元・削除・容量の内訳
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { pageLabel, pageList } from '../../../doc/types';
-import { archiveBlocked, editingPlan, mainPlan, pointsOf } from '../../../history/head';
+import { archiveBlocked, editingPlan, mainPlan, planDeleteBlocked, pointDeleteBlocked, pointsOf } from '../../../history/head';
 import { prepareSnapshot } from '../../../history/snapshot';
 import type { HistoryHead, PlanInfo, PointInfo } from '../../../history/types';
 import { isTauri } from '@tauri-apps/api/core';
@@ -16,6 +16,10 @@ import { backupWithNotice, reopenLatest, saveNow } from '../saveUi';
 import { closeLook, lookPoint, openSaveDialog, savePointBlocked, savePointText, selectItem } from './ops';
 import { planOfSel, planWork, savePlanText, setPlanArchived, switchBlocked, switchToPlan } from './planOps';
 import { PointLook } from './PointLook';
+import { CompareView } from './CompareView';
+import { closeCompare, defaultPair, openCompare, refAlive, toggleTray } from './compareOps';
+import { askMain, mainBlocked } from './adoptOps';
+import { freeSpace } from './restoreOps';
 import { HICON, longDate, planColor, PlanWorkThumb, PointThumb, shortDate, WorkThumb } from './Thumbs';
 import s from '../Studio.module.css';
 import m from '../Map/Map.module.css';
@@ -69,6 +73,21 @@ export function originText(head: HistoryHead, plan: PlanInfo): string {
 // 案のいまの作業を選ぶときの値
 const selOfPlan = (head: HistoryHead, planId: string) => (planId === head.editingPlanId ? WORK : planWork(planId));
 
+// カードを押したとき：Ctrl（Mac は ⌘）+ クリックで比較に選ぶ（4.8）。ふつうは選ぶだけ
+function pickItem(e: React.MouseEvent, id: string) {
+  if (e.ctrlKey || e.metaKey) {
+    e.preventDefault();
+    toggleTray(id);
+  } else selectItem(id);
+}
+
+// 比較に選んでいるカードの A・B の印
+function TrayTag({ id }: { id: string }) {
+  const i = useHistoryView((x) => x.tray.indexOf(id));
+  if (i < 0) return null;
+  return <span className={`${h.tag} ${h.abTag} ${h.trayTag}`}>{i === 0 ? 'A' : 'B'}（比較）</span>;
+}
+
 function PlanDot({ head, planId }: { head: HistoryHead | null; planId: string | undefined }) {
   return <span className={h.dot} style={{ background: planColor(head, planId) }} />;
 }
@@ -99,24 +118,38 @@ function HistoryToolBar() {
   const left = useHistoryView((x) => x.left);
   const right = useHistoryView((x) => x.right);
   const looking = useHistoryView((x) => x.looking);
+  const cmp = useHistoryView((x) => x.cmp);
+  const head = useHistoryView((x) => x.head);
+  const noPoint = !head?.points.length;
   return (
     <div className={m.tools}>
       <button type="button" className={s.iconBtn} aria-pressed={left} onClick={() => hv().patch({ left: !left })} title="制作案・探す・使用容量（左のパネル）を開く・閉じる" aria-label="左のパネルを開く・閉じる">
         <Icon path={HICON.panelLeft} size={16} />
       </button>
       <div className={m.tabs} role="group" aria-label="表示">
-        <button type="button" className={m.tab} aria-pressed={mode === 'map' && !looking} onClick={() => { closeLook(); hv().patch({ mode: 'map' }); }}>
+        <button type="button" className={m.tab} aria-pressed={mode === 'map' && !looking && !cmp} onClick={() => { closeCompare(); closeLook(); hv().patch({ mode: 'map' }); }}>
           <Icon path={HICON.map} size={14} /> 履歴マップ
         </button>
-        <button type="button" className={m.tab} aria-pressed={mode === 'list' && !looking} onClick={() => { closeLook(); hv().patch({ mode: 'list' }); }}>
+        <button type="button" className={m.tab} aria-pressed={mode === 'list' && !looking && !cmp} onClick={() => { closeCompare(); closeLook(); hv().patch({ mode: 'list' }); }}>
           <Icon path={HICON.list} size={14} /> 一覧
         </button>
-        <button type="button" className={m.tab} disabled title="比較は、このあとの段階で使えるようになります（開発中）">
-          <Icon path={HICON.compare} size={14} /> 比較（開発中）
+        <button
+          type="button"
+          className={m.tab}
+          aria-pressed={!!cmp}
+          title={noPoint ? '比べるには、保存地点が 1 つ以上必要です' : '2 つの案や地点を並べて、デザインとコードの違いを見ます（見るだけ）'}
+          onClick={() => {
+            if (cmp) return;
+            const pair = defaultPair();
+            if (!pair) return toast('比べるには、保存地点が 1 つ以上必要です。まず「地点を保存」で残してください');
+            void openCompare(pair[0], pair[1]);
+          }}
+        >
+          <Icon path={HICON.compare} size={14} /> 比較
         </button>
       </div>
       <span className={m.vsep} />
-      <span className={h.muted}>{looking ? '過去の地点を確認しています（読み取り専用）' : mode === 'map' ? '左から右へ時間が流れます。カードを押すと詳しい情報、2 回押すと確認' : '新しい順に並びます。行を押すと詳しい情報'}</span>
+      <span className={h.muted}>{cmp ? '2 つの案や地点を並べて見ます。比較しても内容は変わりません' : looking ? '過去の地点を確認しています（読み取り専用）' : mode === 'map' ? '左から右へ時間が流れます。カードを押すと詳しい情報、2 回押すと確認' : '新しい順に並びます。行を押すと詳しい情報'}</span>
       <span className={m.grow} />
       <button type="button" className={s.iconBtn} aria-pressed={right} onClick={() => hv().patch({ right: !right })} title="詳細（右のパネル）を開く・閉じる" aria-label="右のパネルを開く・閉じる">
         <Icon path={HICON.panelRight} size={16} />
@@ -144,6 +177,10 @@ function PlanMenu({ head, plan }: { head: HistoryHead; plan: PlanInfo }) {
   const folded = useHistoryView((x) => !!x.folded[plan.id]);
   const sw = editing ? 'いま編集している案です' : switchBlocked(plan.id);
   const arch = archiveBlocked(head, plan.id);
+  const mb = mainBlocked(plan.id);
+  const del = planDeleteBlocked(head, plan.id);
+  const mine = selOfPlan(head, plan.id);
+  const inTray = useHistoryView((x) => x.tray.includes(mine));
   const run = (f: () => void) => () => {
     setOpen(false);
     f();
@@ -168,11 +205,11 @@ function PlanMenu({ head, plan }: { head: HistoryHead; plan: PlanInfo }) {
           >
             名前とメモを変える
           </button>
-          <button type="button" role="menuitem" disabled title="メインの変更は、このあとの段階で使えるようになります（開発中）">
-            <Icon path={HICON.star} size={13} /> この案をメインにする（開発中）
+          <button type="button" role="menuitem" disabled={!!mb} title={mb ?? '代表の案（通常の書き出しで、はじめに選ばれる案）にします。編集中の案は変わりません'} onClick={run(() => askMain(plan.id))}>
+            <Icon path={HICON.star} size={13} /> この案をメインにする…
           </button>
-          <button type="button" role="menuitem" disabled title="比較は、このあとの段階で使えるようになります（開発中）">
-            <Icon path={HICON.compare} size={13} /> 比較に追加（開発中）
+          <button type="button" role="menuitem" onClick={run(() => toggleTray(mine))} title="2 つ選ぶと、比較できます（カードを Ctrl + クリックでも選べます）">
+            <Icon path={HICON.compare} size={13} /> {inTray ? '比較から外す' : '比較に追加'}
           </button>
           <button type="button" role="menuitem" title={folded ? '履歴マップで、この案の地点をカードで表示します' : '履歴マップで、この案の地点を小さな点だけにします（地点・保存データは変わりません）'} onClick={run(() => hv().fold(plan.id, !folded))}>
             {folded ? 'マップで開く' : 'マップで折りたたむ'}
@@ -180,8 +217,8 @@ function PlanMenu({ head, plan }: { head: HistoryHead; plan: PlanInfo }) {
           <button type="button" role="menuitem" disabled={!!arch} title={arch ?? '一覧と履歴マップから隠します。地点は消えません'} onClick={run(() => void setPlanArchived(plan.id, true).then((e) => e && toast(e)))}>
             しまう
           </button>
-          <button type="button" role="menuitem" disabled title="案の削除は、このあとの段階で使えるようになります（開発中）">
-            削除（開発中）
+          <button type="button" role="menuitem" disabled={!!del} title={del ?? 'この案と地点を削除します（先に影響を確かめます）'} onClick={run(() => hv().set({ delAsk: { kind: 'plan', id: plan.id } }))}>
+            削除…
           </button>
         </div>
       )}
@@ -386,8 +423,8 @@ function Capacity({ head }: { head: HistoryHead | null }) {
       <span className={h.muted}>
         このブラウザーの PageEdit 全体の使用量です。保存地点の文字 約 {Math.max(text ? 1 : 0, Math.round(text / 1024))} KB（同じ画像は 1 つだけ保存）
       </span>
-      <button type="button" className={s.btn} disabled title="容量の内訳の画面は、このあとの段階で使えるようになります（開発中）">
-        容量の内訳を見る（開発中）
+      <button type="button" className={s.btn} onClick={() => hv().set({ capOpen: true })}>
+        容量の内訳を見る
       </button>
     </div>
   );
@@ -401,7 +438,7 @@ function PointCard({ head, p, selected }: { head: HistoryHead; p: PointInfo; sel
       id={`hp-${p.id}`}
       className={h.pcard}
       aria-selected={selected}
-      onClick={() => selectItem(p.id)}
+      onClick={(e) => pickItem(e, p.id)}
       onDoubleClick={() => lookPoint(p.id)}
       onKeyDown={(e) => e.key === 'Enter' && e.shiftKey && lookPoint(p.id)}
       title={`${p.name}（${longDate(p.createdAt)}）${p.memo ? `\n${p.memo}` : ''}${forks.length ? `\nここから分かれた案：${forks.map((x) => x.name).join('、')}` : ''}\n2 回押すと確認（見るだけ）`}
@@ -409,6 +446,7 @@ function PointCard({ head, p, selected }: { head: HistoryHead; p: PointInfo; sel
       <div className={h.pcardThumb}>
         <PointThumb projectId={head.projectId} info={p} />
         {selected && <span className={`${h.tag} ${h.selTag}`}>● 選択中</span>}
+        <TrayTag id={p.id} />
         {forks.length > 0 && (
           <span className={`${h.tag} ${h.forkTag}`}>
             <Icon path={HICON.branch} size={10} /> 分かれ目 {forks.length}
@@ -434,10 +472,11 @@ function WorkCard({ head, selected, same }: { head: HistoryHead | null; selected
   const plan = head ? editingPlan(head) : null;
   const page = useStudio((x) => x.page);
   return (
-    <button type="button" id={`hp-${WORK}`} className={`${h.pcard} ${h.work}`} aria-selected={selected} onClick={() => selectItem(WORK)} onDoubleClick={() => st().setWorkspace('editor')} title="いまの作業（自動保存）。2 回押すと Editor で開きます">
+    <button type="button" id={`hp-${WORK}`} className={`${h.pcard} ${h.work}`} aria-selected={selected} onClick={(e) => pickItem(e, WORK)} onDoubleClick={() => st().setWorkspace('editor')} title="いまの作業（自動保存）。2 回押すと Editor で開きます。Ctrl + クリックで比較に選びます">
       <div className={h.pcardThumb}>
         <WorkThumb page={page} />
         {selected && <span className={`${h.tag} ${h.selTag}`}>● 選択中</span>}
+        <TrayTag id={WORK} />
       </div>
       <div className={h.pcardInfo}>
         <span className={h.pcardName}>
@@ -457,10 +496,11 @@ function WorkCard({ head, selected, same }: { head: HistoryHead | null; selected
 function PlanWorkCard({ head, plan, selected }: { head: HistoryHead; plan: PlanInfo; selected: boolean }) {
   const id = planWork(plan.id);
   return (
-    <button type="button" id={`hp-${id}`} className={`${h.pcard} ${h.work} ${h.idleWork}`} aria-selected={selected} onClick={() => selectItem(id)} title={`「${plan.name}」のいまの作業（編集していない案）。編集するときは、右の「この案に切り替えて編集する」を押します`}>
+    <button type="button" id={`hp-${id}`} className={`${h.pcard} ${h.work} ${h.idleWork}`} aria-selected={selected} onClick={(e) => pickItem(e, id)} title={`「${plan.name}」のいまの作業（編集していない案）。編集するときは、右の「この案に切り替えて編集する」を押します。Ctrl + クリックで比較に選びます`}>
       <div className={h.pcardThumb}>
         <PlanWorkThumb projectId={head.projectId} plan={plan} />
         {selected && <span className={`${h.tag} ${h.selTag}`}>● 選択中</span>}
+        <TrayTag id={id} />
       </div>
       <div className={h.pcardInfo}>
         <span className={h.pcardName}>
@@ -916,8 +956,11 @@ function PlanDetail({ head, plan }: { head: HistoryHead; plan: PlanInfo }) {
           <button type="button" className={s.btn} disabled={!!arch} title={arch ?? '一覧と履歴マップから隠します。地点は消えません'} onClick={() => void setPlanArchived(plan.id, true).then((e) => e && toast(e))}>
             この案をしまう
           </button>
-          <button type="button" className={s.btn} disabled title="比較は、このあとの段階で使えるようになります（開発中）">
-            <Icon path={HICON.compare} size={13} /> 編集中の案と比較（開発中）
+          <button type="button" className={s.btn} onClick={() => void openCompare(planWork(plan.id), WORK)} title="この案のいまの作業と、編集中の案のいまの作業を並べて見ます（見るだけ）">
+            <Icon path={HICON.compare} size={13} /> 編集中の案と比較
+          </button>
+          <button type="button" className={s.btn} disabled={!!mainBlocked(plan.id)} title={mainBlocked(plan.id) ?? 'この案を代表の案にします。編集中の案は変わりません'} onClick={() => askMain(plan.id)}>
+            <Icon path={HICON.star} size={13} /> この案をメインにする…
           </button>
         </div>
         <div className={h.explain}>
@@ -980,9 +1023,21 @@ function WorkDetail({ head, same }: { head: HistoryHead | null; same: WorkSame }
           <button type="button" className={s.btn} onClick={() => st().setWorkspace('editor')}>
             <Icon path={HICON.pencil} size={13} /> Editor で開く
           </button>
-          <button type="button" className={s.btn} disabled title="比較は、このあとの段階で使えるようになります（開発中）">
-            <Icon path={HICON.compare} size={13} /> ほかの案と比較（開発中）
-          </button>
+          {head && (() => {
+            const other = head.mainPlanId !== head.editingPlanId ? head.mainPlanId : visiblePlans(head).find((x) => x.id !== head.editingPlanId)?.id;
+            const latest = plan?.basePointId && head.points.some((x) => x.id === plan.basePointId) ? plan.basePointId : null;
+            const ref = other && refAlive(`work:${other}`) ? `work:${other}` : latest;
+            return (
+              <button type="button" className={s.btn} disabled={!ref} title={ref ? (other ? 'ほかの案のいまの作業と並べて見ます（見るだけ）' : '最後に保存した地点と並べて見ます（見るだけ）') : '比べるには、保存地点が 1 つ以上必要です'} onClick={() => ref && void openCompare(ref, WORK)}>
+                <Icon path={HICON.compare} size={13} /> {other ? 'ほかの案と比較' : '最後の地点と比較'}
+              </button>
+            );
+          })()}
+          {head && plan && head.mainPlanId !== plan.id && (
+            <button type="button" className={s.btn} disabled={!!mainBlocked(plan.id)} title={mainBlocked(plan.id) ?? 'この案を代表の案にします'} onClick={() => askMain(plan.id)}>
+              <Icon path={HICON.star} size={13} /> この案をメインにする…
+            </button>
+          )}
         </div>
         <div className={h.explain}>
           <b>自動保存</b>は作業中の内容を守るだけで、履歴マップのカードは増えません。<b>元に戻す</b>はこの案の直前の操作を戻します。あとで確認できる印を残すときは<b>地点を保存</b>を使います。
@@ -1131,17 +1186,20 @@ function PointDetail({ head, p }: { head: HistoryHead; p: PointInfo }) {
           <button type="button" className={s.btn} onClick={() => lookPoint(p.id)}>
             <Icon path={HICON.eye} size={13} /> この地点を確認する（見るだけ）
           </button>
-          <button type="button" className={s.btn} disabled title="比較は、このあとの段階で使えるようになります（開発中）">
-            <Icon path={HICON.compare} size={13} /> 「{plan?.name}」のいまの作業と比較（開発中）
+          <button type="button" className={s.btn} onClick={() => void openCompare(p.id, p.planId === head.editingPlanId ? WORK : planWork(p.planId))} title="この地点と、その案のいまの作業を並べて見ます（見るだけ）">
+            <Icon path={HICON.compare} size={13} /> 「{plan?.name}」のいまの作業と比較
           </button>
           <button type="button" className={s.btn} onClick={() => hv().set({ branchFrom: p.id })} title="この地点と同じ中身で、新しい案を作ります。元の案・地点・編集中の案は変わりません">
             <Icon path={HICON.branch} size={13} /> この地点から別案を作る…
           </button>
-          <button type="button" className={s.btn} disabled title="メインの変更は、このあとの段階で使えるようになります（開発中）">
-            <Icon path={HICON.star} size={13} /> この地点から新しい案を作ってメインにする…（開発中）
+          <button type="button" className={s.btn} onClick={() => hv().set({ branchFrom: p.id, branchMain: true })} title="この地点と同じ中身で新しい案を作り、メインにします。編集中の案は変わりません">
+            <Icon path={HICON.star} size={13} /> この地点から新しい案を作ってメインにする…
           </button>
-          <button type="button" className={s.btn} disabled title="復元は、このあとの段階で使えるようになります（開発中）">
-            <Icon path={HICON.restore} size={13} /> この地点に復元…（開発中）
+          <button type="button" className={s.btn} onClick={() => hv().set({ restoreAsk: p.id })} title={p.planId === head.editingPlanId ? '編集中の案の作業を、この地点の状態に戻します（先に確認を出します）' : `先に「${plan?.name ?? ''}」に切り替えてから、復元します`}>
+            <Icon path={HICON.restore} size={13} /> この地点に復元…
+          </button>
+          <button type="button" className={s.btn} disabled={!!pointDeleteBlocked(head, p.id)} title={pointDeleteBlocked(head, p.id) ?? 'この地点を削除します（先に、空く容量とつなぎ直しを確かめます）'} onClick={() => hv().set({ delAsk: { kind: 'point', id: p.id } })}>
+            この地点を削除…
           </button>
         </div>
       </div>
@@ -1160,15 +1218,29 @@ function HistoryStatus() {
   const main = head ? mainPlan(head) : null;
   const other = head && planOfSel(sel) ? head.plans.find((p) => p.id === planOfSel(sel)) : null;
   const lookP = looking && head ? head.points.find((p) => p.id === looking) : null;
+  const cmp = useHistoryView((x) => x.cmp);
+  const refName = (r: string) => {
+    if (!head) return '';
+    if (r === WORK) return `${editingPlan(head).name}・いまの作業`;
+    const pl = planOfSel(r);
+    if (pl) return `${head.plans.find((x) => x.id === pl)?.name ?? ''}・いまの作業`;
+    return head.points.find((x) => x.id === r)?.name ?? '';
+  };
   return (
     <footer className={s.status}>
       <span className={m.viewName}>
-        History・<b>{looking ? '確認' : mode === 'map' ? '履歴マップ' : '一覧'}</b>
+        History・<b>{cmp ? '比較' : looking ? '確認' : mode === 'map' ? '履歴マップ' : '一覧'}</b>
       </span>
+      {cmp ? (
+        <span>
+          A {refName(cmp.a)}　B {refName(cmp.b)}
+        </span>
+      ) : (
       <span aria-live="polite">
         {lookP ? `確認中：${lookP.name}（${head?.plans.find((x) => x.id === lookP.planId)?.name ?? ''}・${shortDate(lookP.createdAt)}）` : point ? `選択中：${point.name}（${head?.plans.find((x) => x.id === point.planId)?.name ?? ''}・${shortDate(point.createdAt)}）` : other ? `選択中：${other.name}のいまの作業（編集していない案）` : `選択中：${plan?.name ?? 'メインの案'}のいまの作業`}
       </span>
-      {looking && (
+      )}
+      {(looking || cmp) && (
         <span className={`${h.tag} ${h.ro}`}>
           <Icon path={HICON.lock} size={10} /> 読み取り専用：見ているだけで、制作物は変わりません
         </span>
@@ -1190,7 +1262,7 @@ function useHistoryShortcuts() {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const s0 = st();
-      if (s0.screen !== 'editor' || s0.workspace !== 'history' || hv().dialog || hv().branchFrom || hv().exportOpen) return;
+      if (s0.screen !== 'editor' || s0.workspace !== 'history' || hv().dialog || hv().branchFrom || hv().exportOpen || hv().mainAsk || hv().restoreAsk || hv().delAsk || hv().capOpen) return;
       const t = e.target as HTMLElement | null;
       const typing = !!t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT' || t.isContentEditable);
       const mod = e.ctrlKey || e.metaKey;
@@ -1204,6 +1276,12 @@ function useHistoryShortcuts() {
       if (mod && k === 's') {
         e.preventDefault();
         void saveNow();
+        return;
+      }
+      if (hv().cmp) return; // 比較の画面のキーは、比較の画面で扱う
+      if (e.key === 'Escape' && hv().tray.length && !hv().looking) {
+        e.preventDefault();
+        hv().set({ tray: [] });
         return;
       }
       if (e.key === 'Escape' && hv().looking) {
@@ -1222,6 +1300,51 @@ function useHistoryShortcuts() {
   }, []);
 }
 
+// 2 つ選んで比較（4.8）の受け皿
+function CompareTray({ head }: { head: HistoryHead | null }) {
+  const tray = useHistoryView((x) => x.tray);
+  if (!head || !tray.length) return null;
+  const name = (r: string) => {
+    if (r === WORK) return `${editingPlan(head).name}・いまの作業`;
+    const pl = planOfSel(r);
+    if (pl) return `${head.plans.find((x) => x.id === pl)?.name ?? ''}・いまの作業`;
+    return head.points.find((x) => x.id === r)?.name ?? '';
+  };
+  return (
+    <div className={h.ctray} role="region" aria-label="比較するもの">
+      <span className={h.muted}>
+        <Icon path={HICON.compare} size={13} /> 比較
+      </span>
+      {[0, 1].map((i) => (
+        <span key={i} className={h.trayChip}>
+          <span className={`${h.tag} ${h.abTag}`}>{i === 0 ? 'A' : 'B'}</span>
+          {tray[i] ? name(tray[i]) : <span className={h.muted}>カードを Ctrl + クリックで選ぶ</span>}
+        </span>
+      ))}
+      <button type="button" className={`${s.btn} ${s.primary}`} disabled={tray.length < 2} onClick={() => void openCompare(tray[0], tray[1])}>
+        比較する
+      </button>
+      <button type="button" className={s.btn} onClick={() => hv().set({ tray: [] })}>
+        やめる
+      </button>
+    </div>
+  );
+}
+
+// 保存先の空きが少ない（使用量が 9 割を超えた）とき、その目安の文
+function useLowSpace(): string | null {
+  const n = useHistoryView((x) => x.head?.rev ?? 0);
+  const [low, setLow] = useState<string | null>(null);
+  useEffect(() => {
+    let live = true;
+    void freeSpace().then((e) => live && setLow(e && e.usage / e.quota >= 0.9 ? `使用 ${(e.usage / 1024 / 1024).toFixed(0)} MB / ${(e.quota / 1024 / 1024).toFixed(0)} MB` : null));
+    return () => {
+      live = false;
+    };
+  }, [n]);
+  return low;
+}
+
 export function HistoryWorkspace() {
   const project = useStudio((x) => x.project)!;
   const status = useHistoryView((x) => x.status);
@@ -1232,7 +1355,9 @@ export function HistoryWorkspace() {
   const right = useHistoryView((x) => x.right);
   const looking = useHistoryView((x) => x.looking);
   const stale = useHistoryView((x) => x.stale);
+  const cmp = useHistoryView((x) => x.cmp);
   const same = useWorkSame(head);
+  const low = useLowSpace();
   useHistoryShortcuts();
   useEffect(() => {
     void hv().load(project.id);
@@ -1261,8 +1386,20 @@ export function HistoryWorkspace() {
       <TopBar />
       <HistoryToolBar />
       <div className={m.body}>
-        {left && <LeftPanel />}
+        {left && !cmp?.wide && <LeftPanel />}
+        {cmp && status === 'ready' && head ? (
+          <CompareView projectId={project.id} head={head} />
+        ) : (
+        <>
         <section className={h.center} aria-label="履歴">
+          {low && status === 'ready' && (
+            <div className={h.lowBar} role="alert">
+              <span>⚠ 保存先（このブラウザー）の空きが少なくなっています（{low}）。地点の保存と、退避が必要な復元は、空きが足りないと止まります。</span>
+              <button type="button" className={s.btn} onClick={() => hv().set({ capOpen: true })}>
+                容量の内訳を見る
+              </button>
+            </div>
+          )}
           {stale !== null && status === 'ready' && (
             // ほかのタブで案が切り替わった：このタブの中身は古い（画面の案の名前は、このタブの中身の案のまま）
             <div className={h.staleBar} role="alert">
@@ -1278,9 +1415,12 @@ export function HistoryWorkspace() {
             </div>
           )}
           {center}
+          {!looking && status === 'ready' && <CompareTray head={head} />}
           {looking && status === 'ready' && <PointLook key={looking} projectId={project.id} id={looking} />}
         </section>
         {right && <RightPanel same={same} />}
+        </>
+        )}
       </div>
       <HistoryStatus />
     </div>

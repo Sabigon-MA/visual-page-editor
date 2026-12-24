@@ -1,10 +1,12 @@
-// この地点から別案を作るダイアログ（元の案・地点・編集中の案は変わらない。作っても切り替えない）
+// この地点から別案を作るダイアログ（元の案・地点・編集中の案は変わらない。作っても切り替えない）。
+// branchMain のときは「この地点から新しい案を作ってメインにする」（7 章。編集中の案は変えない）
 import { useEffect, useRef, useState } from 'react';
-import { editingPlan } from '../../../history/head';
+import { editingPlan, mainPlan, pointsOf } from '../../../history/head';
 import type { HistoryHead, PointInfo } from '../../../history/types';
 import { useHistoryView } from '../../../store/historyView';
 import { Icon } from '../../common/Fields';
 import { createBranch } from './planOps';
+import { PlanWork } from './MainDialog';
 import { HICON, longDate, PointThumb } from './Thumbs';
 import s from '../Studio.module.css';
 import m from '../Map/Map.module.css';
@@ -15,12 +17,13 @@ const hv = () => useHistoryView.getState();
 export function BranchDialog() {
   const head = useHistoryView((x) => x.head);
   const from = useHistoryView((x) => x.branchFrom);
+  const main = useHistoryView((x) => x.branchMain);
   const p = head?.points.find((x) => x.id === from);
   if (!head || !p) return null;
-  return <BranchForm key={p.id} head={head} p={p} />;
+  return <BranchForm key={`${p.id}:${main}`} head={head} p={p} main={main} />;
 }
 
-function BranchForm({ head, p }: { head: HistoryHead; p: PointInfo }) {
+function BranchForm({ head, p, main }: { head: HistoryHead; p: PointInfo; main: boolean }) {
   const plan = head.plans.find((x) => x.id === p.planId);
   const editing = editingPlan(head);
   const [name, setName] = useState(`「${p.name}」からの案`);
@@ -29,14 +32,17 @@ function BranchForm({ head, p }: { head: HistoryHead; p: PointInfo }) {
   const [error, setError] = useState('');
   const nameRef = useRef<HTMLInputElement>(null);
   const close = () => {
-    if (!busy) hv().set({ branchFrom: null });
+    if (!busy) hv().set({ branchFrom: null, branchMain: false });
   };
+  const curMain = mainPlan(head);
+  const later = pointsOf(head, p.planId).filter((x) => x.createdAt > p.createdAt).length;
+  const title = main ? 'この地点から新しい案を作ってメインにする' : 'この地点から別案を作る';
   useEffect(() => {
     nameRef.current?.select();
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
         e.stopPropagation();
-        hv().set({ branchFrom: null });
+        hv().set({ branchFrom: null, branchMain: false });
       }
     };
     document.addEventListener('keydown', onKey, true);
@@ -46,10 +52,10 @@ function BranchForm({ head, p }: { head: HistoryHead; p: PointInfo }) {
     if (!name.trim()) return setError('案の名前を入れてください');
     setError('');
     setBusy(true);
-    const err = await createBranch(p.id, { name: name.trim(), memo });
+    const err = await createBranch(p.id, { name: name.trim(), memo }, main);
     setBusy(false);
     if (err) setError(err);
-    else hv().set({ branchFrom: null });
+    else hv().set({ branchFrom: null, branchMain: false });
   };
   return (
     <div className={`${s.studio} ${h.overlay}`} style={{ background: 'rgba(20, 16, 60, 0.32)', flexDirection: 'row', alignItems: 'center', justifyContent: 'center', zIndex: 200 }} onMouseDown={(e) => e.target === e.currentTarget && close()}>
@@ -57,14 +63,14 @@ function BranchForm({ head, p }: { head: HistoryHead; p: PointInfo }) {
         className={h.dialog}
         role="dialog"
         aria-modal="true"
-        aria-label="この地点から別案を作る"
+        aria-label={title}
         onSubmit={(e) => {
           e.preventDefault();
           void submit();
         }}
       >
-        <h2>この地点から別案を作る</h2>
-        <p className={h.dialogLead}>地点「{p.name}」と同じ中身で、新しい案を始めます。元の案で続けながら、別の方向を試せます。</p>
+        <h2>{title}</h2>
+        <p className={h.dialogLead}>{main ? `地点「${p.name}」と同じ中身で新しい案を作り、それをメインの案（この制作物の代表）にします。` : `地点「${p.name}」と同じ中身で、新しい案を始めます。元の案で続けながら、別の方向を試せます。`}</p>
         <label className={m.field}>
           <b style={{ color: 'var(--s-text)' }}>新しい案の名前</b>
           <input ref={nameRef} value={name} onChange={(e) => setName(e.target.value)} maxLength={60} data-autofocus />
@@ -73,6 +79,27 @@ function BranchForm({ head, p }: { head: HistoryHead; p: PointInfo }) {
           <b style={{ color: 'var(--s-text)' }}>メモ（なくてもかまいません）</b>
           <textarea value={memo} onChange={(e) => setMemo(e.target.value)} placeholder="この案で何を試すかなど" style={{ minHeight: 56 }} />
         </label>
+        {main && (
+          <div className={h.pair}>
+            <figure>
+              <div className={h.pairThumb}>
+                <PlanWork head={head} plan={curMain} />
+              </div>
+              <figcaption>
+                今のメイン：<b>{curMain.name}</b>（いまの作業）
+              </figcaption>
+            </figure>
+            <span className={h.pairArrow}>→</span>
+            <figure>
+              <div className={h.pairThumb}>
+                <PointThumb projectId={head.projectId} info={p} />
+              </div>
+              <figcaption>
+                新しいメイン：地点「<b>{p.name}</b>」と同じ中身
+              </figcaption>
+            </figure>
+          </div>
+        )}
         <div className={h.summary}>
           <div className={h.thumbBox}>
             <PointThumb projectId={head.projectId} info={p} />
@@ -90,8 +117,14 @@ function BranchForm({ head, p }: { head: HistoryHead; p: PointInfo }) {
         </div>
         <div className={h.boxes}>
           <div>
-            <b>元の案と地点</b>何も変わりません
+            <b>元の案と地点</b>
+            {main ? `「${plan?.name ?? ''}」と、この地点のあとの地点 ${later} 件は、そのまま残ります` : '何も変わりません'}
           </div>
+          {main && (
+            <div>
+              <b>今のメイン</b>「{curMain.name}」は、メインではない案として残ります
+            </div>
+          )}
           <div>
             <b>編集中の案</b>「{editing.name}」のままです。作ったあとで切り替えられます
           </div>
@@ -109,7 +142,7 @@ function BranchForm({ head, p }: { head: HistoryHead; p: PointInfo }) {
             やめる
           </button>
           <button type="submit" className={`${s.btn} ${s.primary}`} disabled={busy} data-primary>
-            <Icon path={HICON.branch} size={13} /> {busy ? '作っています…' : '別案を作る'}
+            <Icon path={main ? HICON.star : HICON.branch} size={13} /> {busy ? '作っています…' : main ? '新しい案を作ってメインにする' : '別案を作る'}
           </button>
         </div>
       </form>

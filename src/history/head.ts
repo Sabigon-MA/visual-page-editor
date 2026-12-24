@@ -51,9 +51,10 @@ export function editPointText(h: HistoryHead, id: string, text: { name: string; 
 }
 
 // 地点から別案を作る（分かれ目＝その地点。編集中の案とメインは変えない）
-export function addPlan(h: HistoryHead, plan: { id: string; name: string; memo: string; fromPointId: string }, now: number): HistoryHead {
+// main：新しい案をメインにする（地点から新しい案を作ってメインにする。編集中の案は変えない）
+export function addPlan(h: HistoryHead, plan: { id: string; name: string; memo: string; fromPointId: string }, now: number, main = false): HistoryHead {
   const info: PlanInfo = { id: plan.id, name: plan.name.trim() || '新しい案', memo: plan.memo, createdAt: now, fromPointId: plan.fromPointId, basePointId: plan.fromPointId, archived: false, workUpdatedAt: now };
-  return { ...h, rev: h.rev + 1, plans: [...h.plans, info] };
+  return { ...h, rev: h.rev + 1, plans: [...h.plans, info], ...(main ? { mainPlanId: plan.id } : {}) };
 }
 
 // 編集中の案を切り替える（回を必ず変える：日時ではなく 1 つ増やす）
@@ -79,4 +80,55 @@ export function setArchived(h: HistoryHead, planId: string, archived: boolean, n
 export function editPlanText(h: HistoryHead, id: string, text: { name: string; memo: string }): HistoryHead | null {
   if (!h.plans.some((p) => p.id === id)) return null;
   return { ...h, rev: h.rev + 1, plans: h.plans.map((p) => (p.id === id ? { ...p, name: text.name.trim() || p.name, memo: text.memo } : p)) };
+}
+
+// --- 段階 6-6：メイン・復元・削除 ---
+
+// メインにする案を変える（mainPlanId だけ。編集中の案・ファイル・地点は変えない）
+export function setMain(h: HistoryHead, planId: string): HistoryHead | null {
+  const p = h.plans.find((x) => x.id === planId);
+  if (!p || p.archived) return null;
+  return { ...h, rev: h.rev + 1, mainPlanId: planId };
+}
+
+// 復元が確定したときの head：回を変え、その案の元にした地点を戻した地点にする
+export function restoreHead(h: HistoryHead, planId: string, pointId: string, now: number): HistoryHead {
+  return { ...h, rev: h.rev + 1, workEpoch: h.workEpoch + 1, plans: h.plans.map((p) => (p.id === planId ? { ...p, basePointId: pointId, workUpdatedAt: now } : p)) };
+}
+
+// 地点を削除できない理由（できるなら null）。分かれ目の地点は消せない（分かれた案の元が分からなくなる）
+export function pointDeleteBlocked(h: HistoryHead, pointId: string): string | null {
+  if (!h.points.some((p) => p.id === pointId)) return 'この保存地点が見つかりません';
+  const forks = h.plans.filter((p) => p.fromPointId === pointId);
+  if (forks.length) return `この地点から分かれた案（${forks.map((p) => `「${p.name}」`).join('・')}）があるため、削除できません`;
+  return null;
+}
+
+// 地点を消した head：このあとの地点の 1 つ前を、消した地点の 1 つ前につなぎ直す。元にした地点だったら、元は分からない（null）にする
+export function removePoint(h: HistoryHead, pointId: string): HistoryHead | null {
+  if (pointDeleteBlocked(h, pointId)) return null;
+  const gone = h.points.find((p) => p.id === pointId)!;
+  return {
+    ...h,
+    rev: h.rev + 1,
+    points: h.points.filter((p) => p.id !== pointId).map((p) => (p.parentId === pointId ? { ...p, parentId: gone.parentId } : p)),
+    plans: h.plans.map((p) => (p.basePointId === pointId ? { ...p, basePointId: null } : p)),
+  };
+}
+
+// 案を削除できない理由（できるなら null）
+export function planDeleteBlocked(h: HistoryHead, planId: string): string | null {
+  const plan = h.plans.find((p) => p.id === planId);
+  if (!plan) return 'この制作案が見つかりません';
+  if (planId === h.mainPlanId) return 'メインの案は削除できません。先にほかの案をメインにしてください';
+  if (planId === h.editingPlanId) return '編集中の案は削除できません。先にほかの案に切り替えてください';
+  const mine = new Set(h.points.filter((p) => p.planId === planId).map((p) => p.id));
+  const forks = h.plans.filter((p) => p.id !== planId && p.fromPointId && mine.has(p.fromPointId));
+  if (forks.length) return `この案の地点から分かれた案（${forks.map((p) => `「${p.name}」`).join('・')}）があるため、削除できません。しまうことはできます`;
+  return null;
+}
+
+export function removePlan(h: HistoryHead, planId: string): HistoryHead | null {
+  if (planDeleteBlocked(h, planId)) return null;
+  return { ...h, rev: h.rev + 1, plans: h.plans.filter((p) => p.id !== planId), points: h.points.filter((p) => p.planId !== planId) };
 }

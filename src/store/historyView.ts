@@ -15,6 +15,20 @@ export type PointKindFilter = 'all' | 'normal' | 'backup';
 
 export const WORK = 'work'; // 選択：いまの作業
 
+export interface CompareSel {
+  a: string;
+  b: string;
+  back: string | null;
+  wide?: boolean; // 左右のパネルを閉じて広く表示
+  autoLeft?: boolean; // 狭い画面のため、比較を開いたときに左のパネルを閉じた（閉じたら戻す）
+}
+// メインにする案と、確認で見せた中身（採用する中身が、見せたものより新しくならないように）
+export interface MainAsk {
+  planId: string;
+  stamp?: number; // 編集中の案：いまの作業の保存の印
+  workUpdatedAt?: number; // 編集中ではない案：その案の作業の日時
+}
+
 interface HistoryViewState {
   projectId: string | null;
   status: HistoryStatus;
@@ -35,6 +49,14 @@ interface HistoryViewState {
   exportOpen: boolean; // 書き出す案を選ぶダイアログ
   planEdit: string | null; // 名前とメモを変え始める案（左のメニューから）
   saving: boolean;
+  // 比較（段階 6-6）。a・b：比べるもの（WORK・'work:案の ID'・地点の ID）。back：比較の前に確認していた地点（閉じたら戻る）
+  cmp: CompareSel | null;
+  tray: string[]; // 履歴マップで比較に選んだもの（2 つまで）
+  branchMain: boolean; // 別案を作るダイアログを「新しい案を作ってメインにする」で開いた
+  mainAsk: MainAsk | null; // メインにする確認
+  restoreAsk: string | null; // 復元の確認（地点の ID）
+  delAsk: { kind: 'point' | 'plan'; id: string } | null; // 削除の確認
+  capOpen: boolean; // 容量の内訳
   // 履歴マップで折りたたんでいる案（画面の中だけ。保存データ・元に戻すの記録には入れない。別の制作物を開いたら戻す）
   folded: Record<string, true>;
   focusSeq: number; // 増えたら検索の欄へ
@@ -56,6 +78,9 @@ function readPrefs(): Partial<Pick<HistoryViewState, 'mode' | 'left' | 'right'>>
 }
 
 let loadSeq = 0;
+
+// 比較・確認のダイアログを閉じた状態（別の制作物を開いたとき）
+export const CLOSED = { cmp: null, tray: [], branchMain: false, mainAsk: null, restoreAsk: null, delAsk: null, capOpen: false } satisfies Partial<HistoryViewState>;
 
 // 選択が今の履歴にあるか（なければ、いまの作業に戻す）。'work:案の ID'：編集中ではない案のいまの作業
 function validSel(head: HistoryHead | null, sel: string): string {
@@ -88,6 +113,13 @@ export const useHistoryView = create<HistoryViewState>()((set, get) => ({
   exportOpen: false,
   planEdit: null,
   saving: false,
+  cmp: null,
+  tray: [],
+  branchMain: false,
+  mainAsk: null,
+  restoreAsk: null,
+  delAsk: null,
+  capOpen: false,
   folded: {},
   focusSeq: 0,
   async load(projectId, force = false) {
@@ -95,7 +127,7 @@ export const useHistoryView = create<HistoryViewState>()((set, get) => ({
     if (!force && s.projectId === projectId && s.status !== 'idle' && s.status !== 'error') return;
     const seq = ++loadSeq;
     const fresh = s.projectId !== projectId;
-    set({ projectId, status: 'loading', reason: '', ...(fresh ? { head: null, stale: null, staleId: null, sel: WORK, q: '', looking: null, dialog: false, branchFrom: null, exportOpen: false, saving: false, folded: {} } : {}) });
+    set({ projectId, status: 'loading', reason: '', ...(fresh ? { head: null, stale: null, staleId: null, sel: WORK, q: '', looking: null, dialog: false, branchFrom: null, exportOpen: false, saving: false, folded: {}, ...CLOSED } : {}) });
     if (!hashAvailable()) {
       set({ status: 'unavailable', reason: 'このブラウザー（または開き方）では、保存地点を使えません。https で開くか、デスクトップ版を使ってください。編集と自動保存はこれまでどおり使えます' });
       return;
@@ -144,5 +176,5 @@ export const useHistoryView = create<HistoryViewState>()((set, get) => ({
 // 制作物を閉じた・別の制作物を開いたとき
 export function resetHistoryView() {
   loadSeq++;
-  useHistoryView.setState({ projectId: null, status: 'idle', reason: '', head: null, stale: null, staleId: null, sel: WORK, q: '', looking: null, dialog: false, branchFrom: null, exportOpen: false, saving: false, folded: {} });
+  useHistoryView.setState({ projectId: null, status: 'idle', reason: '', head: null, stale: null, staleId: null, sel: WORK, q: '', looking: null, dialog: false, branchFrom: null, exportOpen: false, saving: false, folded: {}, ...CLOSED });
 }

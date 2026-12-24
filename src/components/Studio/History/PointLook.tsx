@@ -9,7 +9,11 @@ import { useHistoryView } from '../../../store/historyView';
 import { Icon } from '../../common/Fields';
 import { dataBytes } from '../../../history/snapshot';
 import { closeLook } from './ops';
-import { pointAssetUrl, usePointView } from './pointData';
+import { openCompare } from './compareOps';
+import { planWork } from './planOps';
+import { RepairDialog } from './ManageDialogs';
+import { WORK } from '../../../store/historyView';
+import { releaseHistoryScope, scopedAssetUrl, usePointView } from './pointData';
 import { HICON, longDate } from './Thumbs';
 import s from '../Studio.module.css';
 import m from '../Map/Map.module.css';
@@ -37,6 +41,10 @@ export function PointLook({ projectId, id }: { projectId: string; id: string }) 
   const [device, setDevice] = useState<Device>('pc');
   const [file, setFile] = useState('');
   const ok = view?.ok ? view : null;
+  // 確認の画面の画像の URL は、この画面だけのもの。閉じたら解放する（6-17）
+  const scope = `hist:${projectId}:look:${id}`;
+  useEffect(() => () => releaseHistoryScope(scope), [scope]);
+  const url = useMemo(() => (ok ? scopedAssetUrl(ok.state, scope) : () => null), [ok, scope]);
   const pages = useMemo(() => (ok ? pageList(ok.project) : []), [ok]);
   const files = useMemo(() => (ok ? fileList(ok.project).filter((f) => ok.project.files[f] !== undefined) : []), [ok]);
   const curPage = ok && ok.project.files[page] !== undefined ? page : pages[0] ?? '';
@@ -75,8 +83,11 @@ export function PointLook({ projectId, id }: { projectId: string; id: string }) 
         <button type="button" className={s.btn} onClick={() => useHistoryView.getState().set({ branchFrom: info.id })} title="この地点と同じ中身で、新しい案を作ります。元の案・地点・編集中の案は変わりません">
           <Icon path={HICON.branch} size={13} /> 別案を作る…
         </button>
-        <button type="button" className={s.btn} disabled title="この地点への復元は、このあとの段階で使えるようになります（開発中）">
-          <Icon path={HICON.restore} size={13} /> 復元…（開発中）
+        <button type="button" className={s.btn} onClick={() => void openCompare(info.id, info.planId === head!.editingPlanId ? WORK : planWork(info.planId))} title="この地点と、その案のいまの作業を並べて見ます（閉じると、この確認に戻ります）">
+          <Icon path={HICON.compare} size={13} /> 比較
+        </button>
+        <button type="button" className={s.btn} onClick={() => useHistoryView.getState().set({ restoreAsk: info.id })} title="この地点の状態に戻します（先に確認を出します。ほかの案の地点なら、先に切り替えます）">
+          <Icon path={HICON.restore} size={13} /> 復元…
         </button>
         <button type="button" className={s.btn} onClick={closeLook}>
           閉じる（Esc）
@@ -123,7 +134,7 @@ export function PointLook({ projectId, id }: { projectId: string; id: string }) 
         ) : !view.ok ? (
           <div className={h.stateMsg}>⚠ {view.reason}</div>
         ) : tab === 'design' ? (
-          <PageView html={curPage ? renderPage(view.project.files, curPage, { mode: 'edit', inert: true, assetUrl: pointAssetUrl(view.state) }).html : ''} width={DEVICE_WIDTH[device]} />
+          <PageView html={curPage ? renderPage(view.project.files, curPage, { mode: 'edit', inert: true, assetUrl: url }).html : ''} width={DEVICE_WIDTH[device]} />
         ) : tab === 'pages' ? (
           <div className={h.listPad}>
             {pages.map((p) => (
@@ -154,7 +165,7 @@ export function PointLook({ projectId, id }: { projectId: string; id: string }) 
             </pre>
           </div>
         ) : tab === 'images' ? (
-          <Images assets={view.project.assets} missing={view.missing} damaged={view.damaged} url={pointAssetUrl(view.state)} />
+          <Images assets={view.project.assets} missing={view.missing} damaged={view.damaged} hashes={view.state.assets} url={url} onFixed={closeLook} />
         ) : (
           <Links files={view.project.files} label={(p) => pageLabel(view.project, p)} />
         )}
@@ -187,8 +198,9 @@ function PageView({ html, width }: { html: string; width: number }) {
   );
 }
 
-function Images({ assets, missing, damaged, url }: { assets: Record<string, string>; missing: string[]; damaged: string[]; url: (p: string) => string | null }) {
+function Images({ assets, missing, damaged, hashes, url, onFixed }: { assets: Record<string, string>; missing: string[]; damaged: string[]; hashes: Record<string, string>; url: (p: string) => string | null; onFixed: () => void }) {
   const broken = brokenAssets(assets);
+  const [fix, setFix] = useState<string | null>(null);
   const names = Object.keys(assets).sort();
   if (!names.length && !missing.length && !damaged.length) return <div className={h.stateMsg}>この地点には画像がありません。</div>;
   return (
@@ -206,7 +218,7 @@ function Images({ assets, missing, damaged, url }: { assets: Record<string, stri
           </div>
         );
       })}
-      {[...missing, ...damaged].map((n) => (
+      {missing.map((n) => (
         <div key={`x:${n}`} className={h.imgCard}>
           <div>
             <span className={h.muted}>⚠ 見つかりません</span>
@@ -214,6 +226,31 @@ function Images({ assets, missing, damaged, url }: { assets: Record<string, stri
           <span>{n}</span>
         </div>
       ))}
+      {/* 保存したあとで壊れたもの（保存したときから壊れていたものは、上に「保存したときのまま」と出る） */}
+      {damaged.map((n) => (
+        <div key={`d:${n}`} className={h.imgCard}>
+          <div>
+            <span className={h.muted}>⚠ 保存したあとで壊れました</span>
+          </div>
+          <span>
+            {n}
+            <br />
+            <button type="button" className={s.btn} onClick={() => setFix(n)} title="編集中の案に同じ画像の正しいデータがあれば、それで直せます">
+              直す…
+            </button>
+          </span>
+        </div>
+      ))}
+      {fix && hashes[fix] && (
+        <RepairDialog
+          hash={hashes[fix]}
+          name={fix}
+          onClose={(fixed) => {
+            setFix(null);
+            if (fixed) onFixed();
+          }}
+        />
+      )}
     </div>
   );
 }
