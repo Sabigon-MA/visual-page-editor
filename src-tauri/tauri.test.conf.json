@@ -1,0 +1,24 @@
+{
+  "$schema": "../node_modules/@tauri-apps/cli/config.schema.json",
+  "productName": "visual-page-editor-test",
+  "mainBinaryName": "visual-page-editor-test",
+  "identifier": "com.visualpageeditor.test",
+  "app": {
+    "windows": [
+      {
+        "label": "main",
+        "title": "PageEdit（テスト用）",
+        "width": 1440,
+        "height": 900,
+        "minWidth": 960,
+        "minHeight": 600,
+        "resizable": true,
+        "center": true,
+        "dragDropEnabled": false
+      }
+    ]
+  },
+  "bundle": {
+    "fileAssociations": []
+  }
+}

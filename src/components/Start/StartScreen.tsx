@@ -11,6 +11,7 @@ import { Icon } from '../common/Fields';
 import { PageThumb } from '../common/PageThumb';
 import { baseName, desktop, newProject, openProjectFile, openProjectPath, projectName } from '../Shell/fileActions';
 import { APP_ICON, ICONS } from '../Shell/icons';
+import { switchEngine } from '../Studio/engine';
 import styles from './StartScreen.module.css';
 
 // 作るものの種類。選ぶと、その種類に合うテンプレートを並べる（templates はテンプレートの id）
@@ -42,6 +43,9 @@ export function StartScreen() {
           <img className={styles.mark} src={APP_ICON} alt="" />PageEdit
         </button>
         <span className={styles.grow} />
+        <button className={styles.topBtn} onClick={() => switchEngine(true)} title="HTML と CSS のファイルを直接編集する、いまの PageEdit に戻ります。次に起動したときも新しい PageEdit が開きます。ここ（以前のエディター）の作業はそのまま残ります">
+          新しい PageEdit に戻る
+        </button>
         <button className={styles.topBtn} onClick={openProjectFile}>
           <Icon path={ICONS.open} size={15} />{desktop ? 'ファイルを開く…' : 'プロジェクトファイルを開く…'}
         </button>

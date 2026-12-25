@@ -1,0 +1,403 @@
+.wrap {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  background: #e9e8ef;
+  border-radius: 12px;
+  overflow: hidden;
+}
+.head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  height: 30px;
+  padding: 0 12px;
+  font-size: 11.5px;
+  color: #5f5b72;
+}
+.zoom {
+  margin-left: auto;
+}
+.warn {
+  color: #c2410c;
+  font-weight: 700;
+}
+.scroll {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  position: relative;
+  padding: 0 24px 24px;
+}
+.stage {
+  position: relative;
+  margin: 0 auto;
+  background: #fff;
+  box-shadow: 0 1px 3px rgba(20, 16, 60, 0.12), 0 8px 24px rgba(20, 16, 60, 0.06);
+}
+.frame {
+  position: absolute;
+  left: 0;
+  top: 0;
+  border: 0;
+  transform-origin: 0 0;
+  background: #fff;
+  display: block;
+}
+.overlay {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+.hover {
+  position: absolute;
+  outline: 1px dashed #6d64e8;
+}
+.sel {
+  position: absolute;
+  outline: 2px solid #4338ca;
+}
+.selLabel,
+.focusLabel {
+  position: absolute;
+  left: -2px;
+  bottom: 100%;
+  margin-bottom: 2px;
+  padding: 2px 6px;
+  border-radius: 4px;
+  font-size: 11px;
+  font-family: 'DM Mono', ui-monospace, monospace;
+  white-space: nowrap;
+  color: #fff;
+}
+.selLabel {
+  background: #4338ca;
+}
+.focus {
+  position: absolute;
+  outline: 2px solid #e39b2d;
+  background: rgba(227, 155, 45, 0.12);
+}
+.focusLabel {
+  background: #e39b2d;
+  color: #2a1a00;
+}
+/* 選んでいる要素と同じときは、名前のラベルと重ならないよう 1 段上に出す */
+.focusLabel[data-stack] {
+  margin-bottom: 24px;
+}
+/* ページの上端にある要素は、ラベルを枠の内側に出す（上にはみ出して欠けないように） */
+.selLabel[data-inside],
+.focusLabel[data-inside] {
+  bottom: auto;
+  top: 2px;
+  left: 2px;
+  margin: 0;
+}
+.focusLabel[data-inside][data-stack] {
+  top: 24px;
+}
+.dropLine {
+  position: absolute;
+  background: #4338ca;
+  border-radius: 2px;
+  margin: -1px 0 0 -1px;
+}
+.dropLine span {
+  position: absolute;
+  left: 0;
+  top: 6px;
+  padding: 2px 6px;
+  border-radius: 4px;
+  background: #4338ca;
+  color: #fff;
+  font-size: 11px;
+  white-space: nowrap;
+}
+/* 操作ボタンの層（スクロールしない。キャンバスの見えている範囲と同じ大きさ） */
+.barLayer {
+  position: absolute;
+  left: 0;
+  pointer-events: none;
+  overflow: hidden;
+  z-index: 2;
+}
+/* 要素の近くに出す部品の置き場所 */
+.near {
+  position: absolute;
+  /* 置く位置で幅が変わらないように（幅が変わると位置を計算し直し、また幅が変わる…を防ぐ） */
+  width: max-content;
+  pointer-events: auto;
+}
+.bar {
+  position: relative;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px;
+  padding: 3px;
+  border-radius: 9px;
+  background: #1d1b29;
+  color: #fff;
+  box-shadow: 0 4px 14px rgba(20, 16, 60, 0.25);
+  white-space: nowrap;
+}
+.bar button {
+  border: 0;
+  background: none;
+  color: #fff;
+  padding: 5px 9px;
+  border-radius: 6px;
+  cursor: pointer;
+  font-size: 12px;
+}
+.bar button:hover,
+.bar button[aria-pressed='true'] {
+  background: rgba(255, 255, 255, 0.16);
+}
+.barName {
+  padding: 0 8px;
+  font-size: 11px;
+  color: #b9b5d0;
+}
+.bar .barCode {
+  background: #4338ca;
+}
+.bar .barCode:hover {
+  background: #5348e0;
+}
+.offscreen {
+  position: sticky;
+  left: 50%;
+  bottom: 12px;
+  transform: translateX(-50%);
+  display: block;
+  margin: -40px auto 0;
+  padding: 7px 14px;
+  border: 0;
+  border-radius: 999px;
+  background: #e39b2d;
+  color: #2a1a00;
+  font-weight: 700;
+  cursor: pointer;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.18);
+  z-index: 3;
+}
+.offscreen[data-dir='up'] {
+  position: absolute;
+  top: 8px;
+  bottom: auto;
+  margin: 0;
+}
+
+/* --- 画像 --- */
+/* ファイルをドラッグしているとき：置き換える画像・背景にする要素 */
+.fileTarget {
+  position: absolute;
+  outline: 3px solid #4338ca;
+  background: rgba(67, 56, 202, 0.12);
+}
+.fileTarget span {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  padding: 4px 10px;
+  border-radius: 6px;
+  background: #4338ca;
+  color: #fff;
+  font-size: 12px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+/* 大きさを変えるつまみ */
+.handle {
+  position: absolute;
+  width: 12px;
+  height: 12px;
+  border: 2px solid #4338ca;
+  border-radius: 3px;
+  background: #fff;
+  cursor: nwse-resize;
+  pointer-events: auto;
+  z-index: 1;
+}
+.sizeLabel {
+  position: absolute;
+  padding: 2px 6px;
+  border-radius: 4px;
+  background: #1d1b29;
+  color: #fff;
+  font-size: 11px;
+  font-family: 'DM Mono', ui-monospace, monospace;
+  white-space: nowrap;
+}
+/* 切り抜き：元の画像全体をうすく見せ、表示する範囲をはっきり示す */
+.crop {
+  position: absolute;
+  pointer-events: none;
+}
+.cropGhost {
+  position: absolute;
+  max-width: none;
+  opacity: 0.35;
+  outline: 1px dashed rgba(29, 27, 41, 0.6);
+  pointer-events: none;
+  user-select: none;
+}
+.cropFrame {
+  position: absolute;
+  inset: 0;
+  outline: 2px solid #4338ca;
+  box-shadow: 0 0 0 1px #fff;
+  pointer-events: auto;
+}
+.cropFrame[data-move] {
+  cursor: move;
+}
+.cropGrid {
+  position: absolute;
+  inset: 0;
+  background:
+    linear-gradient(to right, transparent calc(33.33% - 0.5px), rgba(255, 255, 255, 0.7) calc(33.33% - 0.5px), rgba(255, 255, 255, 0.7) calc(33.33% + 0.5px), transparent calc(33.33% + 0.5px), transparent calc(66.66% - 0.5px), rgba(255, 255, 255, 0.7) calc(66.66% - 0.5px), rgba(255, 255, 255, 0.7) calc(66.66% + 0.5px), transparent calc(66.66% + 0.5px)),
+    linear-gradient(to bottom, transparent calc(33.33% - 0.5px), rgba(255, 255, 255, 0.7) calc(33.33% - 0.5px), rgba(255, 255, 255, 0.7) calc(33.33% + 0.5px), transparent calc(33.33% + 0.5px), transparent calc(66.66% - 0.5px), rgba(255, 255, 255, 0.7) calc(66.66% - 0.5px), rgba(255, 255, 255, 0.7) calc(66.66% + 0.5px), transparent calc(66.66% + 0.5px));
+}
+.cropFocus {
+  position: absolute;
+  width: 14px;
+  height: 14px;
+  margin: -7px 0 0 -7px;
+  border: 2px solid #fff;
+  border-radius: 50%;
+  box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.4);
+}
+.cropBar {
+  max-width: 560px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 6px;
+  border-radius: 10px;
+  background: #1d1b29;
+  color: #fff;
+  box-shadow: 0 4px 14px rgba(20, 16, 60, 0.25);
+}
+.cropRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px;
+}
+.cropBar button {
+  border: 0;
+  background: none;
+  color: #fff;
+  padding: 4px 8px;
+  border-radius: 6px;
+  cursor: pointer;
+  font-size: 12px;
+  position: relative;
+}
+.cropBar button:hover,
+.cropBar button[aria-pressed='true'] {
+  background: rgba(255, 255, 255, 0.16);
+}
+.cropBar button[aria-pressed='true'] {
+  outline: 1px solid rgba(255, 255, 255, 0.5);
+}
+.cropBar .barCode {
+  background: #4338ca;
+  font-weight: 700;
+}
+.barNote {
+  padding: 0 6px;
+  font-size: 11px;
+  color: #b9b5d0;
+}
+.barSep {
+  width: 1px;
+  height: 16px;
+  margin: 0 6px;
+  background: rgba(255, 255, 255, 0.2);
+}
+.barDot {
+  position: absolute;
+  top: 3px;
+  right: 2px;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: #e39b2d;
+}
+/* 差し替える画像を選ぶ */
+.menu {
+  position: absolute;
+  left: 0;
+  top: calc(100% + 6px);
+  z-index: 3;
+  pointer-events: auto;
+  width: 280px;
+  max-height: 300px;
+  overflow: auto;
+  padding: 8px;
+  border-radius: 10px;
+  background: #fff;
+  color: #1d1b29;
+  box-shadow: 0 8px 28px rgba(20, 16, 60, 0.28);
+  border: 1px solid #e6e4ee;
+}
+.menu h4 {
+  margin: 6px 2px 4px;
+  font-size: 11px;
+  color: #5f5b72;
+}
+.menuBtn {
+  display: block;
+  width: 100%;
+  text-align: left;
+  border: 0;
+  background: #f4f3fd;
+  color: #4338ca;
+  font-weight: 700;
+  padding: 8px 10px;
+  border-radius: 8px;
+  cursor: pointer;
+  margin-bottom: 4px;
+}
+.menuBtn:hover {
+  background: #e9e7fb;
+}
+.menuBtn[data-danger] {
+  background: #fff4ed;
+  color: #c2410c;
+}
+.thumbs {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 6px;
+}
+.thumb {
+  border: 1px solid #e6e4ee;
+  border-radius: 6px;
+  background: #faf9fd;
+  padding: 0;
+  cursor: pointer;
+  aspect-ratio: 1;
+  overflow: hidden;
+}
+.thumb:hover {
+  outline: 2px solid #4338ca;
+}
+.thumb img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+/* バーが画面の下の方にあるときは、メニューを上に開く */
+.near:not([data-down]) .menu {
+  top: auto;
+  bottom: calc(100% + 6px);
+}

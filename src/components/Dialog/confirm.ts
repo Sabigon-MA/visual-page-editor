@@ -5,11 +5,14 @@ export interface ConfirmOptions {
   message?: string;
   ok?: string;
   alt?: string; // 3つ目のボタン（例：「保存しない」）
+  cancel?: string; // キャンセルのボタンの文字（なければ「キャンセル」）
+  // ほかの操作と分けて置く、取り返しのつかない操作のボタン（例：「保存せずに離れる」）。左端に離して置く
+  extra?: string;
   danger?: boolean;
   input?: { label: string; value: string }; // 文字を入力する欄（入力した値は resolve の value に入る）
 }
 
-export type Choice = 'ok' | 'alt' | 'cancel';
+export type Choice = 'ok' | 'alt' | 'cancel' | 'extra';
 
 interface ConfirmState {
   current: (ConfirmOptions & { resolve(choice: Choice, value?: string): void }) | null;

@@ -50,15 +50,20 @@ export function ConfirmDialog() {
 function ConfirmBody({ c }: { c: NonNullable<ReturnType<typeof useConfirm.getState>['current']> }) {
   const [value, setValue] = useState(c.input?.value ?? '');
   const ok = () => c.resolve('ok', value);
+  // 離して置くボタンがあるときは、ボタンが折り返さない幅にする（それ以外の確認はこれまでどおり）
+  const wide = !!c.extra;
+  const nw = wide ? { whiteSpace: 'nowrap' as const } : undefined;
   return (
     <Modal
       title={c.title}
+      width={wide ? 600 : undefined}
       onClose={() => c.resolve('cancel')}
       footer={
         <>
-          <button className={styles.btn} onClick={() => c.resolve('cancel')}>キャンセル</button>
-          {c.alt && <button className={styles.btn} onClick={() => c.resolve('alt')}>{c.alt}</button>}
-          <button className={`${styles.btn} ${c.danger ? styles.danger : styles.primary}`} data-primary disabled={!!c.input && !value.trim()} onClick={ok}>{c.ok ?? 'OK'}</button>
+          {c.extra && <button className={`${styles.btn} ${styles.extra}`} style={nw} onClick={() => c.resolve('extra')}>{c.extra}</button>}
+          <button className={styles.btn} style={nw} onClick={() => c.resolve('cancel')}>{c.cancel ?? 'キャンセル'}</button>
+          {c.alt && <button className={styles.btn} style={nw} onClick={() => c.resolve('alt')}>{c.alt}</button>}
+          <button className={`${styles.btn} ${c.danger ? styles.danger : styles.primary}`} style={nw} data-primary disabled={!!c.input && !value.trim()} onClick={ok}>{c.ok ?? 'OK'}</button>
         </>
       }
     >
