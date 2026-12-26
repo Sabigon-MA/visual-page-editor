@@ -74,7 +74,7 @@ export function SavePointDialog() {
         )}
         {drafts > 0 && (
           <div className={h.draftNote} role="note">
-            Page Flow に、まだ HTML に書き込んでいない href の変更が {drafts} 件あります。この下書きは地点に入りません（入れるときは、先に Page Flow で「適用」してください）。下書きは消えません。
+            ページのつながりに、まだ HTML に書き込んでいない href の変更が {drafts} 件あります。この下書きは地点に入りません（入れるときは、先にページのつながりで「適用」してください）。下書きは消えません。
           </div>
         )}
         {first && (
@@ -112,7 +112,7 @@ export function SavePointDialog() {
             </dd>
             <dt>残すもの</dt>
             <dd>
-              {pages.length} ページ・CSS {css} 件・素材 {assets} 件・制作物の設定・Map の情報
+              {pages.length} ページ・CSS {css} 件・素材 {assets} 件・制作物の設定・サイト構成の情報
             </dd>
           </dl>
         </div>

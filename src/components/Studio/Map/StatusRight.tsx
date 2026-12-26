@@ -20,11 +20,11 @@ export function StatusRight({ children }: { children?: ReactNode }) {
         <span>保存中…</span>
       ) : null}
       {errCount ? (
-        <span className={s.warnText} title={`コードにエラーがあるファイル：${errFiles.join('、')}。Map は最後に正しかった内容で表示しています`}>
+        <span className={s.warnText} title={`コードにエラーがあるファイル：${errFiles.join('、')}。サイト構成は最後に正しかった内容で表示しています`}>
           ⚠ コードのエラーのため、最後に正しかった内容で表示中
         </span>
       ) : (
-        <span style={{ display: 'flex', alignItems: 'center', gap: 5 }} title="Map の表示は、今の HTML・CSS と一致しています">
+        <span style={{ display: 'flex', alignItems: 'center', gap: 5 }} title="サイト構成の表示は、今の HTML・CSS と一致しています">
           <span className={s.dot} style={{ background: 'var(--s-ok)' }} />
           同期済み
         </span>

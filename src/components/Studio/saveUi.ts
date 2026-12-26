@@ -41,9 +41,9 @@ export async function backupWithNotice(kind: 'backup' | 'rescue' = 'rescue') {
     title: kind === 'backup' ? '編集用バックアップ（ZIP）を書き出します' : '控えを zip で書き出します',
     message:
       `今の編集内容のファイル（HTML・CSS・JS）が入ります。保存できていない最新の変更も入ります。${assets}\n` +
-      'Map の作業情報（カードの配置・グループ・親子・メモ・構想ページ）・ページの並び順・素材の改名前の名前は、復旧用の情報として「_pageedit-recovery」フォルダに入ります。\n' +
+      'サイト構成の作業情報（カードの配置・グループ・親子・メモ・構想ページ）・ページの並び順・素材の改名前の名前は、復旧用の情報として「_pageedit-recovery」フォルダに入ります。\n' +
       'ホームの「バックアップから開く」で読み込むと、新しい制作物として続きを編集できます。\n\n' +
-      `入らないもの：保存地点（History の過去の地点）・ほかの制作案・元に戻す／やり直すの履歴・パネルの配置やカーソルの位置・Page Flow の未確定の下書き${drafts ? `（いま ${drafts} 件あります）` : ''}。\n` +
+      `入らないもの：保存地点（デザイン案・履歴の過去の地点）・ほかの制作案・元に戻す／やり直すの履歴・パネルの配置やカーソルの位置・ページのつながりの未確定の下書き${drafts ? `（いま ${drafts} 件あります）` : ''}。\n` +
       'サイトとして公開するときは、「書き出し（サイト一式 zip）」を使ってください。',
     ok: '書き出す',
   });
@@ -115,7 +115,7 @@ async function guardWork(purpose: LeavePurpose, accepted: Set<FlowDraft>): Promi
       if (drafts.some((d) => !accepted.has(d))) {
         const ok = await confirmDialog({
           title: '未確定の href の変更があります',
-          message: `Page Flow のコード欄に、まだ HTML に書き込んでいない変更が ${drafts.length} 件あります（${drafts.map((d) => `「${d.base.text}」→ ${d.value}`).slice(0, 3).join('、')}）。\n${w.go}と、この下書きは消えます。残すときは「編集に戻る」を押し、Map の Page Flow で「適用」してください。`,
+          message: `ページのつながりのコード欄に、まだ HTML に書き込んでいない変更が ${drafts.length} 件あります（${drafts.map((d) => `「${d.base.text}」→ ${d.value}`).slice(0, 3).join('、')}）。\n${w.go}と、この下書きは消えます。残すときは「編集に戻る」を押し、サイト構成の「ページのつながり」で「適用」してください。`,
           ok: purpose === 'home' ? '下書きを捨てて離れる' : `下書きを捨てて${w.go}`,
           cancel: '編集に戻る',
           danger: true,

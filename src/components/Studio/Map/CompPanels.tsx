@@ -198,14 +198,14 @@ function ItemDetail({ model, item, tab, setTab }: { model: CompModel; item: Comp
         <button type="button" className={`${s.btn} ${s.primary}`} disabled={!u} onClick={() => u && showUse(item, u)} title="使用箇所をページの上で確かめる（P）">
           ページで見る
         </button>
-        <button type="button" className={s.btn} disabled={!u} onClick={() => u && openUseInEditor(u)} title="Editor でこの要素を選んでコードを開く（E）">
-          Editor で開く
+        <button type="button" className={s.btn} disabled={!u} onClick={() => u && openUseInEditor(u)} title="デザイン編集でこの要素を選んでコードを開く（E）">
+          デザイン編集で開く
         </button>
-        <button type="button" className={s.btn} disabled={!u} onClick={() => u && openUseInEditor(u, true)} title="Editor で選び、Style Trace で効いている CSS を見る（S）">
+        <button type="button" className={s.btn} disabled={!u} onClick={() => u && openUseInEditor(u, true)} title="デザイン編集で選び、Style Trace（スタイルの設定元）で効いている CSS を見る（S）">
           Style Trace
         </button>
-        <button type="button" className={s.btn} disabled={!item.pages.length} onClick={() => showPagesOf(item)} title="Pages で、この部品を使うページをまとめて選ぶ">
-          使用ページを Pages で見る
+        <button type="button" className={s.btn} disabled={!item.pages.length} onClick={() => showPagesOf(item)} title="ページ構成で、この部品を使うページをまとめて選ぶ">
+          使用ページをページ構成で見る
         </button>
       </div>
       {/* ← → は Components の「次・前の使用箇所」のキーなので、ここでは使わない（ふつうのボタンとして Tab で移る） */}
@@ -280,7 +280,7 @@ function ItemDetail({ model, item, tab, setTab }: { model: CompModel; item: Comp
                 関連する CSS <span className={m.n}>{item.css.length}</span>
               </div>
               {item.css.map((r, i) => (
-                <button key={`${r.file}:${r.start}`} type="button" className={c.cssRow} aria-selected={cssAt === i} onClick={() => cv().patch({ css: i, code: true, codeTab: 'css' })} onDoubleClick={() => openCssInEditor(r)} title="押すと下のコード欄に出します。ダブルクリックで Editor で開く">
+                <button key={`${r.file}:${r.start}`} type="button" className={c.cssRow} aria-selected={cssAt === i} onClick={() => cv().patch({ css: i, code: true, codeTab: 'css' })} onDoubleClick={() => openCssInEditor(r)} title="押すと下のコード欄に出します。ダブルクリックするとデザイン編集で開く">
                   <code>{r.selector}</code>
                   <span className={c.ln} style={{ fontFamily: 'var(--s-mono)', fontSize: 11, color: 'var(--s-text3)' }}>
                     {r.file}:{r.line}
@@ -296,7 +296,7 @@ function ItemDetail({ model, item, tab, setTab }: { model: CompModel; item: Comp
               </div>
               <div className={c.badges}>
                 {files.map((p) => (
-                  <button key={p} type="button" className={s.btn} onClick={() => openInFiles(p)} title={`Files で ${p} の参照関係を見る`}>
+                  <button key={p} type="button" className={s.btn} onClick={() => openInFiles(p)} title={`ファイルで ${p} の参照関係を見る`}>
                     {p}
                   </button>
                 ))}
@@ -352,8 +352,8 @@ export function CompCode({ model }: { model: CompModel }) {
           <span className={f.grow}>
             {item.name} › {pageName(model, u.file)} › {u.section}
           </span>
-          <button type="button" className={s.btn} onClick={() => openUseInEditor(u)} title="Editor で開く（E）">
-            Editor で開く
+          <button type="button" className={s.btn} onClick={() => openUseInEditor(u)} title="デザイン編集で開く（E）">
+            デザイン編集で開く
           </button>
           {close}
         </div>
@@ -374,8 +374,8 @@ export function CompCode({ model }: { model: CompModel }) {
           <span className={f.grow}>
             <code>{r.selector}</code>（関連する CSS {Math.min(cssAt, item.css.length - 1) + 1} / {item.css.length}）
           </span>
-          <button type="button" className={s.btn} onClick={() => openCssInEditor(r)} title="Editor でこの CSS を開く">
-            Editor で開く
+          <button type="button" className={s.btn} onClick={() => openCssInEditor(r)} title="デザイン編集でこの CSS を開く">
+            デザイン編集で開く
           </button>
           {close}
         </div>
@@ -423,7 +423,7 @@ function Lines({ src, start, end }: { src: string; start: number; end: number })
           </div>
         );
       })}
-      {all.length > lines.length && <div style={{ padding: '2px 54px', color: 'var(--s-text3)' }}>…（ほか {all.length - lines.length} 行。Editor で開くと全体を見られます）</div>}
+      {all.length > lines.length && <div style={{ padding: '2px 54px', color: 'var(--s-text3)' }}>…（ほか {all.length - lines.length} 行。デザイン編集で開くと全体を見られます）</div>}
     </pre>
   );
 }
@@ -437,7 +437,7 @@ export function CompStatus({ model }: { model: CompModel }) {
   return (
     <footer className={s.status}>
       <span className={m.viewName} title="今の画面">
-        <b>Components</b>部品と使用箇所
+        <b>共通パーツ</b>部品と使用箇所
       </span>
       <span style={{ display: 'flex', alignItems: 'center', gap: 8, minWidth: 0 }}>
         <span className={s.dot} />

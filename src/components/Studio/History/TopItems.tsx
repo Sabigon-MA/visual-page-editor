@@ -129,7 +129,7 @@ function PlanSwitcher() {
           ) : (
             <span className={h.planDropNote}>まだ案は 1 つです。地点を保存すると履歴が始まり、地点から別案を作れます。</span>
           )}
-          {head && plans.length === 1 && <span className={h.planDropNote}>History で保存地点を選び「この地点から別案を作る」で、案を増やせます。</span>}
+          {head && plans.length === 1 && <span className={h.planDropNote}>デザイン案・履歴で保存地点を選び「この地点から別案を作る」で、案を増やせます。</span>}
           <button
             type="button"
             role="menuitem"
@@ -138,7 +138,7 @@ function PlanSwitcher() {
               openHistory();
             }}
           >
-            History で案を管理する…
+            デザイン案・履歴で案を管理する…
           </button>
         </div>
       )}

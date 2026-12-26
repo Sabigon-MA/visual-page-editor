@@ -39,10 +39,10 @@ import m from './Map.module.css';
 import fl from './Flow.module.css';
 
 const TABS: { id: MapTab; label: string; icon: string; tip: string; ready: boolean }[] = [
-  { id: 'pages', label: 'Pages', icon: ICONS.pages, tip: 'Pages：ページの構成（配置と親子）', ready: true },
-  { id: 'components', label: 'Components', icon: ICONS.selectAll, tip: 'Components：部品と共通スタイル、その使用箇所（見るだけ。変更は Editor で）', ready: true },
-  { id: 'files', label: 'Files', icon: ICONS.open, tip: 'Files：ファイルと参照関係（どのファイルがどこで使われているか。見るだけ。変更は Editor で）', ready: true },
-  { id: 'flow', label: 'Page Flow', icon: ICONS.link, tip: 'Page Flow：ページ間のリンク（ボタンやリンクの行き先をつなぐ・点検する）', ready: true },
+  { id: 'pages', label: 'ページ構成', icon: ICONS.pages, tip: 'ページ構成（Pages）：ページの配置と親子', ready: true },
+  { id: 'components', label: '共通パーツ', icon: ICONS.selectAll, tip: '共通パーツ（Components）：部品と共通スタイル、その使用箇所（見るだけ。変更はデザイン編集で）', ready: true },
+  { id: 'files', label: 'ファイル', icon: ICONS.open, tip: 'ファイル（Files）：ファイルと参照関係（どのファイルがどこで使われているか。見るだけ。変更はデザイン編集で）', ready: true },
+  { id: 'flow', label: 'ページのつながり', icon: ICONS.link, tip: 'ページのつながり（Page Flow）：ページ間のリンク（ボタンやリンクの行き先をつなぐ・点検する）', ready: true },
 ];
 
 const mv = () => useMapView.getState();
@@ -78,7 +78,7 @@ function MapToolBar({ model, flow, comp, files }: { model: MapModel; flow: FlowM
       <button type="button" className={s.iconBtn} aria-pressed={left} onClick={() => mv().patch({ left: !left })} title="ページ一覧（左のパネル）を開く・閉じる（[）" aria-label="ページ一覧を開く・閉じる">
         <Icon path={ICONS.layers} size={16} />
       </button>
-      <div className={m.tabs} role="tablist" aria-label="Map の画面">
+      <div className={m.tabs} role="tablist" aria-label="サイト構成の画面">
         {TABS.map((t) => (
           <button key={t.id} type="button" role="tab" className={m.tab} aria-pressed={tab === t.id} aria-selected={tab === t.id} disabled={!t.ready} title={t.tip} onClick={() => mv().patch({ tab: t.id })}>
             <Icon path={t.icon} size={14} />
@@ -101,7 +101,7 @@ function MapToolBar({ model, flow, comp, files }: { model: MapModel; flow: FlowM
         </button>
       ) : tab === 'components' ? (
         <>
-          <div className={m.seg} role="group" aria-label="Components の見方">
+          <div className={m.seg} role="group" aria-label="共通パーツの見方">
             {COMP_MODES.map(([k, t, key]) => (
               <button
                 key={k}
@@ -126,7 +126,7 @@ function MapToolBar({ model, flow, comp, files }: { model: MapModel; flow: FlowM
         </>
       ) : tab === 'flow' ? (
         <>
-          <div className={m.seg} role="group" aria-label="Page Flow の見方">
+          <div className={m.seg} role="group" aria-label="ページのつながりの見方">
             {FLOW_MODES.map(([k, t, key]) => (
               <button key={k} type="button" aria-pressed={mode === k} disabled={testing} onClick={() => fv().patch({ mode: k })} title={testing ? '遷移テスト中は切り替えられません（テストを終えると使えます）' : `${t}（${key}）`}>
                 {t}
@@ -149,13 +149,13 @@ function MapToolBar({ model, flow, comp, files }: { model: MapModel; flow: FlowM
         {menu && (
           <div className={m.menu} onMouseLeave={() => setMenu(false)}>
             <button type="button" onClick={closeMenu(() => addRealPage(model))}>
-              新しいページ<small>HTML のファイルを作ります（Editor の「ページを追加」と同じ）</small>
+              新しいページ<small>HTML のファイルを作ります（デザイン編集の「ページを追加」と同じ）</small>
             </button>
             <button type="button" onClick={closeMenu(() => addConcept(model))}>
               構想ページ<small>これから作るページの案。HTML は作りません</small>
             </button>
             <button type="button" onClick={closeMenu(() => addMemo(model))}>
-              メモ<small>Map の中だけの書き込み</small>
+              メモ<small>サイト構成の中だけの書き込み</small>
             </button>
             <button type="button" onClick={closeMenu(() => groupSelection(model))} disabled={!cards}>
               選んだカードでグループを作る<small>{cards ? `${cards} 枚をまとめます` : 'カードを選ぶと使えます（Shift + クリックで複数）'}</small>
@@ -208,7 +208,7 @@ function MapToolBar({ model, flow, comp, files }: { model: MapModel; flow: FlowM
           </button>
         )}
       </label>
-      <button type="button" className={s.iconBtn} onClick={() => (tab === 'files' ? showFilesHelp() : tab === 'components' ? showCompHelp() : tab === 'flow' ? showFlowHelp() : showHelp())} title="Map の操作（?）" aria-label="Map の操作">
+      <button type="button" className={s.iconBtn} onClick={() => (tab === 'files' ? showFilesHelp() : tab === 'components' ? showCompHelp() : tab === 'flow' ? showFlowHelp() : showHelp())} title="サイト構成の操作（?）" aria-label="サイト構成の操作">
         ?
       </button>
       <button type="button" className={s.btn} aria-pressed={right} onClick={() => mv().patch({ right: !right })} title="詳細（右のパネル）を開く・閉じる（]）">
@@ -219,7 +219,7 @@ function MapToolBar({ model, flow, comp, files }: { model: MapModel; flow: FlowM
 }
 
 // 4 画面で同じ意味のキー（説明の終わりに出す）
-const COMMON_KEYS = '\n\n【4 画面で共通のキー】\n・/：探す　[ ]：左右のパネル　?：この説明　Esc：選択をやめる（一つ前の表示に戻る）\n・↑↓：順に選ぶ　E：Editor で開く　Ctrl + Z／Ctrl + Y：元に戻す／やり直す（Editor と共通）　Ctrl + S：保存\n・画面ごとのキー：C コード欄（Page Flow・Components・Files）　G／L／P 見方の切り替え（Page Flow・Components）　F 全体を表示（Pages・Page Flow）';
+const COMMON_KEYS = '\n\n【4 画面で共通のキー】\n・/：探す　[ ]：左右のパネル　?：この説明　Esc：選択をやめる（一つ前の表示に戻る）\n・↑↓：順に選ぶ　E：デザイン編集で開く　Ctrl + Z／Ctrl + Y：元に戻す／やり直す（デザイン編集と共通）　Ctrl + S：保存\n・画面ごとのキー：C コード欄（ページのつながり・共通パーツ・ファイル）　G／L／P 見方の切り替え（ページのつながり・共通パーツ）　F 全体を表示（ページ構成・ページのつながり）';
 
 const FLOW_MODES: [FlowMode, string, string][] = [
   ['graph', '全体図', 'G'],
@@ -235,12 +235,12 @@ const COMP_MODES: [CompMode, string, string][] = [
 
 function showFilesHelp() {
   void confirmDialog({
-    title: 'Map（Files）の操作',
+    title: 'サイト構成（ファイル）の操作',
     message:
-      'Files は見るための画面です。選ぶ・たどる・コードを見るだけでは、HTML・CSS・JS・画像は何も変わりません。直すときは Editor・素材トレイで行います。\n\n' +
+      '「ファイル」は見るための画面です。選ぶ・たどる・コードを見るだけでは、HTML・CSS・JS・画像は何も変わりません。直すときはデザイン編集・素材トレイで行います。\n\n' +
       '・使用中：ほかのファイルから確かに読まれている（トップページは常に使用中）\n・未使用：どこからも読まれていない（自動では消しません）\n・参照切れ：読んでいるのにファイルが見つからない\n・参照不明：JavaScript などから読まれるかもしれず確かめられない（未使用とは分けています）\n\n' +
       '・クリック：選ぶ　カードを押す：そのファイルを中心にする（参照をたどる）　Backspace：前のファイルに戻る\n・行の札（33 行）：その行をコード欄に示す　← →：前・次の使用箇所（左の一覧のフォルダの行では、← たたむ・→ ひらく）\n' +
-      '・Esc：使用箇所の選択をやめる／全体に戻る　↑↓：ファイルを順に選ぶ\n・E：Editor で開く　T：素材トレイで見る（画像）　C：コード欄　/：探す　[ ]：左右のパネル' + COMMON_KEYS,
+      '・Esc：使用箇所の選択をやめる／全体に戻る　↑↓：ファイルを順に選ぶ\n・E：デザイン編集で開く　T：素材トレイで見る（画像）　C：コード欄　/：探す　[ ]：左右のパネル' + COMMON_KEYS,
     ok: '閉じる',
     cancel: '閉じる',
   });
@@ -248,12 +248,12 @@ function showFilesHelp() {
 
 function showCompHelp() {
   void confirmDialog({
-    title: 'Map（Components）の操作',
+    title: 'サイト構成（共通パーツ）の操作',
     message:
-      'Components は見るための画面です。選ぶ・探す・ページで見るだけでは、HTML・CSS は何も変わりません。変更は Editor・Style Trace で行います。\n\n' +
+      '「共通パーツ」は見るための画面です。選ぶ・探す・ページで見るだけでは、HTML・CSS は何も変わりません。変更はデザイン編集・Style Trace で行います。\n\n' +
       '・部品候補：同じタグとクラスの組み合わせが 2 か所以上ある要素（同じ部品とは限りません）\n・共通スタイル：CSS で定義しているクラス\n・参照不明：JavaScript から使われるかもしれず確かめられないもの（未使用とは分けています）\n\n' +
       '・クリック：選ぶ　ダブルクリック／P：使用箇所をページの上で見る\n・← →：前・次の使用箇所（ほかのページへも移ります）　Esc：一覧に戻る／選択をやめる\n' +
-      '・G／L：グリッド・リスト　C：コード欄　E：Editor で開く　S：Style Trace\n・↑↓：部品を順に選ぶ　/：探す　[ ]：左右のパネル' + COMMON_KEYS,
+      '・G／L：グリッド・リスト　C：コード欄　E：デザイン編集で開く　S：Style Trace\n・↑↓：部品を順に選ぶ　/：探す　[ ]：左右のパネル' + COMMON_KEYS,
     ok: '閉じる',
     cancel: '閉じる',
   });
@@ -261,12 +261,12 @@ function showCompHelp() {
 
 function showFlowHelp() {
   void confirmDialog({
-    title: 'Map（Page Flow）の操作',
+    title: 'サイト構成（ページのつながり）の操作',
     message:
       'リンクの行き先は HTML の href が正本です。つなぐ・外すと、その <a> の href だけを書き換えます（class・画像・ほかの属性・コメントはそのまま）。どの操作も 1 回の「元に戻す」で戻ります。\n\n' +
       '・行の丸を行き先のカードへドラッグ：つなぐ（丸をクリックしてからカードを押しても同じ）\n・Enter：行き先を選ぶ（探す・# の場所・変更前後）\n・Delete：つなぎ先を外す（href 属性だけを外す）\n・Esc：つなぐのをやめる／選択をやめる\n' +
-      '・G／L／P：全体図・リンク一覧・ページ詳細　C：コード欄　E：Editor で開く　T：遷移テスト\n・↑↓：リンクを順に選ぶ　/：探す　[ ]：左右のパネル　F：全体を表示\n' +
-      '・構想ページへの仮接続は Map の中だけ。HTML・書き出しには入りません' + COMMON_KEYS,
+      '・G／L／P：全体図・リンク一覧・ページ詳細　C：コード欄　E：デザイン編集で開く　T：遷移テスト\n・↑↓：リンクを順に選ぶ　/：探す　[ ]：左右のパネル　F：全体を表示\n' +
+      '・構想ページへの仮接続はサイト構成の中だけ。HTML・書き出しには入りません' + COMMON_KEYS,
     ok: '閉じる',
     cancel: '閉じる',
   });
@@ -274,11 +274,11 @@ function showFlowHelp() {
 
 function showHelp() {
   void confirmDialog({
-    title: 'Map（Pages）の操作',
+    title: 'サイト構成（ページ構成）の操作',
     message:
-      'カードを動かしても、ファイル・リンク・親子・グループは変わりません（配置だけ）。親子とグループは Map の中だけの整理で、実際のリンクは HTML から読み取っています。\n\n' +
+      'カードを動かしても、ファイル・リンク・親子・グループは変わりません（配置だけ）。親子とグループはサイト構成の中だけの整理で、実際のリンクは HTML から読み取っています。\n\n' +
       '・空白をドラッグ／ホイール：画面を動かす\n・Ctrl + ホイール、＋／−：拡大・縮小　F：全体を表示\n・クリック：選ぶ　Shift + クリック：選び足す\n・カードをドラッグ：動かす（グループは見出しをドラッグ）\n' +
-      '・ダブルクリック／Enter／E：Editor で開く　↑↓：ページを順に選ぶ\n・Delete：選んだものを削除（ページは確認が出ます）\n・/：探す　[ ]：左右のパネル　Esc：選択をやめる\n・Ctrl + Z／Ctrl + Y：元に戻す／やり直す（Editor と共通の履歴）' + COMMON_KEYS,
+      '・ダブルクリック／Enter／E：デザイン編集で開く　↑↓：ページを順に選ぶ\n・Delete：選んだものを削除（ページは確認が出ます）\n・/：探す　[ ]：左右のパネル　Esc：選択をやめる\n・Ctrl + Z／Ctrl + Y：元に戻す／やり直す（デザイン編集と共通の履歴）' + COMMON_KEYS,
     ok: '閉じる',
     cancel: '閉じる',
   });
@@ -291,7 +291,7 @@ function FlowStatus({ flow }: { flow: FlowModel }) {
   return (
     <footer className={s.status}>
       <span className={m.viewName} title="今の画面">
-        <b>Page Flow</b>ページ間のリンク
+        <b>ページのつながり</b>ページ間のリンク
       </span>
       <span style={{ display: 'flex', alignItems: 'center', gap: 8, minWidth: 0 }}>
         <span className={s.dot} />
@@ -326,7 +326,7 @@ function MapStatus({ model }: { model: MapModel }) {
   return (
     <footer className={s.status}>
       <span className={m.viewName} title="今の画面">
-        <b>Pages</b>ページの構成（配置と親子）
+        <b>ページ構成</b>ページの構成（配置と親子）
       </span>
       <span style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
         <span className={s.dot} />
@@ -336,9 +336,9 @@ function MapStatus({ model }: { model: MapModel }) {
         {!one && !sel.length && <span>{model.nodes.filter((x) => x.kind === 'page').length} ページ</span>}
       </span>
       <StatusRight>
-        {model.readOnly && <span className={s.warnText}>⚠ Map 情報は表示だけ（変更できません）</span>}
+        {model.readOnly && <span className={s.warnText}>⚠ サイト構成の情報は表示だけ（変更できません）</span>}
         {model.read.kind === 'none' && (
-          <span title="Map を開いただけでは保存しません。今の並びは自動で決めているため、Editor やコードでページを足すと並び直ることがあります。カードを 1 枚動かす・グループを作るなど、Map を一度変えると、今の並びで保存されます">
+          <span title="サイト構成を開いただけでは保存しません。今の並びは自動で決めているため、デザイン編集やコードでページを足すと並び直ることがあります。カードを 1 枚動かす・グループを作るなど、サイト構成を一度変えると、今の並びで保存されます">
             配置は自動（カードを動かすと固定）
           </span>
         )}
@@ -351,16 +351,16 @@ function MapStatus({ model }: { model: MapModel }) {
 function ReadOnlyNotice({ model }: { model: MapModel }) {
   if (!model.readOnly) return null;
   const rebuild = async () => {
-    const ok = await confirmDialog({ title: 'Map 情報を初期状態から作り直しますか', message: '保存してある Map 情報（配置・グループ・メモなど）を、新しい初期状態に置き換えます。HTML・CSS は変わりません。元に戻す（Ctrl + Z）で今の情報に戻せます。', ok: '作り直す', danger: true });
-    if (ok) st().applyMap(emptyMap(), { label: 'Map 情報の作り直し', force: true });
+    const ok = await confirmDialog({ title: 'サイト構成の情報を初期状態から作り直しますか', message: '保存してあるサイト構成の情報（配置・グループ・メモなど）を、新しい初期状態に置き換えます。HTML・CSS は変わりません。元に戻す（Ctrl + Z）で今の情報に戻せます。', ok: '作り直す', danger: true });
+    if (ok) st().applyMap(emptyMap(), { label: 'サイト構成の情報の作り直し', force: true });
   };
   return (
     <div className={m.notice} role="status">
       {model.read.kind === 'future' ? (
-        <span>この Map 情報は新しい版の PageEdit で作られました。消してしまわないよう、表示だけにしています（配置は仮に並べています）。</span>
+        <span>このサイト構成の情報は新しい版の PageEdit で作られました。消してしまわないよう、表示だけにしています（配置は仮に並べています）。</span>
       ) : (
         <>
-          <span>保存してある Map 情報が読めません。勝手に上書きしないよう、表示だけにしています（配置は仮に並べています）。</span>
+          <span>保存してあるサイト構成の情報が読めません。勝手に上書きしないよう、表示だけにしています（配置は仮に並べています）。</span>
           <button type="button" className={s.btn} onClick={() => void rebuild()}>
             初期状態から作り直す…
           </button>
@@ -654,7 +654,7 @@ export function MapWorkspace() {
   // 読めずに外した項目があれば、一度だけ知らせる（変更するまでは保存し直さない）
   const dropped = model.read.dropped;
   useEffect(() => {
-    if (dropped) toast(`読めない Map 情報 ${dropped} 件を外して表示しています（Map を変更したときに整理して保存します）`);
+    if (dropped) toast(`読めないサイト構成の情報 ${dropped} 件を外して表示しています（サイト構成を変更したときに整理して保存します）`);
   }, [project.id, dropped]);
   return (
     <div className={s.studio}>

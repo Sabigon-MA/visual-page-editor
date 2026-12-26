@@ -101,7 +101,7 @@ export function classify(file: string, href: string | null, files: Record<string
   if (href === null) return { kind: 'none', status: 'none', to: null, hash: '', note: 'href がありません（行き先が決まっていません）' };
   const h = href.trim();
   if (h === '') return { kind: 'empty', status: 'check', to: file, hash: '', note: 'href="" は今のページを開き直します。行き先の入れ忘れかもしれません' };
-  if (/^javascript:/i.test(h)) return { kind: 'script', status: 'check', to: null, hash: '', note: 'JavaScript で動くリンクです（Page Flow では書き換えません）' };
+  if (/^javascript:/i.test(h)) return { kind: 'script', status: 'check', to: null, hash: '', note: 'JavaScript で動くリンクです（ページのつながりでは書き換えません）' };
   if (/\{\{|\$\{|<%/.test(h)) return { kind: 'other', status: 'check', to: null, hash: '', note: 'テンプレートの書き方を含むため、行き先を判断できません' };
   if (h === '#') return { kind: 'anchor', status: 'check', to: file, hash: '', note: '「#」だけのリンクです（ページの先頭へ。仮の行き先かもしれません）' };
   if (h.startsWith('#')) {
@@ -148,7 +148,7 @@ export function readFlow(files: Record<string, string>, docOf: (s: string) => HD
       seen.set(text, nth + 1);
       const href = isA && 'href' in n.attrs ? n.attrs.href : null;
       let c = classify(file, href, files, docOf, assets);
-      if (js && (href === null || c.status !== 'ok')) c = { kind: 'script', status: 'check', to: null, hash: '', note: 'JavaScript（onclick）で移動します。Page Flow では書き換えません' };
+      if (js && (href === null || c.status !== 'ok')) c = { kind: 'script', status: 'check', to: null, hash: '', note: 'JavaScript（onclick）で移動します。ページのつながりでは書き換えません' };
       out.push({
         id: `${file}#${i++}`, file, path: n.path, start: n.start, openTag: src.slice(n.start, n.tagEnd), editable: isA && c.kind !== 'script',
         href, text, nth, image, ...c, line: lineOf(src, n.start), section: sectionOf(src, n),

@@ -386,10 +386,20 @@
   border: 0;
   background: none;
   padding: 8px 8px 9px;
+  white-space: nowrap;
   cursor: pointer;
   color: var(--s-text2);
   border-bottom: 2px solid transparent;
   margin-bottom: -1px;
+}
+/* 英語名の下に添える日本語の補足（Style Trace → スタイルの設定元） */
+.tabSub {
+  display: block;
+  margin-top: 1px;
+  font-size: 10px;
+  line-height: 1.2;
+  font-weight: 400;
+  color: var(--s-text3);
 }
 .tab[aria-selected='true'] {
   color: var(--s-text);

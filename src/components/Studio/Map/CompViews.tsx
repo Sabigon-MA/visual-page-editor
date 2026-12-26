@@ -349,7 +349,7 @@ export function CompPage({ model }: { model: CompModel }) {
         <button type="button" className={s.btn} onClick={backToList} title="部品の一覧に戻る（Esc）">
           ← 一覧
         </button>
-        <span className={c.checkBadge} title="ここは使用箇所を確かめる画面です。リンクを押してもページは移動せず、文字や見た目も変えません。直すときは「Editor で開く」を使います">
+        <span className={c.checkBadge} title="ここは使用箇所を確かめる画面です。リンクを押してもページは移動せず、文字や見た目も変えません。直すときは「デザイン編集で開く」を使います">
           確かめる画面（押しても移動・編集しません）
         </span>
         <span style={{ flex: 1 }} />
@@ -379,10 +379,10 @@ export function CompPage({ model }: { model: CompModel }) {
             </option>
           ))}
         </select>
-        <button type="button" className={s.btn} onClick={() => openUseInEditor(u)} title="Editor でこの要素を選んでコードを開く（E）">
-          Editor で開く
+        <button type="button" className={s.btn} onClick={() => openUseInEditor(u)} title="デザイン編集でこの要素を選んでコードを開く（E）">
+          デザイン編集で開く
         </button>
-        <button type="button" className={s.btn} onClick={() => openUseInEditor(u, true)} title="Editor でこの要素を選び、Style Trace で効いている CSS を見る（S）">
+        <button type="button" className={s.btn} onClick={() => openUseInEditor(u, true)} title="デザイン編集でこの要素を選び、Style Trace（スタイルの設定元）で効いている CSS を見る（S）">
           Style Trace
         </button>
       </div>

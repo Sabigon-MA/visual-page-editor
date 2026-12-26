@@ -84,7 +84,7 @@ export async function switchToPlan(planId: string): Promise<boolean> {
     if (drafts.length) {
       const ok = await confirmDialog({
         title: '未確定の href の変更があります',
-        message: `Page Flow のコード欄に、まだ HTML に書き込んでいない変更が ${drafts.length} 件あります（${drafts.map((d) => `「${d.base.text}」→ ${d.value}`).slice(0, 3).join('、')}）。\n案を切り替えると、この下書きは消えます。残すときは「編集に戻る」を押し、Map の Page Flow で「適用」してください。`,
+        message: `ページのつながりのコード欄に、まだ HTML に書き込んでいない変更が ${drafts.length} 件あります（${drafts.map((d) => `「${d.base.text}」→ ${d.value}`).slice(0, 3).join('、')}）。\n案を切り替えると、この下書きは消えます。残すときは「編集に戻る」を押し、サイト構成の「ページのつながり」で「適用」してください。`,
         ok: '下書きを捨てて切り替える',
         cancel: '編集に戻る',
         danger: true,

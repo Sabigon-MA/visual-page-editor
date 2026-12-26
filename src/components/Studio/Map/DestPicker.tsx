@@ -139,7 +139,7 @@ function Picker({ model, item }: { model: FlowModel; item: LinkItem }) {
                 {!anchors.length && <div style={{ color: 'var(--s-text3)' }}>id を持つ要素はありません</div>}
               </>
             )}
-            {cur?.concept && <div className={f.mono} style={{ fontFamily: 'inherit' }}>構想ページへの仮接続は Map の中だけに残ります。HTML の href は{item.href !== null ? '外します（確認が出ます）' : '書きません'}。</div>}
+            {cur?.concept && <div className={f.mono} style={{ fontFamily: 'inherit' }}>構想ページへの仮接続はサイト構成の中だけに残ります。HTML の href は{item.href !== null ? '外します（確認が出ます）' : '書きません'}。</div>}
             <h4>href の変更</h4>
             <div className={f.diff}>
               <span>変更前</span>

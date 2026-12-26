@@ -493,7 +493,7 @@ function Settings() {
         <h3>編集</h3>
         <label>
           <input type="checkbox" checked={codeFocus} onChange={(e) => useStudio.getState().setLayout({ codeFocus: e.target.checked })} />
-          Code Focus（コードのカーソル位置に対応する要素を、画面で琥珀色に示す）
+          Code Focus：選択部分のコードを強調（コードのカーソル位置に対応する要素を、画面で琥珀色に示す）
         </label>
         <h3>保存</h3>
         <p>制作物は、このブラウザの中に自動で保存します。ブラウザのデータを消すと消えることがあるので、大切なものは制作物の名前のメニューの「編集用バックアップ（ZIP）」で手元に残してください。ホームの「バックアップから開く」で、新しい制作物として続きを編集できます。</p>

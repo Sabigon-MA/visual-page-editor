@@ -472,7 +472,7 @@ function WorkCard({ head, selected, same }: { head: HistoryHead | null; selected
   const plan = head ? editingPlan(head) : null;
   const page = useStudio((x) => x.page);
   return (
-    <button type="button" id={`hp-${WORK}`} className={`${h.pcard} ${h.work}`} aria-selected={selected} onClick={(e) => pickItem(e, WORK)} onDoubleClick={() => st().setWorkspace('editor')} title="いまの作業（自動保存）。2 回押すと Editor で開きます。Ctrl + クリックで比較に選びます">
+    <button type="button" id={`hp-${WORK}`} className={`${h.pcard} ${h.work}`} aria-selected={selected} onClick={(e) => pickItem(e, WORK)} onDoubleClick={() => st().setWorkspace('editor')} title="いまの作業（自動保存）。2 回押すとデザイン編集で開きます。Ctrl + クリックで比較に選びます">
       <div className={h.pcardThumb}>
         <WorkThumb page={page} />
         {selected && <span className={`${h.tag} ${h.selTag}`}>● 選択中</span>}
@@ -1021,7 +1021,7 @@ function WorkDetail({ head, same }: { head: HistoryHead | null; same: WorkSame }
             <Icon path={HICON.flag} size={13} /> 地点を保存
           </button>
           <button type="button" className={s.btn} onClick={() => st().setWorkspace('editor')}>
-            <Icon path={HICON.pencil} size={13} /> Editor で開く
+            <Icon path={HICON.pencil} size={13} />デザイン編集で開く
           </button>
           {head && (() => {
             const other = head.mainPlanId !== head.editingPlanId ? head.mainPlanId : visiblePlans(head).find((x) => x.id !== head.editingPlanId)?.id;
@@ -1229,7 +1229,7 @@ function HistoryStatus() {
   return (
     <footer className={s.status}>
       <span className={m.viewName}>
-        History・<b>{cmp ? '比較' : looking ? '確認' : mode === 'map' ? '履歴マップ' : '一覧'}</b>
+        デザイン案・履歴・<b>{cmp ? '比較' : looking ? '確認' : mode === 'map' ? '履歴マップ' : '一覧'}</b>
       </span>
       {cmp ? (
         <span>
