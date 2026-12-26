@@ -51,7 +51,7 @@ export function TopBar() {
         <img src={APP_ICON} alt="" />
         PageEdit
       </button>
-      <div style={{ position: 'relative' }}>
+      <div style={{ position: 'relative', minWidth: 0 }}>
         <button type="button" className={s.projectName} onClick={() => setMenu(!menu)} aria-expanded={menu} title={project.name}>
           <span className={s.projectText}>{project.name}</span> <Icon path={ICONS.chevron} size={12} />
         </button>
@@ -84,7 +84,13 @@ export function TopBar() {
         </button>
       </nav>
       <span className={s.saveState} data-state={saveState} title={saveError ? `${saveError.message}\n（${saveError.detail}）` : undefined} role="status">
-        {saveState === 'saved' ? '自動保存済み' : saveState === 'pending' ? '未保存の変更あり' : saveState === 'saving' ? '保存中…' : saveError?.kind === 'quota' ? '⚠ 容量不足で保存できません' : saveError?.kind === 'conflict' ? '⚠ ほかの画面で保存されたため停止中' : saveRetrying ? '⚠ 保存できませんでした（自動で再試行します）' : '⚠ 保存できませんでした'}
+        {saveState === 'saved' ? '自動保存済み' : saveState === 'pending' ? '未保存の変更あり' : saveState === 'saving' ? '保存中…' : (
+          // 失敗のときは 2 行で出す（狭い画面でも、何が起きたかと次にすることが省略されずに読める）
+          <>
+            <b>{saveError?.kind === 'quota' ? '⚠ 容量不足で保存できません' : saveError?.kind === 'conflict' ? '⚠ 保存を止めています' : '⚠ 保存できませんでした'}</b>
+            <small>{saveError?.kind === 'quota' ? '素材を減らすか、控えを書き出す' : saveError?.kind === 'conflict' ? 'ほかの画面で保存されたため' : saveRetrying ? '自動で再試行します' : '再試行するか、控えを書き出す'}</small>
+          </>
+        )}
       </span>
       {bad.length > 0 && (
         <button
