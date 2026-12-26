@@ -1,11 +1,11 @@
 // 上の帯の History の部品（Editor・Map・History で共通）
 import { useEffect, useRef, useState } from 'react';
-import { editingPlan, mainPlan } from '../../../history/head';
+import { DEFAULT_PLAN_NAME, editingPlan, mainPlan } from '../../../history/head';
 import { useHistoryView } from '../../../store/historyView';
 import { useStudio } from '../../../store/studio';
 import { Icon } from '../../common/Fields';
 import { openHistory, openSaveDialog } from './ops';
-import { switchBlocked, switchToPlan } from './planOps';
+import { QUICK_FORK_TIP, quickFork, quickForkBlocked, switchBlocked, switchToPlan } from './planOps';
 import { STALE_MESSAGE } from '../../../store/tabPlan';
 import { HICON, planColor, shortDate } from './Thumbs';
 import s from '../Studio.module.css';
@@ -60,6 +60,7 @@ function PlanSwitcher() {
   const main = head ? mainPlan(head) : null;
   const isMain = !head || head.mainPlanId === head.editingPlanId;
   const plans = head ? head.plans.filter((p) => !p.archived) : [];
+  const quickWhy = hold ?? quickForkBlocked();
   return (
     <span ref={ref} style={{ position: 'relative' }}>
       <button
@@ -67,13 +68,13 @@ function PlanSwitcher() {
         className={`${h.planChip} ${h.planChipBtn}`}
         aria-haspopup="menu"
         aria-expanded={open}
-        aria-label={`編集中の案：${plan?.name ?? 'メインの案'}${isMain ? '（メイン）' : `（メインは「${main?.name ?? ''}」）`}。押すと案を切り替えられます`}
+        aria-label={`編集中の案：${plan?.name ?? DEFAULT_PLAN_NAME}${isMain ? '（メイン）' : `（メインは「${main?.name ?? ''}」）`}。押すと案を切り替えられます`}
         title={hold ?? (stale !== null ? STALE_MESSAGE : isMain ? `編集中の案（メイン）。押すと、ほかの案に切り替えられます` : `編集中の案。メインの案は「${main?.name ?? ''}」です。押すと、ほかの案に切り替えられます`)}
         onClick={() => setOpen(!open)}
       >
         <span className={h.dot} style={{ background: planColor(head, plan?.id) }} />
         <Icon path={HICON.pencil} size={12} />
-        <span>{hold ? '切り替えています…' : plan?.name ?? 'メインの案'}</span>
+        <span>{hold ? '切り替えています…' : plan?.name ?? DEFAULT_PLAN_NAME}</span>
         {stale !== null ? (
           <span className={`${h.tag} ${h.staleTag}`}>⚠ 古い内容</span>
         ) : isMain ? (
@@ -127,9 +128,23 @@ function PlanSwitcher() {
               );
             })
           ) : (
-            <span className={h.planDropNote}>まだ案は 1 つです。地点を保存すると履歴が始まり、地点から別案を作れます。</span>
+            <span className={h.planDropNote}>まだ案は 1 つです。「＋ 別案を試す」で、いまの作業を写した案をすぐ作れます（保存地点がなくても使えます）。</span>
           )}
-          {head && plans.length === 1 && <span className={h.planDropNote}>デザイン案・履歴で保存地点を選び「この地点から別案を作る」で、案を増やせます。</span>}
+          {head && plans.length === 1 && <span className={h.planDropNote}>「＋ 別案を試す」で、いまの作業を写した案をすぐ作れます。保存地点から作るときは、デザイン案・履歴で地点を選び「この地点から別案を作る」を使います。</span>}
+          <button
+            type="button"
+            role="menuitem"
+            className={h.planDropQuick}
+            disabled={!!quickWhy}
+            title={quickWhy ?? QUICK_FORK_TIP}
+            onClick={() => {
+              setOpen(false);
+              void quickFork();
+            }}
+          >
+            ＋ 別案を試す
+            <small>{quickWhy ?? '名前の入力なしで、すぐ切り替えます。元の案はそのまま'}</small>
+          </button>
           <button
             type="button"
             role="menuitem"

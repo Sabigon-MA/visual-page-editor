@@ -52,8 +52,8 @@ export function TopBar() {
         PageEdit
       </button>
       <div style={{ position: 'relative' }}>
-        <button type="button" className={s.projectName} onClick={() => setMenu(!menu)} aria-expanded={menu}>
-          {project.name} <Icon path={ICONS.chevron} size={12} />
+        <button type="button" className={s.projectName} onClick={() => setMenu(!menu)} aria-expanded={menu} title={project.name}>
+          <span className={s.projectText}>{project.name}</span> <Icon path={ICONS.chevron} size={12} />
         </button>
         {menu && (
           <div className={s.menu} onMouseLeave={() => setMenu(false)}>

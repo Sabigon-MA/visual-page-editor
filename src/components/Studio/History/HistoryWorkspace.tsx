@@ -3,7 +3,7 @@
 // 段階 6-6：比較（デザインとコードの違い）・メインにする・地点から新しいメイン・復元・削除・容量の内訳
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { pageLabel, pageList } from '../../../doc/types';
-import { archiveBlocked, editingPlan, mainPlan, planDeleteBlocked, pointDeleteBlocked, pointsOf } from '../../../history/head';
+import { archiveBlocked, DEFAULT_PLAN_NAME, editingPlan, isFirstPlan, mainPlan, planDeleteBlocked, pointDeleteBlocked, pointsOf } from '../../../history/head';
 import { prepareSnapshot } from '../../../history/snapshot';
 import type { HistoryHead, PlanInfo, PointInfo } from '../../../history/types';
 import { isTauri } from '@tauri-apps/api/core';
@@ -14,7 +14,7 @@ import { toast } from '../../common/Toast';
 import { TopBar } from '../Editor';
 import { backupWithNotice, reopenLatest, saveNow } from '../saveUi';
 import { closeLook, lookPoint, openSaveDialog, savePointBlocked, savePointText, selectItem } from './ops';
-import { planOfSel, planWork, savePlanText, setPlanArchived, switchBlocked, switchToPlan } from './planOps';
+import { planOfSel, planWork, QUICK_FORK_TIP, quickFork, quickForkBlocked, savePlanText, setPlanArchived, switchBlocked, switchToPlan } from './planOps';
 import { PointLook } from './PointLook';
 import { CompareView } from './CompareView';
 import { closeCompare, defaultPair, openCompare, refAlive, toggleTray } from './compareOps';
@@ -38,17 +38,21 @@ export function matchPoint(p: PointInfo, q: string, kind: PointKindFilter, memoO
 }
 
 // いまの作業が、元にした地点（最後に保存した地点）と同じか。none：地点がまだない
-type WorkSame = 'same' | 'diff' | 'unknown' | 'none';
+// forkSame・forkDiff：地点のない作業から分かれた案（UX-04）で、分かれたときの作業と同じか（指紋で比べるだけ）
+type WorkSame = 'same' | 'diff' | 'unknown' | 'none' | 'forkSame' | 'forkDiff';
 function useWorkSame(head: HistoryHead | null): WorkSame {
   const project = useStudio((x) => x.project);
-  const base = head ? head.points.find((p) => p.id === editingPlan(head).basePointId) ?? null : null;
+  const plan = head ? editingPlan(head) : null;
+  const point = head && plan ? head.points.find((p) => p.id === plan.basePointId) ?? null : null;
+  const fork = !point && plan?.fromFp ? plan.fromFp : null;
+  const base = point ? point.fp : fork;
   const [r, setR] = useState<{ key: unknown; v: WorkSame }>({ key: null, v: 'unknown' });
   useEffect(() => {
     if (!project || !base) return;
     let live = true;
     const t = setTimeout(() => {
       prepareSnapshot(project).then(
-        (x) => live && setR({ key: project, v: x.fp === base.fp ? 'same' : 'diff' }),
+        (x) => live && setR({ key: project, v: x.fp === base ? (fork ? 'forkSame' : 'same') : fork ? 'forkDiff' : 'diff' }),
         () => live && setR({ key: project, v: 'unknown' }),
       );
     }, 400);
@@ -56,16 +60,22 @@ function useWorkSame(head: HistoryHead | null): WorkSame {
       live = false;
       clearTimeout(t);
     };
-  }, [project, base]);
+  }, [project, base, fork]);
   if (!base) return 'none';
   return r.key === project ? r.v : 'unknown';
 }
 
 // 表示する案（しまってある案を除く。作った順）
 export const visiblePlans = (head: HistoryHead) => head.plans.filter((p) => !p.archived);
-// 案の分かれ目の説明
+// 案の分かれ目の説明（分かれ元の案は ID で追い、名前は今の名前を出す。消えていたらそう書く。ありもしない分かれ目は見せない）
 export function originText(head: HistoryHead, plan: PlanInfo): string {
-  if (!plan.fromPointId) return '最初の案';
+  if (!plan.fromPointId) {
+    if (plan.fromPlanId) {
+      const src = head.plans.find((x) => x.id === plan.fromPlanId);
+      return src ? `「${src.name}」の作業から（保存地点なし）` : '分かれ元の案は削除されています（保存地点なしで分かれた案）';
+    }
+    return isFirstPlan(head, plan) ? '最初の案' : '分かれ目の記録がない案';
+  }
   const pt = head.points.find((p) => p.id === plan.fromPointId);
   const from = pt ? head.plans.find((x) => x.id === pt.planId) : null;
   return pt ? `「${from?.name ?? ''}」の「${pt.name}」から分かれた案` : '分かれ目の地点が見つかりません';
@@ -92,7 +102,7 @@ function PlanDot({ head, planId }: { head: HistoryHead | null; planId: string | 
   return <span className={h.dot} style={{ background: planColor(head, planId) }} />;
 }
 
-const workText = (w: WorkSame) => (w === 'same' ? '最新の地点と同じ' : w === 'diff' ? '地点に残していない変更あり' : w === 'none' ? '地点を保存すると履歴が始まります' : '確かめています…');
+const workText = (w: WorkSame) => (w === 'same' ? '最新の地点と同じ' : w === 'diff' ? '地点に残していない変更あり' : w === 'none' ? '地点を保存すると履歴が始まります' : w === 'forkSame' ? '分かれたときの作業と同じ（地点はまだありません）' : w === 'forkDiff' ? '分かれたあとに変更あり（地点はまだありません）' : '確かめています…');
 
 function PlanTags({ head, plan }: { head: HistoryHead | null; plan: PlanInfo | null }) {
   const isMain = !head || (plan && head.mainPlanId === plan.id);
@@ -120,7 +130,10 @@ function HistoryToolBar() {
   const looking = useHistoryView((x) => x.looking);
   const cmp = useHistoryView((x) => x.cmp);
   const head = useHistoryView((x) => x.head);
-  const noPoint = !head?.points.length;
+  const hold = useStudio((x) => x.hold);
+  useStudio((x) => x.saveState); // 別案を試せるかの理由を出し直す
+  const noPoint = !head?.points.length && !(head && head.plans.filter((p) => !p.archived).length > 1);
+  const quickWhy = hold ? hold : quickForkBlocked();
   return (
     <div className={m.tools}>
       <button type="button" className={s.iconBtn} aria-pressed={left} onClick={() => hv().patch({ left: !left })} title="制作案・探す・使用容量（左のパネル）を開く・閉じる" aria-label="左のパネルを開く・閉じる">
@@ -137,11 +150,11 @@ function HistoryToolBar() {
           type="button"
           className={m.tab}
           aria-pressed={!!cmp}
-          title={noPoint ? '比べるには、保存地点が 1 つ以上必要です' : '2 つの案や地点を並べて、デザインとコードの違いを見ます（見るだけ）'}
+          title={noPoint ? '比べるには、保存地点か、ほかの案が 1 つ以上必要です' : '2 つの案や地点を並べて、デザインとコードの違いを見ます（見るだけ）'}
           onClick={() => {
             if (cmp) return;
             const pair = defaultPair();
-            if (!pair) return toast('比べるには、保存地点が 1 つ以上必要です。まず「地点を保存」で残してください');
+            if (!pair) return toast('比べるには、保存地点か、ほかの案が 1 つ以上必要です。「地点を保存」で残すか、「＋ 別案を試す」で案を増やしてください');
             void openCompare(pair[0], pair[1]);
           }}
         >
@@ -151,10 +164,20 @@ function HistoryToolBar() {
       <span className={m.vsep} />
       <span className={h.muted}>{cmp ? '2 つの案や地点を並べて見ます。比較しても内容は変わりません' : looking ? '過去の地点を確認しています（読み取り専用）' : mode === 'map' ? '左から右へ時間が流れます。カードを押すと詳しい情報、2 回押すと確認' : '新しい順に並びます。行を押すと詳しい情報'}</span>
       <span className={m.grow} />
+      <QuickForkButton why={quickWhy} />
       <button type="button" className={s.iconBtn} aria-pressed={right} onClick={() => hv().patch({ right: !right })} title="詳細（右のパネル）を開く・閉じる" aria-label="右のパネルを開く・閉じる">
         <Icon path={HICON.panelRight} size={16} />
       </button>
     </div>
+  );
+}
+
+// 「＋ 別案を試す」（UX-04）：いまの作業を写した案を、名前の入力なしで作り、すぐ切り替える
+function QuickForkButton({ why }: { why: string | null }) {
+  return (
+    <button type="button" className={s.btn} disabled={!!why} onClick={() => void quickFork()} title={why ?? QUICK_FORK_TIP}>
+      ＋ 別案を試す
+    </button>
   );
 }
 
@@ -779,9 +802,13 @@ function Empty() {
           <li>いまの作業は「メインの案」になります。</li>
           <li>開いただけでは、制作物は何も変わりません。</li>
         </ol>
-        <button type="button" className={`${s.btn} ${s.primary}`} onClick={() => void openSaveDialog()}>
-          <Icon path={HICON.flag} size={13} /> 最初の地点を保存
-        </button>
+        <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+          <button type="button" className={`${s.btn} ${s.primary}`} onClick={() => void openSaveDialog()}>
+            <Icon path={HICON.flag} size={13} /> 最初の地点を保存
+          </button>
+          <QuickForkButton why={quickForkBlocked()} />
+        </div>
+        <span>別の見た目を気軽に試したいときは「＋ 別案を試す」。地点を保存しなくても、いまの作業を写した案をすぐ作れます。</span>
       </div>
     </div>
   );
@@ -1009,7 +1036,7 @@ function WorkDetail({ head, same }: { head: HistoryHead | null; same: WorkSame }
           )}
           <dt>元にした地点</dt>
           <dd>{base ? `${base.name}（${shortDate(base.createdAt)}）` : 'なし'}</dd>
-          <dt>地点との違い</dt>
+          <dt>{same === 'forkSame' || same === 'forkDiff' ? '分かれたときとの違い' : '地点との違い'}</dt>
           <dd>{workText(same)}</dd>
           <dt>ページ数</dt>
           <dd>{pageList(project).length} ページ</dd>
@@ -1028,7 +1055,7 @@ function WorkDetail({ head, same }: { head: HistoryHead | null; same: WorkSame }
             const latest = plan?.basePointId && head.points.some((x) => x.id === plan.basePointId) ? plan.basePointId : null;
             const ref = other && refAlive(`work:${other}`) ? `work:${other}` : latest;
             return (
-              <button type="button" className={s.btn} disabled={!ref} title={ref ? (other ? 'ほかの案のいまの作業と並べて見ます（見るだけ）' : '最後に保存した地点と並べて見ます（見るだけ）') : '比べるには、保存地点が 1 つ以上必要です'} onClick={() => ref && void openCompare(ref, WORK)}>
+              <button type="button" className={s.btn} disabled={!ref} title={ref ? (other ? 'ほかの案のいまの作業と並べて見ます（見るだけ）' : '最後に保存した地点と並べて見ます（見るだけ）') : '比べるには、保存地点か、ほかの案が 1 つ以上必要です'} onClick={() => ref && void openCompare(ref, WORK)}>
                 <Icon path={HICON.compare} size={13} /> {other ? 'ほかの案と比較' : '最後の地点と比較'}
               </button>
             );
@@ -1237,7 +1264,7 @@ function HistoryStatus() {
         </span>
       ) : (
       <span aria-live="polite">
-        {lookP ? `確認中：${lookP.name}（${head?.plans.find((x) => x.id === lookP.planId)?.name ?? ''}・${shortDate(lookP.createdAt)}）` : point ? `選択中：${point.name}（${head?.plans.find((x) => x.id === point.planId)?.name ?? ''}・${shortDate(point.createdAt)}）` : other ? `選択中：${other.name}のいまの作業（編集していない案）` : `選択中：${plan?.name ?? 'メインの案'}のいまの作業`}
+        {lookP ? `確認中：${lookP.name}（${head?.plans.find((x) => x.id === lookP.planId)?.name ?? ''}・${shortDate(lookP.createdAt)}）` : point ? `選択中：${point.name}（${head?.plans.find((x) => x.id === point.planId)?.name ?? ''}・${shortDate(point.createdAt)}）` : other ? `選択中：${other.name}のいまの作業（編集していない案）` : `選択中：${plan?.name ?? DEFAULT_PLAN_NAME}のいまの作業`}
       </span>
       )}
       {(looking || cmp) && (
@@ -1247,10 +1274,10 @@ function HistoryStatus() {
       )}
       <span className={s.statusRight}>
         <span>
-          <Icon path={HICON.pencil} size={11} /> 編集中：{plan?.name ?? 'メインの案'}
+          <Icon path={HICON.pencil} size={11} /> 編集中：{plan?.name ?? DEFAULT_PLAN_NAME}
         </span>
         <span>
-          <Icon path={HICON.star} size={11} /> メイン：{main?.name ?? 'メインの案'}
+          <Icon path={HICON.star} size={11} /> メイン：{main?.name ?? DEFAULT_PLAN_NAME}
         </span>
         <span>{SAVE_LABEL[saveState]}</span>
       </span>
@@ -1362,7 +1389,8 @@ export function HistoryWorkspace() {
   useEffect(() => {
     void hv().load(project.id);
   }, [project.id]);
-  const hasPoints = !!head && head.points.length > 0;
+  // 地点がなくても、案が 2 つ以上あれば（「別案を試す」で作った）履歴マップに並べる
+  const hasPoints = !!head && (head.points.length > 0 || head.plans.length > 1);
   const center = useMemo(() => {
     if (status === 'idle' || status === 'loading') return <div className={h.stateMsg}>履歴を読み込み中…</div>;
     if (status !== 'ready')

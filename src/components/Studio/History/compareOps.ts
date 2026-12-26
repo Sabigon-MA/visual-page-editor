@@ -49,8 +49,9 @@ let opening = false;
 export async function openCompare(a: string, b: string): Promise<boolean> {
   if (opening) return false;
   const head = hv().head;
-  if (!head || !head.points.length) {
-    toast('比べるには、保存地点が 1 つ以上必要です。まず「地点を保存」で残してください');
+  // 地点がなくても、ほかの案（「別案を試す」で作った案）があれば比べられる
+  if (!head || (!head.points.length && !head.plans.some((p) => !p.archived && p.id !== head.editingPlanId))) {
+    toast('比べるには、保存地点か、ほかの案が 1 つ以上必要です。「地点を保存」で残すか、「＋ 別案を試す」で案を増やしてください');
     return false;
   }
   if (a === b) {
@@ -81,12 +82,16 @@ export async function openCompare(a: string, b: string): Promise<boolean> {
 // 比較の初めの組み合わせ：選んでいるもの × いまの作業（いまの作業を選んでいれば、最新の地点）
 export function defaultPair(): [string, string] | null {
   const head = hv().head;
-  if (!head || !head.points.length) return null;
+  if (!head) return null;
   const sel = hv().sel;
   const latest = head.points.slice().sort((x, y) => y.createdAt - x.createdAt)[0];
   if (sel !== WORK && refAlive(sel)) return [sel, WORK];
   const main = head.mainPlanId !== head.editingPlanId ? `work:${head.mainPlanId}` : null;
-  return [main && refAlive(main) ? main : latest.id, WORK];
+  if (main && refAlive(main)) return [main, WORK];
+  if (latest) return [latest.id, WORK];
+  // 地点がなくても、ほかの案があれば、その案のいまの作業と比べる（UX-04「別案を試す」で作った案）
+  const other = head.plans.find((p) => !p.archived && p.id !== head.editingPlanId);
+  return other && refAlive(`work:${other.id}`) ? [`work:${other.id}`, WORK] : null;
 }
 
 export function closeCompare() {

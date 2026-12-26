@@ -5,9 +5,9 @@
 import { scanRefs, type RefScan } from '../../../doc/assetRefs';
 import type { DocProject } from '../../../doc/types';
 import { hashAvailable } from '../../../history/hash';
-import { newPlanId } from '../../../history/head';
+import { newPlanId, quickPlanName } from '../../../history/head';
 import type { WorkBody } from '../../../history/types';
-import { checkWork, HistoryError, loadBlobs, loadHead, loadHeadAndWork, loadPointBody, loadWork, writeBranch, writePlanArchived, writePlanText, writeSwitch } from '../../../history/historyDB';
+import { checkWork, HistoryError, loadBlobs, loadHead, loadHeadAndWork, loadPointBody, loadWork, writeBranch, writePlanArchived, writePlanText, writeQuickFork, writeSwitch } from '../../../history/historyDB';
 import { prepareSnapshot, viewProject } from '../../../history/snapshot';
 import type { AssetHash, HistoryHead, PointState } from '../../../history/types';
 import { pendingDrafts, useFlowView } from '../../../store/flowView';
@@ -161,6 +161,115 @@ export async function switchToPlan(planId: string): Promise<boolean> {
     const c = classifySaveError(e);
     toast(c.kind === 'quota' ? QUOTA : `案を切り替えられませんでした。何も変わっていません。いまの案のまま編集を続けられます（${c.detail}）`);
     return false;
+  } finally {
+    switching = false;
+    if (st().saveSession === session && st().hold) st().set({ hold: null });
+  }
+}
+
+// --- UX-04「＋ 別案を試す」 ---
+
+export const QUICK_FORK_TIP = 'いまの作業をそのまま写した別案を作り、すぐその案で編集を始めます（名前は自動。保存地点がなくても使えます。元の案はそのまま残ります）';
+
+// 別案を試せない理由（試せるなら null）。保存地点がなくても使える
+export function quickForkBlocked(): string | null {
+  const s = st();
+  const h = hv();
+  if (!s.project) return '制作物が開かれていません';
+  if (switching || s.hold) return '案を切り替えています。終わるまでお待ちください';
+  if (!hashAvailable()) return 'このブラウザー（または開き方）では、制作案を使えません。https で開くか、デスクトップ版を使ってください';
+  if (h.projectId !== s.project.id || h.status !== 'ready') return h.reason || '履歴を読み込み中です';
+  if (h.saving) return '地点を保存しています。終わるまでお待ちください';
+  if (h.stale) return STALE_MESSAGE;
+  if (s.saveState === 'error') return `自動保存に失敗しているため、別案を作れません。いまの案のまま編集を続けられます。${s.saveError?.message ?? ''}`;
+  return null;
+}
+
+// いまの作業をそのまま写した別案を作り、すぐその案に切り替える（名前は自動。確認は、Page Flow の下書きがあるときだけ）。
+// 画面（編集中のページ・ワークスペース）はそのまま。新しい案の「元に戻す」は空から始まり、元の案の記録は元の案に残る。
+// 途中で失敗したら何も変わらず、元の案のまま編集を続けられる。作った案の ID を返す（作らなかったら null）
+export async function quickFork(): Promise<string | null> {
+  const why = quickForkBlocked();
+  if (why) {
+    toast(why);
+    return null;
+  }
+  const s0 = st();
+  const projectId = s0.project!.id;
+  const session = s0.saveSession;
+  const page0 = s0.page;
+  const same = () => st().saveSession === session && st().project?.id === projectId;
+  switching = true; // 2 回押しても 1 つしか作らない（終わるまで、切り替え・別案はどれも受け付けない）
+  try {
+    const drafts = pendingDrafts();
+    if (drafts.length) {
+      const ok = await confirmDialog({
+        title: '未確定の href の変更があります',
+        message: `ページのつながりのコード欄に、まだ HTML に書き込んでいない変更が ${drafts.length} 件あります（${drafts.map((d) => `「${d.base.text}」→ ${d.value}`).slice(0, 3).join('、')}）。\n別案に切り替えると、この下書きは消えます。残すときは「編集に戻る」を押し、サイト構成の「ページのつながり」で「適用」してください。`,
+        ok: '下書きを捨てて別案を作る',
+        cancel: '編集に戻る',
+        danger: true,
+      });
+      if (!ok || !same()) return null;
+    }
+    st().set({ hold: '別案を作っています…' });
+    if (!(await projectSaves.flush(session))) {
+      toast(`自動保存に失敗しているため、別案を作っていません。いまの案のまま編集を続けられます。${st().saveError?.message ?? ''}`);
+      return null;
+    }
+    if (!same()) return null;
+    // 最新の履歴で確かめる（ほかのタブが切り替え・作成していないか）
+    const r = await loadHead(projectId);
+    if (!same()) return null;
+    if (r.kind === 'future' || r.kind === 'broken') {
+      void hv().load(projectId, true);
+      toast('履歴を読めないため、別案を作っていません。いまの案のまま編集を続けられます');
+      return null;
+    }
+    const head = r.kind === 'ok' ? r.head : null;
+    let fromId: string | null = null;
+    if (head) {
+      const tp = tabPlanOf(head);
+      if (!tp.fresh) {
+        hv().setHead(head);
+        toast(STALE_MESSAGE);
+        return null;
+      }
+      fromId = tp.planId;
+    } else if (st().planBind.planId !== null) {
+      // 開いたときにあった履歴がなくなっている（ほかの画面で消えた）。どの案の中身か分からないので作らない
+      void hv().load(projectId, true);
+      toast('開いたときにあった履歴が見つからないため、別案を作っていません。いまの案のまま編集を続けられます');
+      return null;
+    }
+    const current = await prepareSnapshot(st().project!);
+    if (!same()) return null;
+    const planId = newPlanId();
+    const name = quickPlanName(head);
+    const res = await projectSaves.serialize(projectId, () =>
+      writeQuickFork({ projectId, stamp: projectSaves.context(session)?.stamp, expectRev: head?.rev ?? null, expectEpoch: head?.workEpoch ?? null, fromPlanId: fromId, current, plan: { id: planId, name }, firstPlanId: newPlanId(), now: Date.now() }),
+    );
+    // 成功：ここで初めて画面を入れ替える（中身は同じ。編集中のページはそのまま）
+    useFlowView.getState().set({ drafts: {}, connecting: null, picker: null, test: null });
+    useToast.getState().hide();
+    const project = { ...res.project, meta: { ...res.project.meta, lastPage: page0 } };
+    st().switchPlan({ project, stamp: res.project.meta.updatedAt, from: res.fromPlanId, to: planId, epoch: res.head.workEpoch, keepView: true });
+    if (hv().projectId === projectId) {
+      hv().fold(planId, false);
+      hv().set({ head: res.head, status: 'ready', sel: WORK, looking: null, cmp: null, tray: [] });
+    }
+    const fromName = res.head.plans.find((p) => p.id === res.fromPlanId)?.name ?? '';
+    toast(`「${name}」を作って切り替えました。「${fromName}」はそのまま残っています（上の案の切り替えから戻れます）`, { label: `「${fromName}」に戻る`, run: () => void switchToPlan(res.fromPlanId), alive: () => st().project?.id === projectId && hv().head?.editingPlanId === planId && hv().head?.plans.some((p) => p.id === res.fromPlanId) === true });
+    return planId;
+  } catch (e) {
+    if (e instanceof HistoryError) {
+      if (e.why === 'planChanged' || e.why === 'headChanged' || e.why === 'initialized') void hv().load(projectId, true);
+      toast(e.why === 'initialized' || e.why === 'planChanged' || e.why === 'headChanged' ? 'ほかのタブ（または画面）で履歴が変わったため、別案を作っていません。最新の履歴を読み直したので、もう一度お試しください。いまの案のまま編集を続けられます' : e.why === 'changed' ? 'ほかのタブ（または画面）でこの制作物が保存されたため、別案を作っていません（古い状態で上書きしないため）。今の編集内容はこの画面に残っています。控えを書き出してから、制作物を開き直してください' : switchMessage(e).replace('案を切り替えていません', '別案を作っていません'));
+      return null;
+    }
+    const c = classifySaveError(e);
+    toast(c.kind === 'quota' ? '保存先（このブラウザ）の容量が足りないため、別案を作っていません。何も変わっていません。いまの案のまま編集を続けられます' : `別案を作れませんでした。何も変わっていません。いまの案のまま編集を続けられます（${c.detail}）`);
+    return null;
   } finally {
     switching = false;
     if (st().saveSession === session && st().hold) st().set({ hold: null });
