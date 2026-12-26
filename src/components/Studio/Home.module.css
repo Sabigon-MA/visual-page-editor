@@ -12,30 +12,31 @@
   color: inherit;
 }
 .nav {
-  width: 210px;
+  width: 220px;
   flex: none;
   display: flex;
   flex-direction: column;
-  gap: 2px;
-  padding: 18px 12px;
+  gap: 4px;
+  padding: 20px 14px;
   background: #fbfbfe;
   border-right: 1px solid #ebe9f2;
 }
 .brand {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 10px;
   font-weight: 800;
-  font-size: 16px;
-  padding: 0 8px 16px;
+  font-size: 18px;
+  letter-spacing: -0.01em;
+  padding: 2px 8px 18px;
 }
 .brand img {
-  width: 24px;
-  height: 24px;
+  width: 28px;
+  height: 28px;
 }
 .newBtn {
-  height: 38px;
-  margin-bottom: 12px;
+  height: 40px;
+  margin-bottom: 14px;
   border: 0;
   border-radius: 10px;
   background: #4338ca;
@@ -50,9 +51,10 @@
 .navBtn {
   display: flex;
   align-items: center;
-  gap: 10px;
-  height: 36px;
-  padding: 0 10px;
+  gap: 11px;
+  height: 38px;
+  padding: 0 12px;
+  font-size: 13.5px !important;
   border: 0;
   border-radius: 9px;
   background: none;
@@ -75,21 +77,27 @@
 }
 .hero {
   position: relative;
-  height: 230px;
+  height: 250px;
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 22px;
+  gap: 24px;
   overflow: hidden;
+}
+/* 図形そのものをぼかす（backdrop-filter に頼らないので、どのブラウザーでもぼける） */
+.shapes {
+  position: absolute;
+  inset: 0;
+  filter: blur(26px) saturate(1.2);
 }
 .shapes span {
   position: absolute;
-  bottom: -160px;
-  width: 150px;
-  height: 150px;
+  bottom: -190px;
+  width: clamp(130px, 13.5%, 220px);
+  aspect-ratio: 1;
   border-radius: 50%;
-  opacity: 0.75;
+  opacity: 0.85;
   animation: rise 20s linear infinite;
 }
 @keyframes rise {
@@ -97,36 +105,42 @@
     transform: translateY(0);
   }
   to {
-    transform: translateY(-560px);
+    transform: translateY(-460px);
   }
 }
 @media (prefers-reduced-motion: reduce) {
   .shapes span {
     animation: none;
-    bottom: 20px;
+    bottom: var(--rest, 40px);
   }
 }
+/* すりガラスの面：わずかに白く曇らせ、下の本文へなめらかにつなぐ */
 .glass {
   position: absolute;
   inset: 0;
-  backdrop-filter: blur(38px);
-  -webkit-backdrop-filter: blur(38px);
-  background: linear-gradient(180deg, rgba(244, 243, 249, 0.25), rgba(244, 243, 249, 0.92));
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  background: linear-gradient(180deg, rgba(250, 249, 255, 0.16) 0%, rgba(246, 245, 251, 0.34) 60%, #f4f3f9 100%);
 }
 .title {
   position: relative;
-  font-size: 52px;
+  margin: 0;
+  font-size: 58px;
+  line-height: 1.05;
   font-weight: 800;
   letter-spacing: -0.02em;
+  color: #17152a;
+  /* 図形の上でも読めるよう、文字の周りをやわらかく明るくする */
+  text-shadow: 0 1px 0 rgba(255, 255, 255, 0.7), 0 0 28px rgba(255, 255, 255, 0.85);
 }
 .searchBox {
   position: relative;
   display: flex;
   align-items: center;
   gap: 10px;
-  width: min(520px, 80%);
-  height: 44px;
-  padding: 0 18px;
+  width: min(560px, 86%);
+  height: 46px;
+  padding: 0 20px;
   border-radius: 999px;
   background: rgba(255, 255, 255, 0.92);
   box-shadow: 0 4px 18px rgba(20, 16, 60, 0.08);
@@ -144,20 +158,20 @@
   outline: 2px solid #4338ca;
 }
 .content {
-  max-width: 1120px;
+  max-width: 1180px;
   margin: 0 auto;
-  padding: 8px 32px 48px;
+  padding: 4px 40px 56px;
 }
 .h2 {
   font-size: 15px;
   font-weight: 700;
-  margin: 18px 0 12px;
+  margin: 20px 0 12px;
 }
 .sectionHead {
   display: flex;
   align-items: center;
   gap: 12px;
-  margin-top: 18px;
+  margin-top: 26px;
 }
 .sectionHead .h2 {
   margin: 0;
@@ -195,15 +209,15 @@
 .starters {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
-  gap: 14px;
+  gap: 16px;
 }
 .starter {
   display: flex;
   flex-direction: column;
-  gap: 8px;
-  padding: 8px 8px 10px;
+  gap: 9px;
+  padding: 8px 8px 11px;
   border: 0;
-  border-radius: 12px;
+  border-radius: 14px;
   background: #fff;
   cursor: pointer;
   text-align: left;
@@ -233,8 +247,8 @@
 }
 .grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
-  gap: 16px;
+  grid-template-columns: repeat(auto-fill, minmax(230px, 1fr));
+  gap: 18px;
   margin-top: 14px;
 }
 .list {
@@ -247,9 +261,9 @@
   position: relative;
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: 10px;
   padding: 8px 8px 12px;
-  border-radius: 12px;
+  border-radius: 14px;
   background: #fff;
   cursor: pointer;
   box-shadow: 0 1px 2px rgba(20, 16, 60, 0.06);
@@ -266,7 +280,7 @@
 }
 .thumb {
   aspect-ratio: 1 / 0.62;
-  border-radius: 8px;
+  border-radius: 10px;
   overflow: hidden;
   background: #f4f3f9;
   position: relative;
