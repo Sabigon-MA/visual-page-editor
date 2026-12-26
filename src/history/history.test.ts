@@ -118,7 +118,7 @@ describe('履歴の一覧（4-05〜4-07）', () => {
   it('最初の地点で案ができ、メイン＝編集中。2 つ目の親は 1 つ目', () => {
     const h1 = createHead('p1', '  ', point('pt_a', 10), 10);
     expect(h1.plans).toHaveLength(1);
-    expect(h1.plans[0].name).toBe('メインの案');
+    expect(h1.plans[0].name).toBe('デザイン案 1');
     expect(h1.mainPlanId).toBe(h1.editingPlanId);
     expect(h1.points[0].parentId).toBeNull();
     expect(h1.plans[0].basePointId).toBe('pt_a');

@@ -30,7 +30,7 @@ const fv = () => useFlowView.getState();
 export const MARK: Record<LinkItem['status'], string> = { ok: '✓', none: '○', broken: '⚠', check: '?' };
 
 export function StatusMark({ l, tent }: { l: LinkItem; tent?: boolean }) {
-  if (tent) return <span className={`${f.st} ${f.st_none}`} title="構想へ仮接続（Map の中だけ）" style={{ color: '#5b4fd1' }}>◌</span>;
+  if (tent) return <span className={`${f.st} ${f.st_none}`} title="構想へ仮接続（サイト構成の中だけ）" style={{ color: '#5b4fd1' }}>◌</span>;
   return <span className={`${f.st} ${f[`st_${l.status}`]}`} title={l.note} aria-label={l.note}>{MARK[l.status]}</span>;
 }
 
@@ -311,7 +311,7 @@ export function FlowCanvas({ model }: { model: FlowModel }) {
 
   const srcTo = srcItem ? model.tentOf.get(srcItem.id)?.to ?? srcItem.to : null;
   return (
-    <div ref={vp} className={m.vp} data-panning={panning} tabIndex={0} aria-label="Page Flow の全体図（ページとリンク）" onPointerDown={onBgDown} onPointerMove={onBgMove} onPointerUp={onBgUp} onPointerCancel={onBgUp} onDragStart={(e) => e.preventDefault()}>
+    <div ref={vp} className={m.vp} data-panning={panning} tabIndex={0} aria-label="ページのつながりの全体図（ページとリンク）" onPointerDown={onBgDown} onPointerMove={onBgMove} onPointerUp={onBgUp} onPointerCancel={onBgUp} onDragStart={(e) => e.preventDefault()}>
       {srcItem && (connecting || drag?.moved) && <ConnectBanner model={model} l={srcItem} over={drag?.over ?? null} />}
       <div className={m.world} style={{ transform: `translate(${v.x}px, ${v.y}px) scale(${v.z})` }}>
         {layout.groups.map((g) => (
@@ -386,7 +386,7 @@ export function FlowCanvas({ model }: { model: FlowModel }) {
                           e.stopPropagation();
                           void selectLink(model, l.id).then((ok) => ok && fv().set({ picker: l.id }));
                         }}
-                        title={`${l.text}（${l.section}・${l.file}:${l.line}）\n${l.note}${tent ? '\n構想へ仮接続（Map の中だけ）' : ''}`}
+                        title={`${l.text}（${l.section}・${l.file}:${l.line}）\n${l.note}${tent ? '\n構想へ仮接続（サイト構成の中だけ）' : ''}`}
                       >
                         <StatusMark l={l} tent={tent} />
                         <span className={f.text}>{l.text}</span>
@@ -397,7 +397,7 @@ export function FlowCanvas({ model }: { model: FlowModel }) {
                           className={`${f.dot} ${l.href !== null || tent ? f.on : ''} ${tent ? f.tent : ''}`}
                           disabled={!l.editable}
                           aria-label={`「${l.text}」の行き先をつなぐ（ドラッグ、またはクリックしてからカードを選ぶ）`}
-                          title={l.editable ? '行き先のカードへドラッグ。クリックしてからカードを選んでもつなげます（Esc でやめる）' : 'JavaScript などで動くため、Page Flow では書き換えません'}
+                          title={l.editable ? '行き先のカードへドラッグ。クリックしてからカードを選んでもつなげます（Esc でやめる）' : 'JavaScript などで動くため、ページのつながりでは書き換えません'}
                           onPointerDown={(e) => onDotDown(e, l)}
                           onPointerMove={onDotMove}
                           onPointerUp={(e) => void onDotUp(e, l)}
@@ -502,7 +502,7 @@ function FarPeek({ model, file, box, view, vpRef, sel, dragging, onClose, dot }:
                 className={f.peekPick}
                 disabled={!l.editable}
                 onClick={() => void start(l)}
-                title={l.editable ? `「${l.text}」の行き先を選ぶ（押してから、行き先のカードを押す）` : 'JavaScript などで動くため、Page Flow では書き換えません'}
+                title={l.editable ? `「${l.text}」の行き先を選ぶ（押してから、行き先のカードを押す）` : 'JavaScript などで動くため、ページのつながりでは書き換えません'}
                 aria-label={`${l.text || '文字なし'}（${l.section}）、今の行き先 ${destLabel(model, l)}。押してから行き先のカードを選ぶ`}
               >
                 <StatusMark l={l} tent={tent} />
@@ -515,7 +515,7 @@ function FarPeek({ model, file, box, view, vpRef, sel, dragging, onClose, dot }:
                 disabled={!l.editable}
                 tabIndex={-1}
                 aria-hidden
-                title={l.editable ? '行き先のカードへドラッグしてつなぐ' : 'JavaScript などで動くため、Page Flow では書き換えません'}
+                title={l.editable ? '行き先のカードへドラッグしてつなぐ' : 'JavaScript などで動くため、ページのつながりでは書き換えません'}
                 {...dot(l)}
                 onClick={(e) => e.stopPropagation()}
               />
@@ -574,7 +574,7 @@ function FlowZoomBar({ onFit, vpRef }: { onFit(): void; vpRef: React.RefObject<H
         <Icon path={ICONS.fit} size={14} /> 全体
       </button>
       <span className={m.vsep} />
-      <span className={m.legend} title="線は HTML の href から読み取ったもの。点線は構想への仮接続（Map の中だけ）">
+      <span className={m.legend} title="線は HTML の href から読み取ったもの。点線は構想への仮接続（サイト構成の中だけ）">
         <span>
           <i style={{ borderTop: '2px solid #4338ca' }} />リンク
         </span>

@@ -35,6 +35,6 @@ export function useHistoryTip(dir: 'undo' | 'redo'): string {
   const e = useStudio((s) => (dir === 'undo' ? s.past[s.past.length - 1] : s.future[0]));
   const head = dir === 'undo' ? '元に戻す（Ctrl + Z）' : 'やり直す（Ctrl + Y）';
   if (!e) return `${head}：${dir === 'undo' ? '戻せる操作はありません' : 'やり直せる操作はありません'}`;
-  const where = e.ws === 'map' ? 'Map の操作' : 'Editor の操作';
-  return `${head}：${e.label ?? '編集'}（${where}）。Editor と Map で共通の履歴です`;
+  const where = e.ws === 'map' ? 'サイト構成の操作' : 'デザイン編集の操作';
+  return `${head}：${e.label ?? '編集'}（${where}）。デザイン編集とサイト構成で共通の履歴です`;
 }

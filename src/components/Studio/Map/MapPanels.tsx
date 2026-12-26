@@ -35,7 +35,7 @@ export function PageListPanel({ model }: { model: MapModel }) {
         aria-selected={sel.includes(k)}
         onClick={(e) => (e.shiftKey || e.ctrlKey || e.metaKey ? mv().select(sel.includes(k) ? sel.filter((x) => x !== k) : [...sel, k]) : select(k))}
         onDoubleClick={() => n.file && openInEditor(n.file)}
-        title={n.file ? `${n.name}（${n.file}）　ダブルクリックで Editor で開く` : `構想ページ「${n.name}」`}
+        title={n.file ? `${n.name}（${n.file}）　ダブルクリックするとデザイン編集で開く` : `構想ページ「${n.name}」`}
       >
         <Icon path={n.kind === 'concept' ? ICONS.wand : k === 'index.html' ? ICONS.home : ICONS.pages} size={14} />
         <span className={m.name}>{n.name}</span>
@@ -61,7 +61,7 @@ export function PageListPanel({ model }: { model: MapModel }) {
           if (q.trim() && !members.some(show)) return null;
           return (
             <div key={g.id}>
-              <button type="button" className={m.groupRow} aria-selected={sel.includes(groupKey(g.id))} onClick={() => mv().select([groupKey(g.id)])} title="グループ（Map の中だけの整理）">
+              <button type="button" className={m.groupRow} aria-selected={sel.includes(groupKey(g.id))} onClick={() => mv().select([groupKey(g.id)])} title="グループ（サイト構成の中だけの整理）">
                 <span
                   className={m.twisty}
                   role="button"
@@ -143,7 +143,7 @@ function Overview({ model }: { model: MapModel }) {
         <dt>構想</dt>
         <dd>{model.map.concepts.length} 件（HTML はまだありません）</dd>
         <dt>グループ</dt>
-        <dd>{model.map.groups.length} 件（Map の中だけの整理）</dd>
+        <dd>{model.map.groups.length} 件（サイト構成の中だけの整理）</dd>
         <dt>リンク</dt>
         <dd>{model.links.filter((l) => !l.broken).length} 本（HTML から読み取り）</dd>
       </dl>
@@ -161,7 +161,7 @@ function Overview({ model }: { model: MapModel }) {
         </div>
       )}
       <div className={m.note}>
-        カードを選ぶと、ここに詳細と操作が出ます。カードを動かしても、ファイルやリンクは変わりません。親子とグループは Map の中だけの整理です。実際のリンクは HTML から読み取っています（リンクを直すのは、これから作る Page Flow で行います）。
+        カードを選ぶと、ここに詳細と操作が出ます。カードを動かしても、ファイルやリンクは変わりません。親子とグループはサイト構成の中だけの整理です。実際のリンクは HTML から読み取っています（リンクを直すのは、これから作るページのつながりで行います）。
       </div>
     </div>
   );
@@ -175,7 +175,7 @@ function Organize({ model, k }: { model: MapModel; k: string }) {
   const candidates = model.nodes.filter((n) => n.key !== k && !ban.has(n.key));
   return (
     <div className={m.sec}>
-      <div className={m.secHead}>整理（Map の中だけ）</div>
+      <div className={m.secHead}>整理（サイト構成の中だけ）</div>
       <label className={m.field}>
         親ページ（論理的な親子。リンクやフォルダは変わりません）
         <select value={parent} onChange={(e) => commitMap(model, (x) => setParent(x, k, e.target.value || null), '親ページの変更')} disabled={model.readOnly}>
@@ -242,7 +242,7 @@ function LinkList({ model, file }: { model: MapModel; file: string }) {
             {l.count > 1 && <span className={m.hint}>{l.count} か所</span>}
           </button>
         ))}
-        <span className={m.hint}>リンクは HTML の &lt;a href&gt; から読み取っています。直すのは Page Flow です。</span>
+        <span className={m.hint}>リンクは HTML の &lt;a href&gt; から読み取っています。直すのはページのつながりです。</span>
       </div>
     </>
   );
@@ -260,11 +260,11 @@ function PageDetail({ model, file }: { model: MapModel; file: string }) {
         <div className={m.sub}>{file}</div>
       </div>
       <div className={m.actions}>
-        <button type="button" className={`${s.btn} ${s.primary}`} onClick={() => openInEditor(file)} title="Editor でこのページを開く（Enter）">
-          <Icon path={ICONS.open} size={14} /> Editor で開く
+        <button type="button" className={`${s.btn} ${s.primary}`} onClick={() => openInEditor(file)} title="デザイン編集でこのページを開く（Enter）">
+          <Icon path={ICONS.open} size={14} />デザイン編集で開く
         </button>
-        <button type="button" className={s.btn} onClick={() => openInFiles(file)} title="Files で、このページが読むファイル（CSS・画像など）と、このページへのリンクを見る">
-          Files で見る
+        <button type="button" className={s.btn} onClick={() => openInFiles(file)} title="ファイルで、このページが読むファイル（CSS・画像など）と、このページへのリンクを見る">
+          ファイルで見る
         </button>
         <button type="button" className={s.btn} onClick={() => void renamePage(file)} title="ファイル名を変え、ほかのページからのリンクも書き換えます（1 回で元に戻せます）">
           名前を変える
@@ -332,7 +332,7 @@ function MemoDetail({ model, k }: { model: MapModel; k: string }) {
   if (!x) return null;
   return (
     <div className={m.detail}>
-      <TextField k={k} label="メモ（Map の中だけ。HTML には入りません）" value={x.text} area onCommit={(v) => commitMap(model, (mp) => ({ ...mp, memos: mp.memos.map((y) => (y.id === x.id ? { ...y, text: v } : y)) }), 'メモの書き換え', { key: `memo:${x.id}` })} readOnly={model.readOnly} />
+      <TextField k={k} label="メモ（サイト構成の中だけ。HTML には入りません）" value={x.text} area onCommit={(v) => commitMap(model, (mp) => ({ ...mp, memos: mp.memos.map((y) => (y.id === x.id ? { ...y, text: v } : y)) }), 'メモの書き換え', { key: `memo:${x.id}` })} readOnly={model.readOnly} />
       <div className={m.actions}>
         <button type="button" className={`${s.btn} ${m.danger}`} onClick={() => void deleteSelection(model)}>
           <Icon path={ICONS.delete} size={13} /> メモを削除
@@ -367,7 +367,7 @@ function GroupDetail({ model, k }: { model: MapModel; k: string }) {
           </button>
         </div>
       )}
-      <div className={m.note}>グループは Map の中だけの整理です。フォルダやファイル名、リンクは変わりません。</div>
+      <div className={m.note}>グループはサイト構成の中だけの整理です。フォルダやファイル名、リンクは変わりません。</div>
       <div className={m.actions}>
         <button type="button" className={`${s.btn} ${m.danger}`} onClick={() => void deleteSelection(model)} title="グループをやめます。中のカードはそのまま残ります">
           グループを解除

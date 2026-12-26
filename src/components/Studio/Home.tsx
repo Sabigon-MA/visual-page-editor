@@ -356,9 +356,10 @@ export function Home() {
       </nav>
       <main className={h.main}>
         <div className={h.hero}>
+          {/* すりガラス越しに、図形が下から上へ昇る。横には重ならないよう等間隔に置き、図形そのものをぼかす */}
           <div className={h.shapes} aria-hidden>
-            {['#8b7cf6', '#f6ad55', '#68d391', '#f687b3', '#63b3ed', '#f6ad55'].map((c, n) => (
-              <span key={n} style={{ background: c, left: `${4 + n * 16}%`, animationDelay: `${-n * 3.1}s`, animationDuration: `${17 + (n % 3) * 4}s` }} />
+            {SHAPES.map((c, n) => (
+              <span key={n} style={{ background: c, left: `${1 + n * 16.6}%`, animationDelay: `${-[0, 9, 4, 13, 2, 7][n] * 1.3}s`, animationDuration: `${19 + (n % 3) * 3}s`, ['--rest' as string]: `${[30, 90, 10, 70, 40, 100][n]}px` }} />
             ))}
           </div>
           <div className={h.glass} />
@@ -463,6 +464,9 @@ export function Home() {
   );
 }
 
+// 背景の図形の色（UI 設計書 p.2：紫・橙・緑・桃・緑・橙）
+const SHAPES = ['#8b7cf6', '#f6ad55', '#68d391', '#f687b3', '#5fc4a0', '#f6ad55'];
+
 function Controls({ sort, setSort, layout, setLayout }: { sort: string; setSort(v: 'updated' | 'name' | 'created'): void; layout: string; setLayout(v: 'grid' | 'list'): void }) {
   return (
     <div className={h.controls}>
@@ -493,7 +497,7 @@ function Settings() {
         <h3>編集</h3>
         <label>
           <input type="checkbox" checked={codeFocus} onChange={(e) => useStudio.getState().setLayout({ codeFocus: e.target.checked })} />
-          Code Focus（コードのカーソル位置に対応する要素を、画面で琥珀色に示す）
+          Code Focus：選択部分のコードを強調（コードのカーソル位置に対応する要素を、画面で琥珀色に示す）
         </label>
         <h3>保存</h3>
         <p>制作物は、このブラウザの中に自動で保存します。ブラウザのデータを消すと消えることがあるので、大切なものは制作物の名前のメニューの「編集用バックアップ（ZIP）」で手元に残してください。ホームの「バックアップから開く」で、新しい制作物として続きを編集できます。</p>

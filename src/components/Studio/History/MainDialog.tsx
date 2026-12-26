@@ -79,7 +79,7 @@ function MainForm({ head, ask, plan }: { head: HistoryHead; ask: MainAsk; plan: 
             <b>保存地点は変わりません</b>どの案の地点も、そのまま残ります
           </div>
           <div>
-            <b>案の全体を採用します</b>ページ・CSS・素材・Map の情報をまとめて、メインにします
+            <b>案の全体を採用します</b>ページ・CSS・素材・サイト構成の情報をまとめて、メインにします
           </div>
           <div>
             <b>編集中の案はそのまま</b>「{editing.name}」の編集を続けられます（切り替えは別の操作です）

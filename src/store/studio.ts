@@ -125,7 +125,8 @@ export interface StudioState extends Layout {
   openProject(p: DocProject, bind?: PlanBind): void;
   // 編集中の案を入れ替える（切り替えのトランザクションが成功したあとだけ呼ぶ）。今の案の元に戻すの記録はしまい、切り替え先の分を出す。
   // openProject と違い、改名前の名前の整理はしない。trimmed：切り替え先の記録が上限のため一部だけ残っている
-  switchPlan(a: { project: DocProject; stamp: number; from: string; to: string; epoch: number }): { trimmed: boolean };
+  // keepView：画面（ページ・選択）をそのままにする（UX-04「別案を試す」。中身が同じなので、そのまま続けて編集できる）
+  switchPlan(a: { project: DocProject; stamp: number; from: string; to: string; epoch: number; keepView?: boolean }): { trimmed: boolean };
   // 復元が確定したあとだけ呼ぶ（段階 6-6）。前の回を閉じて新しい回を開き、その案の元に戻す・やり直すの記録を空にする
   restoreWork(a: { project: DocProject; stamp: number; planId: string; epoch: number }): void;
   // 編集画面を閉じてホームへ（保存の確認は呼び出し側で済ませておく。saveUi.ts の leaveEditor を使う）
@@ -411,7 +412,7 @@ export const useStudio = create<StudioState>()((set, get) => {
       if (notes.length) openNotice = notes.join('。');
     },
 
-    switchPlan({ project: p, stamp, from, to, epoch }) {
+    switchPlan({ project: p, stamp, from, to, epoch, keepView }) {
       const s = get();
       // 今の案の記録をしまい、切り替え先の記録を出す（切り替えそのものは元に戻すの記録に入れない）
       stashUndo(from, { past: s.past, future: s.future, page: s.page, selected: s.selected });
@@ -421,7 +422,7 @@ export const useStudio = create<StudioState>()((set, get) => {
       projectSaves.close(s.saveSession);
       const session = projectSaves.open(p, { stamp });
       const pages = pageList(p);
-      const want = back?.page ?? p.meta.lastPage;
+      const want = keepView ? s.page : (back?.page ?? p.meta.lastPage);
       const page = want && p.files[want] !== undefined ? want : pages[0] ?? 'index.html';
       const { errors, good } = checkAll(p.files, {});
       const doc = docOf(errors[page] ? good[page] : p.files[page] ?? '');
@@ -429,7 +430,7 @@ export const useStudio = create<StudioState>()((set, get) => {
       lastKey = null;
       set({
         saveSession: session, saveError: null, saveRetrying: false, saveState: 'saved', hold: null, planBind: { planId: to, epoch },
-        project: p, page, selected: (back?.selected ?? []).filter((x) => doc.byPath.has(x)), hover: null, past: back?.past ?? [], future: back?.future ?? [], editRev: s.editRev + 1, errors, good,
+        project: p, page, selected: (keepView ? s.selected : (back?.selected ?? [])).filter((x) => doc.byPath.has(x)), hover: null, past: back?.past ?? [], future: back?.future ?? [], editRev: s.editRev + 1, errors, good,
         openFiles: openFiles.length ? openFiles : [page], activeFile: p.files[s.activeFile] !== undefined ? s.activeFile : page,
         historyNote: null, editingText: null, preview: false, lastChange: null, cropping: null, altReview: null, trayAsset: null, cursor: null,
       });

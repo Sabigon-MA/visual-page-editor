@@ -102,7 +102,7 @@ function Overview({ model }: { model: FlowModel }) {
         <dt>要確認</dt>
         <dd>{model.counts.check}</dd>
         <dt>仮接続</dt>
-        <dd>{model.tents.length}（Map の中だけ）</dd>
+        <dd>{model.tents.length}（サイト構成の中だけ）</dd>
       </dl>
       <div className={m.actions}>
         <button type="button" className={s.btn} onClick={() => go('broken')} disabled={!model.counts.broken}>リンク切れを見る</button>
@@ -110,7 +110,7 @@ function Overview({ model }: { model: FlowModel }) {
         <button type="button" className={s.btn} onClick={() => go('check')} disabled={!model.counts.check}>要確認を見る</button>
       </div>
       <div className={m.note}>
-        リンクの行き先は HTML の href が正本です。ここでつなぐと、その &lt;a&gt; の href だけを書き換えます（class・画像・ほかの属性はそのまま）。構想ページへの仮接続は Map の中だけに残り、HTML には書きません。
+        リンクの行き先は HTML の href が正本です。ここでつなぐと、その &lt;a&gt; の href だけを書き換えます（class・画像・ほかの属性はそのまま）。構想ページへの仮接続はサイト構成の中だけに残り、HTML には書きません。
       </div>
     </div>
   );
@@ -182,7 +182,7 @@ function LinkDetail({ model, l }: { model: FlowModel; l: LinkItem }) {
         <dt>種類</dt>
         <dd>{l.image ? '画像のリンク' : /class="[^"]*(btn|button)/i.test(l.openTag) ? 'ボタンの形のリンク' : l.editable ? 'テキストのリンク' : 'JavaScript'}</dd>
         <dt>説明</dt>
-        <dd>{tent ? '構想ページへ仮につないでいます（Map の中だけ。HTML には書いていません）' : l.note}</dd>
+        <dd>{tent ? '構想ページへ仮につないでいます（サイト構成の中だけ。HTML には書いていません）' : l.note}</dd>
       </dl>
       <div className={m.secHead}>行き先</div>
       {tent ? (
@@ -224,8 +224,8 @@ function LinkDetail({ model, l }: { model: FlowModel; l: LinkItem }) {
         )}
       </div>
       <div className={m.actions}>
-        <button type="button" className={s.btn} onClick={() => openLinkInEditor(l)} title="Editor でこの要素とコードを開く（E）">
-          Editor で開く
+        <button type="button" className={s.btn} onClick={() => openLinkInEditor(l)} title="デザイン編集でこの要素とコードを開く（E）">
+          デザイン編集で開く
         </button>
         <button type="button" className={s.btn} onClick={() => fv().patch({ mode: 'page', detail: l.file })} title="ページ詳細（P）">
           ページで見る
@@ -297,8 +297,8 @@ function CodeBody({ model, l }: { model: FlowModel; l: LinkItem }) {
         <span className={f.grow}>「{l.text}」 › {l.section}</span>
         {dirty && <span className={`${f.badge} ${f.b_draft}`}>● 未確定</span>}
         {stale && <span className={`${f.badge} ${f.b_broken}`}>古い下書き</span>}
-        <button type="button" className={s.btn} onClick={() => openLinkInEditor(l)} title="Editor でこの要素とコードを開く（E）">
-          Editor で開く
+        <button type="button" className={s.btn} onClick={() => openLinkInEditor(l)} title="デザイン編集でこの要素とコードを開く（E）">
+          デザイン編集で開く
         </button>
         <button type="button" className={s.iconBtn} onClick={() => fv().patch({ code: false })} title="コード欄を閉じる（C）。下書きは消えません" aria-label="コード欄を閉じる">
           ×

@@ -73,7 +73,7 @@ export async function addRealPage(model: MapModel) {
 }
 
 export async function addConcept(model: MapModel) {
-  const name = await promptDialog({ title: '構想ページを追加', message: 'これから作るページの案です。HTML のファイルは作りません（Map の中だけに残ります）。', input: { label: 'ページの名前', value: '新しいページの案' } });
+  const name = await promptDialog({ title: '構想ページを追加', message: 'これから作るページの案です。HTML のファイルは作りません（サイト構成の中だけに残ります）。', input: { label: 'ページの名前', value: '新しいページの案' } });
   if (!name?.trim()) return;
   const id = mapId('c');
   const at = spot(model, CARD_W, CONCEPT_H);
@@ -97,7 +97,7 @@ export async function groupSelection(model: MapModel) {
     toast('グループにまとめるカードを選んでください（Shift を押しながらクリックで複数選べます）');
     return;
   }
-  const name = await promptDialog({ title: 'グループを作る', message: `選んだ ${members.length} 枚のカードを 1 つのグループにまとめます。Map の中だけの整理で、ファイルやリンクは変わりません。`, input: { label: 'グループの名前', value: '新しいグループ' } });
+  const name = await promptDialog({ title: 'グループを作る', message: `選んだ ${members.length} 枚のカードを 1 つのグループにまとめます。サイト構成の中だけの整理で、ファイルやリンクは変わりません。`, input: { label: 'グループの名前', value: '新しいグループ' } });
   if (!name?.trim()) return;
   const id = mapId('g');
   let moved = false;

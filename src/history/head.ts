@@ -2,7 +2,9 @@
 import { newId } from '../doc/samples';
 import { HISTORY_FORMAT, HISTORY_VERSION, type HistoryHead, type PlanInfo, type PointInfo } from './types';
 
-export const DEFAULT_PLAN_NAME = 'メインの案';
+// 最初の案の名前。「メイン」は案の役割を示す札（mainPlanId）で、名前とは分ける（UX-04）。
+// 以前の既定の名前「メインの案」で作られた案は、そのまま残す（名前は変えない）
+export const DEFAULT_PLAN_NAME = 'デザイン案 1';
 
 export const newPlanId = () => `pl_${newId().slice(2)}`;
 export const newPointId = () => `pt_${newId().slice(2)}`;
@@ -55,6 +57,51 @@ export function editPointText(h: HistoryHead, id: string, text: { name: string; 
 export function addPlan(h: HistoryHead, plan: { id: string; name: string; memo: string; fromPointId: string }, now: number, main = false): HistoryHead {
   const info: PlanInfo = { id: plan.id, name: plan.name.trim() || '新しい案', memo: plan.memo, createdAt: now, fromPointId: plan.fromPointId, basePointId: plan.fromPointId, archived: false, workUpdatedAt: now };
   return { ...h, rev: h.rev + 1, plans: [...h.plans, info], ...(main ? { mainPlanId: plan.id } : {}) };
+}
+
+// --- UX-04：別案を試す（保存地点がなくても、いまの作業から案を作ってすぐ切り替える） ---
+
+// 自動で付ける名前：案の数の次の番号から（最初の案が「デザイン案 1」なら、別案は「デザイン案 2」「デザイン案 3」…）。
+// 履歴がないとき（h が null）は、いまの作業が「デザイン案 1」になるので「デザイン案 2」。
+// しまった案も含めて、ほかの案の名前と重なる番号は飛ばす。今ある案の名前は変えない
+export const QUICK_PLAN_PREFIX = 'デザイン案 ';
+export function quickPlanName(h: HistoryHead | null): string {
+  const used = new Set((h?.plans ?? []).map((p) => p.name.trim()));
+  let n = (h?.plans.length ?? 1) + 1;
+  while (used.has(`${QUICK_PLAN_PREFIX}${n}`)) n++;
+  return `${QUICK_PLAN_PREFIX}${n}`;
+}
+
+// 地点のない head（まだ履歴がない制作物で「別案を試す」を押したとき）。いまの作業を最初の案にする
+export function createEmptyHead(projectId: string, planId: string, now: number): HistoryHead {
+  const plan: PlanInfo = { id: planId, name: DEFAULT_PLAN_NAME, memo: '', createdAt: now, fromPointId: null, basePointId: null, archived: false, workUpdatedAt: now };
+  return { format: HISTORY_FORMAT, v: HISTORY_VERSION, projectId, rev: 1, mainPlanId: planId, editingPlanId: planId, workEpoch: 1, plans: [plan], points: [], createdAt: now };
+}
+
+// 編集中の案のいまの作業から別案を作り、その案に切り替える（メインは変えない）。
+// fp：いまの作業の指紋。元にした地点と同じなら、その地点を分かれ目にする（地点は足さない）。
+// 違えば分かれ目の地点はなし（null）とし、元の案の ID と、そのときの指紋を残す（ありもしない分かれ目を見せない）
+export function addQuickPlan(h: HistoryHead, plan: { id: string; name: string }, fp: string, now: number): HistoryHead {
+  const from = editingPlan(h);
+  const base = from.basePointId ? h.points.find((p) => p.id === from.basePointId && p.planId === from.id) : undefined;
+  const same = !!base && base.fp === fp;
+  const info: PlanInfo = same
+    ? { id: plan.id, name: plan.name, memo: '', createdAt: now, fromPointId: base!.id, basePointId: base!.id, archived: false, workUpdatedAt: now }
+    : { id: plan.id, name: plan.name, memo: '', createdAt: now, fromPointId: null, basePointId: null, archived: false, workUpdatedAt: now, fromPlanId: from.id, fromFp: fp };
+  return {
+    ...h,
+    rev: h.rev + 1,
+    editingPlanId: plan.id,
+    workEpoch: h.workEpoch + 1,
+    plans: [...h.plans.map((p) => (p.id === from.id ? { ...p, workUpdatedAt: now } : p)), info],
+  };
+}
+
+// 最初の案か（地点からも、ほかの案の作業からも分かれていない、いちばん古い案）
+export function isFirstPlan(h: HistoryHead, plan: PlanInfo): boolean {
+  if (plan.fromPointId || plan.fromPlanId) return false;
+  const roots = h.plans.filter((p) => !p.fromPointId && !p.fromPlanId).sort((a, b) => a.createdAt - b.createdAt);
+  return roots[0]?.id === plan.id;
 }
 
 // 編集中の案を切り替える（回を必ず変える：日時ではなく 1 つ増やす）

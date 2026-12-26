@@ -885,6 +885,21 @@
   color: var(--s-text3);
   font-size: 11px;
 }
+/* 「＋ 別案を試す」：案の一覧と「案を管理する」のあいだに、区切って置く */
+.planDropQuick {
+  display: flex !important;
+  flex-direction: column;
+  align-items: flex-start !important;
+  gap: 1px;
+  border-top: 1px solid var(--s-line) !important;
+  color: var(--s-accent) !important;
+  font-weight: 700;
+}
+.planDropQuick small {
+  font-weight: 400;
+  color: var(--s-text3);
+  font-size: 11px;
+}
 .planDropNote {
   padding: 6px 10px;
   color: var(--s-text2);

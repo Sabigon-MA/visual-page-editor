@@ -70,7 +70,7 @@ function assemble(project: DocProject, read: MapRead, links: PageLink[], nodes: 
 // Map の作業情報を変える（1 回の元に戻すになる）。表示用の配置をもとにするので、初めての変更で全体の配置が保存される
 export function commitMap(m: MapModel, fn: (map: MapData) => MapData, label: string, opts: { key?: string; view?: MapViewPos } = {}) {
   if (m.readOnly) {
-    toast(m.read.kind === 'future' ? 'この Map 情報は新しい版の PageEdit で作られたため、変更できません（表示だけにしています）' : '保存してある Map 情報が読めないため、変更できません。上の案内から作り直せます');
+    toast(m.read.kind === 'future' ? 'このサイト構成の情報は新しい版の PageEdit で作られたため、変更できません（表示だけにしています）' : '保存してあるサイト構成の情報が読めないため、変更できません。上の案内から作り直せます');
     return false;
   }
   useStudio.getState().applyMap(fn(m.map), { label, ...opts });

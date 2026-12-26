@@ -37,11 +37,14 @@ export interface PlanInfo {
   name: string;
   memo: string;
   createdAt: number;
-  fromPointId: PointId | null; // 分かれ目。最初の案は null
+  fromPointId: PointId | null; // 分かれ目。最初の案は null（「別案を試す」で地点なしに分かれた案も null。そのときは fromPlanId がある）
   basePointId: PointId | null; // いまの作業の元（最後に保存した地点・復元した地点）
   archived: boolean;
   archivedAt?: number;
   workUpdatedAt: number;
+  // 「別案を試す」で、保存地点のない作業から分かれた案だけが持つ（UX-04。ほかの案にはない）
+  fromPlanId?: PlanId; // 分かれた元の案（名前ではなく ID で追う。元の案を消しても、この案は壊れない）
+  fromFp?: string; // 分かれたときの作業の指紋。中身が同じかを比べるためだけに使う（この指紋から中身は戻せない）
 }
 
 export type PointKind = 'normal' | 'backup';

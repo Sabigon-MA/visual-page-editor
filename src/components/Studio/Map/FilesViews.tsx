@@ -446,7 +446,7 @@ function Relations({ model, node }: { model: FilesModel; node: FileNode }) {
           <i className={x.lgMissing} />
           見つかりません
         </span>
-        <span style={{ color: 'var(--s-text3)' }}>ページ間のリンクの流れは Page Flow で見られます</span>
+        <span style={{ color: 'var(--s-text3)' }}>ページ間のリンクの流れはページのつながりで見られます</span>
       </div>
       <div className={x.scroll}>
         <div className={x.rel} ref={area}>

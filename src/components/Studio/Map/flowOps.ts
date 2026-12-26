@@ -90,7 +90,7 @@ function writeLink(model: FlowModel, item: LinkItem, href: string | null, label:
   const s = st();
   if (!s.project) return false;
   if (!item.editable) {
-    toast('このリンクは JavaScript などで動くため、Page Flow では書き換えません。Editor のコードで直してください');
+    toast('このリンクは JavaScript などで動くため、ページのつながりでは書き換えません。デザイン編集のコードで直してください');
     return false;
   }
   const err = blockedBy(s, item.file);
@@ -110,7 +110,7 @@ function writeLink(model: FlowModel, item: LinkItem, href: string | null, label:
   const mine = model.tentOf.get(item.id);
   const needMap = !!tent || !!mine;
   if (needMap && model.base.readOnly && tent) {
-    toast('Map 情報が読めないため、仮接続は変えられません');
+    toast('サイト構成の情報が読めないため、仮接続は変えられません');
     return false;
   }
   // href を付けたら、そのリンクの仮接続は外す（実際の行き先が決まったため）
@@ -135,14 +135,14 @@ export async function connect(model: FlowModel, item: LinkItem, dest: Dest): Pro
   }
   // 構想への仮接続（HTML には書かない）
   if (model.base.readOnly) {
-    toast('Map 情報が読めないため、仮接続は作れません');
+    toast('サイト構成の情報が読めないため、仮接続は作れません');
     return false;
   }
   const name = model.base.byKey.get(dest.key)?.name ?? '構想';
   const next: MapTentative = { from: item.file, to: dest.key, src: { text: item.text, nth: 0 } };
   const add = (list: MapTentative[]) => [...list.filter((t) => !sameSrc(next, t)), next];
   if (!item.editable) {
-    toast('このリンクは JavaScript などで動くため、Page Flow では書き換えません。Editor のコードで直してください');
+    toast('このリンクは JavaScript などで動くため、ページのつながりでは書き換えません。デザイン編集のコードで直してください');
     return false;
   }
   if (ambiguous(model, item)) {
@@ -152,7 +152,7 @@ export async function connect(model: FlowModel, item: LinkItem, dest: Dest): Pro
   if (item.href !== null) {
     const ok = await confirmDialog({
       title: '今の行き先を外して、構想へ仮接続しますか',
-      message: `「${item.text}」の今の行き先（href="${item.href}"）を HTML から外し、構想ページ「${name}」へ仮につなぎます。\n仮接続は Map の中だけの情報で、書き出したサイトでは行き先のないリンクになります。元に戻すで戻せます。`,
+      message: `「${item.text}」の今の行き先（href="${item.href}"）を HTML から外し、構想ページ「${name}」へ仮につなぎます。\n仮接続はサイト構成の中だけの情報で、書き出したサイトでは行き先のないリンクになります。元に戻すで戻せます。`,
       ok: '外して仮接続する',
     });
     if (!ok) return false;

@@ -33,7 +33,7 @@ export function backupSummary(c: BackupContent): string {
   if (c.missing.length) lines.push('', `ページで使っているのに、バックアップに入っていない素材が ${c.missing.length} 件あります（書き出したときに壊れていて除いたものを含みます）。画像は表示されません。あとで素材を選び直してください：`, list(c.missing));
   if (c.broken.length) lines.push('', `データが壊れている素材が ${c.broken.length} 件あります。そのまま入れるので、素材トレイで選び直せます：`, list(c.broken));
   if (c.binary.length) lines.push('', `文字として読めないファイル ${c.binary.length} 件は、素材としてそのまま残します：`, list(c.binary));
-  lines.push('', '新しい制作物として保存します。いまある制作物は変わりません。', '入っていないもの：保存地点（History の過去の地点）・ほかの制作案・元に戻す／やり直すの履歴・画面の表示の状態・Page Flow の未確定の下書き。');
+  lines.push('', '新しい制作物として保存します。いまある制作物は変わりません。', '入っていないもの：保存地点（デザイン案・履歴の過去の地点）・ほかの制作案・元に戻す／やり直すの履歴・画面の表示の状態・ページのつながりの未確定の下書き。');
   return lines.join('\n');
 }
 

@@ -220,7 +220,7 @@ function CapacityForm({ projectId }: { projectId: string }) {
             {ok!.blobs} 件・約 {formatBytes(ok!.blobBytes)}（重ねて数えていません）
           </dd>
           <dt>地点と案の中身</dt>
-          <dd>約 {formatBytes(ok!.pointBytes + ok!.workBytes)}（ページ・CSS・Map の情報を縮めたもの）</dd>
+          <dd>約 {formatBytes(ok!.pointBytes + ok!.workBytes)}（ページ・CSS・サイト構成の情報を縮めたもの）</dd>
           <dt>履歴の合計</dt>
           <dd>
             <b>約 {formatBytes(ok!.blobBytes + ok!.pointBytes + ok!.workBytes)}</b>
@@ -304,7 +304,7 @@ export function RepairDialog({ hash, name, onClose }: { hash: AssetHash; name: s
             <dt>使っている案</dt>
             <dd>{plans.length ? plans.map((n) => `「${n}」`).join('・') : 'なし（編集中ではない案の作業）'}</dd>
             <dt>変わるもの</dt>
-            <dd>この画像のデータだけ。地点のファイル・Map の情報・指紋・日時は変わりません</dd>
+            <dd>この画像のデータだけ。地点のファイル・サイト構成の情報・指紋・日時は変わりません</dd>
           </dl>
         </>
       )}

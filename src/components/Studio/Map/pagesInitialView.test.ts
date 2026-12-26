@@ -34,11 +34,11 @@ beforeEach(() => {
   localStorage.clear();
   vi.stubGlobal('ResizeObserver', class { observe() {} unobserve() {} disconnect() {} });
   vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockImplementation(function (this: HTMLElement) {
-    if (this.getAttribute('aria-label')?.startsWith('Pages のキャンバス')) return useMapView.getState().right ? 800 : 1100;
+    if (this.getAttribute('aria-label')?.startsWith('ページ構成のキャンバス')) return useMapView.getState().right ? 800 : 1100;
     return 0;
   });
   vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockImplementation(function (this: HTMLElement) {
-    return this.getAttribute('aria-label')?.startsWith('Pages のキャンバス') ? 600 : 0;
+    return this.getAttribute('aria-label')?.startsWith('ページ構成のキャンバス') ? 600 : 0;
   });
   host = document.createElement('div');
   document.body.appendChild(host);
@@ -55,7 +55,7 @@ const mount = () => act(() => root.render(createElement(MapWorkspace)));
 const unmount = () => act(() => root.render(createElement('div')));
 // キャンバスに今描かれている表示と、操作バーの倍率
 function shown() {
-  const vp = host.querySelector('[aria-label^="Pages のキャンバス"]')!;
+  const vp = host.querySelector('[aria-label^="ページ構成のキャンバス"]')!;
   const t = (vp.firstElementChild as HTMLElement).style.transform;
   const m = /translate\(([-\d.e]+)px, ([-\d.e]+)px\) scale\(([-\d.e]+)\)/.exec(t)!;
   const bar = [...vp.querySelectorAll('span')].map((s) => s.textContent ?? '').find((x) => /^\d+%$/.test(x));

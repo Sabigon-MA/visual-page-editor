@@ -4,7 +4,7 @@
 import type { DocProject } from '../doc/types';
 import { inTx, nextStamp, projectRange, req, STORE } from '../store/docStorage';
 import { assetHash } from './hash';
-import { addPlan, addPoint, archiveBlocked, createHead, editPlanText, editPointText, planDeleteBlocked, pointDeleteBlocked, readHead, removePlan, removePoint, restoreHead, setArchived, setMain, switchHead, type HeadRead } from './head';
+import { addPlan, addPoint, addQuickPlan, archiveBlocked, createEmptyHead, createHead, editPlanText, editPointText, planDeleteBlocked, pointDeleteBlocked, readHead, removePlan, removePoint, restoreHead, setArchived, setMain, switchHead, type HeadRead } from './head';
 import { assetsSig, blobSig, recordSig, sameTexts } from './proof';
 import { tableOf, unusedHashes } from './reach';
 import { checkBody, dataBytes, type BodyCheck, type Prepared } from './snapshot';
@@ -271,6 +271,49 @@ export async function writeSwitch(a: { projectId: string; stamp: number | undefi
     const next = switchHead(head, target.planId, a.now);
     await req(tx.objectStore(STORE.histories).put(next));
     return { head: next, project };
+  });
+}
+
+// UX-04「別案を試す」：いまの作業から別案を作り、その案に切り替える（projects・histories・works・blobs を 1 つのトランザクションで）。
+// 中身（ファイル・素材・Map・ページの並び）は今と同じなので、projects の中身は変えず、保存の印だけ進める（ほかのタブの古い保存を止める）。
+// 元の案のいまの作業は works に入れる（編集中の案の作業は projects、ほかの案の作業は works、の関係を保つ）。
+// expectRev が null：まだ履歴がない（地点のない head をここで作る。ほかのタブが先に作っていたら止める）。
+// どれかの確かめで違えば、何も書かずに止める（元の案のまま編集を続けられる）
+export async function writeQuickFork(a: { projectId: string; stamp: number | undefined; expectRev: number | null; expectEpoch: number | null; fromPlanId: string | null; current: Prepared; plan: { id: string; name: string }; firstPlanId: string; now: number }): Promise<{ head: HistoryHead; project: DocProject; fromPlanId: string }> {
+  const { projectId, current } = a;
+  return inTx([STORE.projects, STORE.histories, STORE.works, STORE.blobs], 'readwrite', async (tx) => {
+    const cur = (await req(tx.objectStore(STORE.projects).get(projectId))) as DocProject | undefined;
+    if (!cur) throw new HistoryError('deleted');
+    if (cur.meta?.updatedAt !== a.stamp) throw new HistoryError('changed');
+    const r = readHead(await req(tx.objectStore(STORE.histories).get(projectId)));
+    let head: HistoryHead;
+    if (a.expectRev === null) {
+      if (r.kind === 'ok') throw new HistoryError('initialized');
+      if (r.kind !== 'none') throw new HistoryError('unreadable');
+      head = createEmptyHead(projectId, a.firstPlanId, a.now);
+    } else {
+      if (r.kind !== 'ok') throw new HistoryError(r.kind === 'none' ? 'headChanged' : 'unreadable');
+      head = r.head;
+      if (head.rev !== a.expectRev || head.workEpoch !== a.expectEpoch || head.editingPlanId !== a.fromPlanId) throw new HistoryError('planChanged');
+    }
+    if (head.plans.some((p) => p.id === a.plan.id)) throw new HistoryError('planChanged');
+    const fromPlanId = head.editingPlanId;
+    const blobs = tx.objectStore(STORE.blobs);
+    // いまの作業の素材：ないものだけ足す（同じ hash は 1 つだけ持つ）。あるものは中身も確かめる（壊れた素材を使い回さない）
+    const damaged: AssetHash[] = [];
+    for (const [hash, data] of current.blobs) {
+      const b = (await req(blobs.get([projectId, hash]))) as AssetBlob | undefined;
+      if (b === undefined) await req(blobs.put({ projectId, hash, data, bytes: dataBytes(data) } satisfies AssetBlob));
+      else if (b?.data !== data) damaged.push(hash);
+    }
+    if (damaged.length) throw new HistoryError('damagedBlob', undefined, damagedNames(current.state.assets, damaged));
+    const work: WorkBody = { v: HISTORY_VERSION, projectId, planId: fromPlanId, fp: current.fp, enc: 'deflate-json', files: current.packed, assets: current.state.assets, meta: current.state.meta, updatedAt: cur.meta.updatedAt, lastPage: cur.meta.lastPage };
+    await req(tx.objectStore(STORE.works).put(work));
+    const project: DocProject = { ...cur, meta: { ...cur.meta, updatedAt: nextStamp(cur.meta.updatedAt) } };
+    await req(tx.objectStore(STORE.projects).put(project));
+    const next = addQuickPlan(head, a.plan, current.fp, a.now);
+    await req(tx.objectStore(STORE.histories).put(next));
+    return { head: next, project, fromPlanId };
   });
 }
 

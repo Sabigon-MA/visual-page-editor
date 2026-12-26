@@ -94,7 +94,7 @@ function ExportForm({ head }: { head: HistoryHead }) {
             );
           })}
         </div>
-        {archived > 0 && <span className={h.muted}>しまってある案（{archived} 件）は、ここには出ません。書き出すときは、先に History で「再表示」してください。</span>}
+        {archived > 0 && <span className={h.muted}>しまってある案（{archived} 件）は、ここには出ません。書き出すときは、先にデザイン案・履歴で「再表示」してください。</span>}
         <div className={h.exportFile}>
           ファイル名：<b>{file}</b>
         </div>

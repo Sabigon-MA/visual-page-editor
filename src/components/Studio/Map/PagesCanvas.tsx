@@ -268,7 +268,7 @@ export function PagesCanvas({ model }: { model: MapModel }) {
       className={m.vp}
       data-panning={panning}
       tabIndex={0}
-      aria-label="Pages のキャンバス（ページの配置と親子）"
+      aria-label="ページ構成のキャンバス（ページの配置と親子）"
       onPointerDown={onBgDown}
       onPointerMove={onBgMove}
       onPointerUp={onBgUp}
@@ -281,7 +281,7 @@ export function PagesCanvas({ model }: { model: MapModel }) {
           const k = groupKey(g.id);
           return (
             <div key={g.id} className={m.groupBox} style={{ left: b.x, top: b.y, width: b.w, height: b.h }} aria-selected={selected.has(k)}>
-              <div className={m.groupHead} onPointerDown={(e) => startDrag(e, k, g.members)} {...dragProps} title="グループ（Map の中だけの整理）。見出しをドラッグすると、まとめて動かせます">
+              <div className={m.groupHead} onPointerDown={(e) => startDrag(e, k, g.members)} {...dragProps} title="グループ（サイト構成の中だけの整理）。見出しをドラッグすると、まとめて動かせます">
                 <Icon path={ICONS.group} size={13} />
                 {g.name} <span className={m.n}>{g.members.length}</span>
                 {intrudersOf(model.map, g.members).length > 0 && (
@@ -321,7 +321,7 @@ export function PagesCanvas({ model }: { model: MapModel }) {
               onPointerDown={(e) => startDrag(e, n.key)}
               {...dragProps}
               onDoubleClick={() => (n.file ? openInEditor(n.file) : mv().patch({ right: true, focusSeq: mv().focusSeq + 1 }))}
-              title={n.file ? `${n.name}（${n.file}）\nダブルクリックで Editor で開く` : `構想ページ「${n.name}」（まだ HTML はありません）`}
+              title={n.file ? `${n.name}（${n.file}）\nダブルクリックするとデザイン編集で開く` : `構想ページ「${n.name}」（まだ HTML はありません）`}
             >
               {far ? (
                 <div className={m.far} style={{ fontSize: 13 / v.z }}>
@@ -373,7 +373,7 @@ export function PagesCanvas({ model }: { model: MapModel }) {
               onPointerDown={(e) => startDrag(e, k)}
               {...dragProps}
               onDoubleClick={() => mv().patch({ right: true, focusSeq: mv().focusSeq + 1 })}
-              title="メモ（Map の中だけ。HTML には入りません）。ダブルクリックで書き換える"
+              title="メモ（サイト構成の中だけ。HTML には入りません）。ダブルクリックで書き換える"
             >
               <b>メモ</b>
               {x.text || '（空のメモ）'}
@@ -430,7 +430,7 @@ function ZoomBar({ onFit, vpRef }: { onFit(): void; vpRef: React.RefObject<HTMLD
           </button>
         ))}
       </div>
-      <span className={m.legend} title="親子は Map の中だけの整理。リンクは HTML の <a href> から読み取ったもの">
+      <span className={m.legend} title="親子はサイト構成の中だけの整理。リンクは HTML の <a href> から読み取ったもの">
         <span>
           <i style={{ borderTop: '2px solid #a9a4bd' }} />親子
         </span>

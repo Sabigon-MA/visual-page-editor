@@ -112,7 +112,7 @@ function BranchForm({ head, p, main }: { head: HistoryHead; p: PointInfo; main: 
             <dt>元の案</dt>
             <dd>{plan?.name}</dd>
             <dt>新しい案の中身</dt>
-            <dd>この地点と同じ（ページ {p.size?.pages ?? '—'}・素材 {p.size?.assets ?? '—'} 件・Map の情報）</dd>
+            <dd>この地点と同じ（ページ {p.size?.pages ?? '—'}・素材 {p.size?.assets ?? '—'} 件・サイト構成の情報）</dd>
           </dl>
         </div>
         <div className={h.boxes}>

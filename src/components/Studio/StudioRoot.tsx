@@ -31,7 +31,7 @@ function useHistoryNotice() {
     if (!note) return;
     const ws = useStudio.getState().workspace;
     const verb = note.dir === 'undo' ? '元に戻しました' : 'やり直しました';
-    if (note.ws && note.ws !== ws) toast(`${note.ws === 'map' ? 'Map' : 'Editor'} で行った「${note.label ?? '変更'}」を${verb}`);
+    if (note.ws && note.ws !== ws) toast(`${note.ws === 'map' ? 'サイト構成' : 'デザイン編集'}で行った「${note.label ?? '変更'}」を${verb}`);
     else if (ws === 'map') toast(`${verb}：${note.label ?? '変更'}`);
     if (note.dir === 'undo' && note.view) useMapView.getState().patch({ view: note.view });
   }, [note]);
