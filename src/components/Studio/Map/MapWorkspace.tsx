@@ -1,6 +1,6 @@
 // Map（構造の把握）。上部は Editor と共通。2 段目のタブで Pages・Components・Files・Page Flow を切り替える。
 // 正本は HTML・CSS・JS。Map の配置・グループ・親子・メモ・構想は DocMeta.map に残し、書き出しには入れない
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { emptyMap } from '../../../doc/map';
 import { useMapView, type MapTab } from '../../../store/mapView';
 import { useStudio } from '../../../store/studio';
@@ -605,8 +605,9 @@ export function MapWorkspace() {
   const files = useFilesModel(model);
   const cmode = useCompView((x) => x.mode);
   useMapShortcuts(model, flow, comp, files);
-  // 制作物を Map で開いた：前回の表示の状態（初めてなら Editor で編集中のページを選んだ状態）
-  useEffect(() => {
+  // 制作物を Map で開いた：前回の表示の状態（初めてなら Editor で編集中のページを選んだ状態）。
+  // 画面に出す前に読み込む（パネルの開閉とキャンバスの大きさが決まってから、Pages が最初の表示を合わせられるように）
+  useLayoutEffect(() => {
     useMapView.getState().load(project.id, st().page);
     useFlowView.getState().load(project.id);
     useCompView.getState().load(project.id);

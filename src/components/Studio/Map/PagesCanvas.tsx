@@ -22,6 +22,8 @@ const clampZ = (z: number) => Math.min(Z_MAX, Math.max(Z_MIN, z));
 // どちらもカードの位置と大きさは変えない
 const READABLE = 0.7;
 const FAR = 0.5;
+// 表示位置がまだないとき（ページもメモもないとき）の表示。キャンバスと操作バーの倍率の表示で同じものを使う
+const NO_VIEW = { x: 40, y: 40, z: 0.8 };
 
 // ページの縮小画像（ホームと同じ描き方。スクリプトは動かさない）
 export function PageThumb({ file, width, height }: { file: string; width: number; height: number }) {
@@ -67,7 +69,10 @@ export function PagesCanvas({ model }: { model: MapModel }) {
   const [drag, setDrag] = useState<Drag | null>(null);
   const [panning, setPanning] = useState(false);
   const pan = useRef<{ sx: number; sy: number; ox: number; oy: number; moved: boolean } | null>(null);
-  const v = view ?? { x: 40, y: 40, z: 0.8 };
+  // この制作物の表示の状態（前回の表示位置・パネルの開閉）を読み込み終えたか
+  const projectId = useStudio((s) => s.project!.id);
+  const ready = useMapView((s) => s.projectId === projectId);
+  const v = view ?? NO_VIEW;
   const keys = model.nodes.map((n) => n.key);
 
   // 全体が見えるように合わせる
@@ -85,10 +90,11 @@ export function PagesCanvas({ model }: { model: MapModel }) {
     mv().patch({ view: start ? startView(b, top, W, READABLE, fit) : fit });
   };
   // 表示位置がまだないときだけ合わせる（開き直したときは前回の表示位置を使う）。
+  // 制作物の表示の状態を読み込む前には合わせない（読み込みで表示位置が空に戻り、右のパネルの開閉でキャンバスの幅も変わるため）。
   // 判定は最新の状態で行う（描いた時点の値だと、読み込んだ表示位置を上書きしてしまうことがある）
   useLayoutEffect(() => {
-    if (!mv().view) fitNow(true);
-  }, [view === null]);
+    if (ready && !mv().view) fitNow(true);
+  }, [ready, view === null]);
   // 「全体」を押したときだけ合わせる（Editor から戻って描き直したときには合わせない）
   const fitDone = useRef(fitSeq);
   useEffect(() => {
@@ -386,7 +392,7 @@ function ZoomBar({ onFit, vpRef }: { onFit(): void; vpRef: React.RefObject<HTMLD
   const view = useMapView((s) => s.view);
   const lines = useMapView((s) => s.lines);
   const mv = useMapView.getState;
-  const v = view ?? { x: 0, y: 0, z: 1 };
+  const v = view ?? NO_VIEW;
   const zoomBy = (f: number) => {
     const el = vpRef.current;
     const cx = (el?.clientWidth ?? 800) / 2;
