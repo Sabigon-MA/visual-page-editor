@@ -3,8 +3,9 @@ import { describe, expect, it } from 'vitest';
 import { appendRule, insertDecl, lineOf, parseCss, removeDecl, selectorForState, setDeclValue, specificity, toggleDecl } from './css';
 import { insertNode, moveNode, nodeAt, parseHtml, removeNode, renameTag, setAttr, setInner } from './html';
 import { renderPage } from './render';
-import { coffeeProject } from './samples';
-import { classUsage, setStyle, setStyles, sharedTarget, type StyleContext } from './styleEdit';
+import { LAYOUT_FILE } from './freeGrid';
+import { blankProject, coffeeProject } from './samples';
+import { classUsage, ownClass, setStyle, setStyles, sharedTarget, type StyleContext } from './styleEdit';
 import { traceElement, winner, type SheetSource } from './trace';
 import { relativePath, resolvePath } from './types';
 
@@ -246,6 +247,28 @@ describe('Style Trace', () => {
     expect(single.files['index.html']).toContain('class="btn btn-2"');
     expect(single.files['css/base.css'].match(/\.btn\.btn-2 \{/g)).toHaveLength(1);
     expect(single.files['css/base.css']).toContain('.btn.btn-2 {\n  padding: 4px;\n  opacity: 0.5;\n}');
+  });
+
+  it('自由配置の要素の見た目は、配置専用の CSS（pageedit-layout.css）ではなく style.css に書く', () => {
+    const p = blankProject();
+    const { sheets, r } = mount(p.files, 'index.html');
+    const doc = parseHtml(p.files['index.html']);
+    const h1 = document.querySelector('.pe-free h1')!;
+    const node = doc.byPath.get(h1.getAttribute('data-pe')!)!;
+    const ctx: StyleContext = { files: p.files, page: 'index.html', node, trace: traceElement(h1, sheets, 'default', null), sheets: r.sheets, state: 'default', media: null };
+    for (const scope of ['single', 'shared'] as const) {
+      const out = setStyle(ctx, 'font-weight', '700', scope);
+      expect(Object.keys(out.files)).not.toContain(LAYOUT_FILE);
+      expect(out.files['css/style.css']).toMatch(/\.pe-[a-z0-9]+ \{\n {2}font-weight: 700;\n\}/);
+    }
+    // 画像の切り抜き（いくつかの値をまとめて書く）も同じ
+    const many = setStyles(ctx, [['aspect-ratio', '1 / 1'], ['object-fit', 'cover']], 'single');
+    expect(Object.keys(many.files)).not.toContain(LAYOUT_FILE);
+    // 自由配置の画像は、PageEdit が付けた名前（pe-xxxxx）に書き、クラスを足さない（足すと動かせなくなる）
+    const img = parseHtml('<img class="pe-ab12c" src="a.png">').all.find((n) => n.tag === 'img')!;
+    expect(ownClass(img, new Map([['pe-ab12c', 1]]))).toBe('pe-ab12c');
+    const photo = parseHtml('<img class="photo" src="a.png">').all.find((n) => n.tag === 'img')!;
+    expect(ownClass(photo, new Map([['photo', 1]]))).toBeNull();
   });
 
   it('状態（マウスを乗せたとき）とスマホ幅のルールを書く', () => {

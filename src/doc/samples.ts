@@ -1,4 +1,6 @@
 // 新しく作るときのひな形（白紙・サンプル）。普通の HTML / CSS のファイルで書く。
+import { FREE_CLASS, newPeClass } from './free';
+import { areaInnerHtml, BLANK_H, generateGrid, gridCssText, LAYOUT_FALLBACK, LAYOUT_FILE, LAYOUT_HEAD, type GPage } from './freeGrid';
 import type { DocProject } from './types';
 
 export function newId(): string {
@@ -47,12 +49,29 @@ body {
 }
 `;
 
+// 白紙：最初から自由配置のエリアが 1 つある（UX-02。準備なしで、すぐに文字や画像を置ける）。
+// 見出しと文章を置いた状態で始める。ひな形・サンプルは今のまま（自動では変換しない）
+// UX-02.2-B：新しく白紙から作る制作物は、案D-3 改善版（配置専用の css/pageedit-layout.css を style.css より先に読み込む。
+// 同じ強さのセレクターなら、手書きの style.css が勝つ）
 export function blankProject(name = '無題の制作物'): DocProject {
+  const taken = new Set<string>();
+  const ids = { area: newPeClass(taken), title: newPeClass(taken), lead: newPeClass(taken) };
+  const page: GPage = {
+    minH: BLANK_H,
+    els: [
+      { id: ids.title, kind: 'heading', x: 164, y: 120, w: 620, h: 55, z: 1 },
+      { id: ids.lead, kind: 'text', x: 164, y: 230, w: 520, h: 82, z: 2 },
+    ],
+  };
+  const g = generateGrid(ids.area, page, null, () => newPeClass(taken));
+  const raw = new Map([
+    [ids.title, `<h1 class="${ids.title}">見出しを入力</h1>`],
+    [ids.lead, `<p class="${ids.lead}">ここに文章を入力します。上の「テキスト」や「画像」を選んで、置きたい場所をクリックすると追加できます。</p>`],
+  ]);
+  const body = `  <main>\n    <section class="${FREE_CLASS} ${ids.area}">${areaInnerHtml(g.order, raw, '      ', '  ', '    ')}</section>\n  </main>`;
   return project(name, {
-    'index.html': pageHtml(name, `  <main class="section">
-    <h1 class="title">見出しを入力</h1>
-    <p class="lead">ここに文章を入力します。左の「要素追加」から、見出し・文章・画像・ボタンなどを足していけます。</p>
-  </main>`),
+    'index.html': pageHtml(name, body).replace('<link rel="stylesheet" href="css/style.css">', `<link rel="stylesheet" href="${LAYOUT_FILE}">\n  <link rel="stylesheet" href="css/style.css">`),
+    [LAYOUT_FILE]: gridCssText(g.rules, LAYOUT_HEAD + LAYOUT_FALLBACK),
     'css/style.css': BLANK_CSS,
   });
 }
