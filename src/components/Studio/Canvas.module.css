@@ -11,11 +11,81 @@
 .head {
   display: flex;
   align-items: center;
-  gap: 12px;
-  height: 30px;
-  padding: 0 12px;
+  gap: 4px;
+  height: 36px;
+  padding: 0 10px;
+  white-space: nowrap;
+  min-width: 0;
   font-size: 11.5px;
   color: #5f5b72;
+}
+/* キャンバスの上の帯：ページ・端末・表示幅（UX-02.3-02 で 2 段目から移した） */
+.pageSelect {
+  height: 26px;
+  border: 1px solid #d6d3e2;
+  border-radius: 7px;
+  background: #fff;
+  padding: 0 6px;
+  font: inherit;
+  color: #1d1b29;
+  max-width: 190px;
+  min-width: 60px;
+  flex: 0 1 auto;
+}
+.headSep {
+  width: 1px;
+  height: 18px;
+  background: #d6d3e2;
+  margin: 0 4px;
+  flex: none;
+}
+.chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 26px;
+  padding: 0 8px;
+  border: 1px solid transparent;
+  border-radius: 7px;
+  background: none;
+  cursor: pointer;
+  color: #5f5b72;
+  white-space: nowrap;
+  flex: none;
+}
+.chip:hover {
+  background: #fff;
+}
+.chip[aria-pressed='true'] {
+  background: #fff;
+  border-color: #d6d3e2;
+  color: #1d1b29;
+  font-weight: 700;
+}
+.chip:focus-visible {
+  outline: 2px solid #4338ca;
+  outline-offset: 1px;
+}
+.range {
+  width: clamp(50px, 7vw, 130px);
+  accent-color: #4338ca;
+  flex: 0 1 auto;
+  min-width: 40px;
+}
+.num {
+  width: 60px;
+  height: 26px;
+  padding: 0 6px;
+  border: 1px solid #d6d3e2;
+  border-radius: 7px;
+  background: #fff;
+  font: 12px 'DM Mono', ui-monospace, monospace;
+  flex: none;
+}
+.unit {
+  color: #9a96ab;
+  font-size: 11px;
+  white-space: nowrap;
 }
 .zoom {
   margin-left: auto;
@@ -23,6 +93,9 @@
 .warn {
   color: #c2410c;
   font-weight: 700;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  min-width: 0;
 }
 .scroll {
   flex: 1;
@@ -115,58 +188,6 @@
   color: #fff;
   font-size: 11px;
   white-space: nowrap;
-}
-/* 操作ボタンの層（スクロールしない。キャンバスの見えている範囲と同じ大きさ） */
-.barLayer {
-  position: absolute;
-  left: 0;
-  pointer-events: none;
-  overflow: hidden;
-  z-index: 2;
-}
-/* 要素の近くに出す部品の置き場所 */
-.near {
-  position: absolute;
-  /* 置く位置で幅が変わらないように（幅が変わると位置を計算し直し、また幅が変わる…を防ぐ） */
-  width: max-content;
-  pointer-events: auto;
-}
-.bar {
-  position: relative;
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 2px;
-  padding: 3px;
-  border-radius: 9px;
-  background: #1d1b29;
-  color: #fff;
-  box-shadow: 0 4px 14px rgba(20, 16, 60, 0.25);
-  white-space: nowrap;
-}
-.bar button {
-  border: 0;
-  background: none;
-  color: #fff;
-  padding: 5px 9px;
-  border-radius: 6px;
-  cursor: pointer;
-  font-size: 12px;
-}
-.bar button:hover,
-.bar button[aria-pressed='true'] {
-  background: rgba(255, 255, 255, 0.16);
-}
-.barName {
-  padding: 0 8px;
-  font-size: 11px;
-  color: #b9b5d0;
-}
-.bar .barCode {
-  background: #4338ca;
-}
-.bar .barCode:hover {
-  background: #5348e0;
 }
 .offscreen {
   position: sticky;
@@ -272,132 +293,4 @@
   border: 2px solid #fff;
   border-radius: 50%;
   box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.4);
-}
-.cropBar {
-  max-width: 560px;
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  padding: 6px;
-  border-radius: 10px;
-  background: #1d1b29;
-  color: #fff;
-  box-shadow: 0 4px 14px rgba(20, 16, 60, 0.25);
-}
-.cropRow {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 2px;
-}
-.cropBar button {
-  border: 0;
-  background: none;
-  color: #fff;
-  padding: 4px 8px;
-  border-radius: 6px;
-  cursor: pointer;
-  font-size: 12px;
-  position: relative;
-}
-.cropBar button:hover,
-.cropBar button[aria-pressed='true'] {
-  background: rgba(255, 255, 255, 0.16);
-}
-.cropBar button[aria-pressed='true'] {
-  outline: 1px solid rgba(255, 255, 255, 0.5);
-}
-.cropBar .barCode {
-  background: #4338ca;
-  font-weight: 700;
-}
-.barNote {
-  padding: 0 6px;
-  font-size: 11px;
-  color: #b9b5d0;
-}
-.barSep {
-  width: 1px;
-  height: 16px;
-  margin: 0 6px;
-  background: rgba(255, 255, 255, 0.2);
-}
-.barDot {
-  position: absolute;
-  top: 3px;
-  right: 2px;
-  width: 6px;
-  height: 6px;
-  border-radius: 50%;
-  background: #e39b2d;
-}
-/* 差し替える画像を選ぶ */
-.menu {
-  position: absolute;
-  left: 0;
-  top: calc(100% + 6px);
-  z-index: 3;
-  pointer-events: auto;
-  width: 280px;
-  max-height: 300px;
-  overflow: auto;
-  padding: 8px;
-  border-radius: 10px;
-  background: #fff;
-  color: #1d1b29;
-  box-shadow: 0 8px 28px rgba(20, 16, 60, 0.28);
-  border: 1px solid #e6e4ee;
-}
-.menu h4 {
-  margin: 6px 2px 4px;
-  font-size: 11px;
-  color: #5f5b72;
-}
-.menuBtn {
-  display: block;
-  width: 100%;
-  text-align: left;
-  border: 0;
-  background: #f4f3fd;
-  color: #4338ca;
-  font-weight: 700;
-  padding: 8px 10px;
-  border-radius: 8px;
-  cursor: pointer;
-  margin-bottom: 4px;
-}
-.menuBtn:hover {
-  background: #e9e7fb;
-}
-.menuBtn[data-danger] {
-  background: #fff4ed;
-  color: #c2410c;
-}
-.thumbs {
-  display: grid;
-  grid-template-columns: repeat(4, 1fr);
-  gap: 6px;
-}
-.thumb {
-  border: 1px solid #e6e4ee;
-  border-radius: 6px;
-  background: #faf9fd;
-  padding: 0;
-  cursor: pointer;
-  aspect-ratio: 1;
-  overflow: hidden;
-}
-.thumb:hover {
-  outline: 2px solid #4338ca;
-}
-.thumb img {
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-  display: block;
-}
-/* バーが画面の下の方にあるときは、メニューを上に開く */
-.near:not([data-down]) .menu {
-  top: auto;
-  bottom: calc(100% + 6px);
 }

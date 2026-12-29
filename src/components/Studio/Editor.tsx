@@ -4,8 +4,7 @@ import { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import { useShallow } from 'zustand/react/shallow';
 import { lineOf } from '../../doc/css';
 import { nodeName } from '../../doc/html';
-import { pageLabel, pageList } from '../../doc/types';
-import { codeLayoutOf, takeOpenNotice, DEVICE_LABEL, DEVICE_WIDTH, deviceOf, pageDoc, useStudio, type Device } from '../../store/studio';
+import { codeLayoutOf, takeOpenNotice, pageDoc, useStudio } from '../../store/studio';
 import { APP_ICON, ICONS } from '../Shell/icons';
 import { Icon } from '../common/Fields';
 import { promptDialog } from '../Dialog/confirm';
@@ -15,7 +14,6 @@ import { traceOf, useFrame } from './bridge';
 import { cursorLabel } from './cursorLabel';
 import { LeftPanelView, RAIL } from './LeftPanels';
 import { AssetTray } from './AssetTray';
-import { useHistoryTip } from './undoToast';
 import { AttrPanel } from './AttrPanel';
 import { Preview } from './Preview';
 import { brokenAssets } from '../../doc/assetCheck';
@@ -24,6 +22,8 @@ import { pasteImages, StudioCanvas } from './StudioCanvas';
 import { StyleTrace } from './StyleTrace';
 import { HistoryTopItems } from './History/TopItems';
 import { openHistory } from './History/ops';
+import { clearFreeClip, copyFree, duplicateFree, freeSelection, hasFreeClip, nudge, pasteFree, useFree } from './Free/freeOps';
+import { EditToolbar, toggleCode } from './Toolbar/EditToolbar';
 import s from './Studio.module.css';
 
 // コードエディタ（Monaco）は大きいので、コードを開いたときに読み込む
@@ -131,69 +131,6 @@ export function TopBar() {
       </button>
     </header>
   );
-}
-
-function ToolBar() {
-  const project = useStudio((st) => st.project)!;
-  const page = useStudio((st) => st.page);
-  const past = useStudio((st) => st.past.length);
-  const future = useStudio((st) => st.future.length);
-  const viewWidth = useStudio((st) => st.viewWidth);
-  const codeOpen = useStudio((st) => st.codeOpen);
-  const trayOpen = useStudio((st) => st.trayOpen);
-  const st = useStudio.getState;
-  const device = deviceOf(viewWidth);
-  const undoTip = useHistoryTip('undo');
-  const redoTip = useHistoryTip('redo');
-  const setW = (w: number) => st().setLayout({ viewWidth: Math.min(1920, Math.max(320, Math.round(w) || 320)) });
-  return (
-    <div className={s.tools}>
-      <select className={s.pageSelect} value={page} onChange={(e) => st().setPage(e.target.value)} aria-label="編集するページ">
-        {pageList(project).map((p) => (
-          <option key={p} value={p}>
-            {pageLabel(project, p)}（{p}）
-          </option>
-        ))}
-      </select>
-      <button type="button" className={s.iconBtn} onClick={() => st().undo()} disabled={!past} title={undoTip} aria-label="元に戻す">
-        <Icon path={ICONS.undo} />
-      </button>
-      <button type="button" className={s.iconBtn} onClick={() => st().redo()} disabled={!future} title={redoTip} aria-label="やり直す">
-        <Icon path={ICONS.redo} />
-      </button>
-      <div className={s.devices}>
-        {(['pc', 'tablet', 'sp'] as Device[]).map((d) => (
-          <button key={d} type="button" className={s.chip} aria-pressed={device === d} onClick={() => setW(DEVICE_WIDTH[d])} title={`${DEVICE_LABEL[d]}の幅で表示・編集する`}>
-            <Icon path={d === 'pc' ? ICONS.desktop : d === 'tablet' ? ICONS.tablet : ICONS.mobile} size={14} />
-            {DEVICE_LABEL[d]}
-          </button>
-        ))}
-        <span className={s.unit} style={{ marginLeft: 8 }}>
-          表示幅
-        </span>
-        <input type="range" className={s.range} min={320} max={1920} value={viewWidth} onChange={(e) => setW(Number(e.target.value))} aria-label="表示の幅" />
-        <input type="number" className={s.num} min={320} max={1920} value={viewWidth} onChange={(e) => setW(Number(e.target.value))} aria-label="表示の幅（px）" />
-        <span className={s.unit}>px</span>
-      </div>
-      <button type="button" className={s.btn} aria-pressed={trayOpen} onClick={() => st().setLayout({ trayOpen: !trayOpen })} title="素材トレイを開く・閉じる（画像の再利用・使っている場所の確認）">
-        <Icon path={ICONS.image} size={14} /> 素材
-      </button>
-      <button type="button" className={s.btn} aria-pressed={codeOpen} onClick={toggleCode} title="コードを開く・閉じる（Ctrl + E）">
-        <Icon path={ICONS.code} size={14} /> コード
-      </button>
-      <button type="button" className={s.btn} onClick={() => st().set({ preview: true })} title="編集の枠なしで、リンクや動きを確かめる（F5）">
-        <Icon path={ICONS.play} size={12} /> Webテスト
-      </button>
-    </div>
-  );
-}
-
-// コードを開く・閉じる。「タブ」で隠れているときは、閉じずにコードのタブを見せる
-function toggleCode() {
-  const st = useStudio.getState();
-  const hidden = codeLayoutOf(st).mode === 'tab' && (st.rightTab !== 'code' || !st.rightOpen);
-  if (st.codeOpen && !hidden) st.closeCode();
-  else st.openCode();
 }
 
 function StatusBar() {
@@ -377,14 +314,25 @@ function useShortcuts() {
         deleteSelected();
       } else if (mod && k === 'd') {
         e.preventDefault();
-        duplicateSelected();
-      } else if (mod && k === 'c') copySelected();
-      else if (e.key === 'Escape') {
+        if (!duplicateFree()) duplicateSelected();
+      } else if (mod && k === 'c') {
+        if (!copyFree()) {
+          clearFreeClip();
+          copySelected();
+        }
+      } else if (e.key === 'Escape') {
+        // 置くツール → 選択の順に取り消す（ドラッグ中は、ドラッグの方で取り消す）
         if (st.quickOpen) st.set({ quickOpen: false });
+        else if (useFree.getState().tool !== 'select') useFree.getState().set({ tool: 'select' });
         else st.select([]);
       } else if (e.altKey && e.key === 'ArrowUp') {
         e.preventDefault();
         selectParent();
+      } else if (!mod && !e.altKey && e.key.startsWith('Arrow') && !st.editingText && freeSelection()) {
+        // 自由配置の要素：矢印で 1px、Shift で 10px 動かす（続けて押すと 1 回の「元に戻す」にまとまる）
+        e.preventDefault();
+        const n = e.shiftKey ? 10 : 1;
+        nudge(e.key === 'ArrowLeft' ? -n : e.key === 'ArrowRight' ? n : 0, e.key === 'ArrowUp' ? -n : e.key === 'ArrowDown' ? n : 0);
       }
     };
     const onSave = () => void saveNow();
@@ -396,6 +344,7 @@ function useShortcuts() {
       if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.isContentEditable || t.closest?.('.monaco-editor'))) return;
       if (pasteImages(e)) return;
       e.preventDefault();
+      if (hasFreeClip() && pasteFree()) return;
       pasteElement();
     };
     const onFramePaste = (e: Event) => onPaste((e as CustomEvent<ClipboardEvent>).detail);
@@ -454,7 +403,7 @@ export function Editor() {
   return (
     <div className={s.studio}>
       <TopBar />
-      <ToolBar />
+      <EditToolbar />
       <div className={s.body}>
         <nav className={s.rail} aria-label="パネル">
           {RAIL.map((r) => (
