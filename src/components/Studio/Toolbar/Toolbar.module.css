@@ -1,0 +1,419 @@
+/* 上部固定ツールバー（UX-02.3-02）。高さは 48px で、選ぶものによって変えない */
+.ribbon {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  height: 48px;
+  padding: 0 10px;
+  background: var(--s-panel);
+  border-bottom: 1px solid var(--s-line);
+  position: relative;
+  z-index: 5;
+}
+.grp {
+  display: flex;
+  align-items: center;
+  gap: 1px;
+  flex: none;
+}
+.vsep {
+  width: 1px;
+  height: 24px;
+  background: var(--s-line2);
+  margin: 0 3px;
+  flex: none;
+}
+.ctx .vsep {
+  height: 18px;
+}
+/* ボタン：アイコンの下に名前（名前は 10.5px） */
+.tb {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  height: 40px;
+  min-width: 36px;
+  padding: 0 5px;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  background: none;
+  cursor: pointer;
+  white-space: nowrap;
+  font-size: 10.5px;
+  line-height: 1.15;
+  color: var(--s-text);
+}
+.tb svg {
+  flex: none;
+}
+.tb:hover:not(:disabled) {
+  background: var(--s-accent-soft);
+}
+.tb:focus-visible {
+  outline: 2px solid var(--s-accent);
+  outline-offset: 1px;
+}
+.tb[aria-pressed='true'],
+.tb[aria-expanded='true'] {
+  background: var(--s-accent-bg);
+  color: var(--s-accent);
+  font-weight: 700;
+  border-color: #c9c4f3;
+}
+.tb:disabled {
+  color: var(--s-text3);
+  cursor: default;
+}
+.tb:disabled svg {
+  opacity: 0.55;
+}
+.icon {
+  width: 30px;
+  min-width: 0;
+  height: 28px;
+  padding: 0;
+  border-radius: 0;
+}
+.danger:hover:not(:disabled) {
+  background: #fdecec;
+  color: #b42318;
+}
+.primary,
+.primary:hover:not(:disabled) {
+  background: var(--s-accent);
+  color: #fff;
+  border-color: var(--s-accent);
+  font-weight: 700;
+}
+.caret {
+  font-size: 8.5px;
+  color: var(--s-text3);
+  margin-left: 2px;
+}
+/* 選んだものに合わせて変わる部分 */
+.ctx {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 1px;
+  height: 40px;
+  padding: 0 4px;
+  border-radius: 10px;
+  background: var(--s-accent-soft);
+}
+.ctx[data-kind='none'] {
+  background: none;
+}
+/* 揃える・等間隔・重なり・詳細は、選ぶものが変わっても幅と位置を変えない */
+.ctx > button {
+  flex: none;
+}
+.chip {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  width: 100px;
+  height: 28px;
+  padding: 0 8px;
+  margin-right: 3px;
+  border-radius: 7px;
+  background: var(--s-accent);
+  color: #fff;
+  font-weight: 700;
+  font-size: 12px;
+  white-space: nowrap;
+  overflow: hidden;
+}
+.chip small {
+  font-weight: 400;
+  opacity: 0.8;
+  font-family: var(--s-mono);
+  font-size: 10.5px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.ctx[data-kind='none'] .chip {
+  background: none;
+  color: var(--s-text3);
+  font-weight: 400;
+}
+.ctx[data-kind='element'] .chip,
+.ctx[data-kind='multi'] .chip,
+.ctx[data-kind='page'] .chip {
+  background: #5f5b72;
+}
+.ctx[data-kind='edit'] .chip {
+  background: var(--s-focus);
+}
+.ctx[data-kind='crop'] .chip {
+  background: #0f766e;
+}
+.zone {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  overflow: hidden;
+}
+.cell {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+}
+.cell:has(.note) {
+  flex: 0 1 auto;
+  min-width: 0;
+}
+.moreCell {
+  margin-left: auto;
+}
+.note {
+  color: var(--s-text2);
+  font-size: 11.5px;
+  white-space: nowrap;
+  padding: 0 6px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  min-width: 0;
+}
+/* 文字の揃え（3 つで 1 組） */
+.seg {
+  display: inline-flex;
+  border: 1px solid var(--s-line2);
+  border-radius: 8px;
+  overflow: hidden;
+  background: var(--s-panel);
+}
+.seg .tb + .tb {
+  border-left: 1px solid var(--s-line);
+}
+.seg .tb[aria-pressed='true'] {
+  border-color: transparent;
+}
+/* 文字サイズ（入力と候補） */
+.size {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 1px;
+  font-size: 10.5px;
+  color: var(--s-text);
+}
+.size input {
+  width: 46px;
+  height: 22px;
+  border: 1px solid var(--s-line2);
+  border-radius: 6px;
+  padding: 0 4px;
+  font: 12px var(--s-mono);
+  text-align: center;
+  background: var(--s-panel);
+}
+.size input:disabled {
+  color: var(--s-text3);
+  background: var(--s-bg);
+}
+.sizeRow {
+  display: inline-flex;
+  align-items: center;
+  gap: 1px;
+}
+.sizeRow .tb {
+  height: 34px;
+  min-width: 0;
+  padding: 0 3px;
+}
+.swatchLine {
+  display: block;
+  width: 16px;
+  height: 3px;
+  border-radius: 2px;
+  margin-top: -3px;
+  box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.12);
+}
+/* 開くメニュー（ツールバーの下。画面の外に出さない） */
+.menu {
+  position: fixed;
+  z-index: 60;
+  min-width: 176px;
+  max-height: calc(100vh - 120px);
+  overflow: auto;
+  padding: 6px;
+  background: var(--s-panel);
+  border: 1px solid var(--s-line2);
+  border-radius: 10px;
+  box-shadow: 0 10px 30px rgba(29, 27, 41, 0.16);
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  font-size: 12.5px;
+}
+.wide {
+  width: 292px;
+}
+.menu h5 {
+  margin: 6px 8px 3px;
+  font-size: 10.5px;
+  color: var(--s-text3);
+  font-weight: 600;
+}
+.menu hr {
+  border: 0;
+  border-top: 1px solid var(--s-line);
+  margin: 4px 2px;
+  width: 100%;
+}
+.item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  width: 100%;
+  text-align: left;
+  border: 0;
+  background: none;
+  padding: 7px 10px;
+  border-radius: 7px;
+  cursor: pointer;
+  white-space: nowrap;
+  color: var(--s-text);
+}
+.item:hover:not(:disabled) {
+  background: var(--s-accent-soft);
+}
+.item:disabled {
+  color: var(--s-text3);
+  cursor: default;
+}
+.item[aria-pressed='true'] {
+  color: var(--s-accent);
+  font-weight: 700;
+}
+.item small {
+  font-size: 11px;
+  color: var(--s-text3);
+  font-weight: 400;
+}
+.colors {
+  display: grid;
+  grid-template-columns: repeat(6, 26px);
+  gap: 6px;
+  padding: 4px 8px 6px;
+}
+.colorBtn {
+  width: 26px;
+  height: 26px;
+  border-radius: 6px;
+  border: 1px solid rgba(0, 0, 0, 0.12);
+  cursor: pointer;
+  padding: 0;
+}
+.colorBtn[aria-pressed='true'] {
+  outline: 2px solid var(--s-accent);
+  outline-offset: 1px;
+}
+.pick {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 10px;
+  border-radius: 7px;
+  cursor: pointer;
+}
+.pick:hover {
+  background: var(--s-accent-soft);
+}
+.pick input {
+  width: 28px;
+  height: 22px;
+  padding: 0;
+  border: 0;
+  background: none;
+}
+.pick[data-off] {
+  color: var(--s-text3);
+  cursor: default;
+}
+/* 画像を選ぶ（差し替え・背景） */
+.thumbs {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 6px;
+  padding: 2px 4px 4px;
+}
+.thumb {
+  border: 1px solid var(--s-line);
+  border-radius: 6px;
+  background: #faf9fd;
+  padding: 0;
+  cursor: pointer;
+  aspect-ratio: 1;
+  overflow: hidden;
+}
+.thumb:hover {
+  outline: 2px solid var(--s-accent);
+}
+.thumb img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+.dot {
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--s-focus);
+  margin-left: 4px;
+}
+/* とても狭い画面：置くもの・素材などは名前を隠してアイコンだけにする（名前はマウスを載せると出る） */
+@media (max-width: 1260px) {
+  .compact .tb > span {
+    display: none;
+  }
+  .compact .tb {
+    min-width: 32px;
+  }
+}
+/* アイコンなしの小さなメニューボタン（文字サイズの候補） */
+.bare {
+  display: inline-flex;
+  align-items: center;
+  height: 14px;
+  padding: 0 3px;
+  border: 0;
+  border-radius: 4px;
+  background: none;
+  cursor: pointer;
+  font-size: 10.5px;
+  line-height: 1;
+  color: var(--s-text);
+  white-space: nowrap;
+}
+.bare:hover:not(:disabled),
+.bare[aria-expanded='true'] {
+  background: var(--s-accent-bg);
+}
+.bare:disabled {
+  color: var(--s-text3);
+  cursor: default;
+}
+.sizes {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 2px;
+  padding: 2px 4px 4px;
+}
+.sizes .item {
+  justify-content: center;
+  padding: 6px 4px;
+  font-family: var(--s-mono);
+}

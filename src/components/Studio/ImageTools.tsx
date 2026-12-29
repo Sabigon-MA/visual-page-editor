@@ -9,8 +9,11 @@ import { coverBox, dragPosition, focusPosition, formatPosition, parsePosition, r
 import { DEVICE_LABEL, DEVICE_MEDIA, DEVICE_RANGE, DEVICE_WIDTH, deviceOf, useStudio, type Device } from '../../store/studio';
 import { toast } from '../common/Toast';
 import { traceOf, useFrame } from './bridge';
+import { setFreeImageRatio } from './Free/freeOps';
 import { resettable, resetStyles, setOriginalRatio, setStyleValues } from './imageOps';
 import css from './Canvas.module.css';
+import { MenuItem, TB_ICON, TbBtn, TbMenu, type CtxItem } from './Toolbar/parts';
+import tb from './Toolbar/Toolbar.module.css';
 
 const CROP_PROPS = ['aspect-ratio', 'object-fit', 'object-position'];
 
@@ -115,6 +118,12 @@ export function commitCrop() {
   restore();
   useStudio.getState().set({ cropping: null });
   if (!changed) return;
+  const key = `crop:${Date.now()}`;
+  // 自由配置の画像：比率は枠の形として配置に書き、見せる位置だけを style.css に書く
+  if (setFreeImageRatio(path, c.ratio, key)) {
+    if (c.ratio) setStyleValues(path, [['object-position', formatPosition(c.pos[0], c.pos[1])]], { key });
+    return;
+  }
   if (!c.ratio) {
     setOriginalRatio(path);
     return;
@@ -125,7 +134,7 @@ export function commitCrop() {
     ['object-position', formatPosition(c.pos[0], c.pos[1])],
   ];
   if (c.fixedHeight) entries.push(['height', 'auto']);
-  setStyleValues(path, entries, { key: `crop:${Date.now()}` });
+  setStyleValues(path, entries, { key });
 }
 
 // 画面幅を切り替える（調整中の分は、今の幅の範囲に確定してから）。
@@ -235,13 +244,14 @@ export function CropOverlay({ el, rect, zoom }: { el: HTMLImageElement; rect: Re
   );
 }
 
-// 切り抜きの操作（画像の外に出す）
-export function CropBar({ path }: { path: string }) {
+// 切り抜きの操作（上部固定ツールバーに出す。UX-02.3-02）：比率・見せる位置・書く幅・消す・キャンセル・完了
+export function useCropItems(path: string | null): CtxItem[] {
   const ratio = useCrop((c) => c.ratio);
   const pos = useCrop((c) => c.pos);
   const set = useCrop((c) => c.set);
   const viewWidth = useStudio((s) => s.viewWidth);
   useFrame((f) => f.tick);
+  if (!path) return [];
   const device = deviceOf(viewWidth);
   const ov = overrides(path);
   const current = ratioId(ratio);
@@ -249,57 +259,46 @@ export function CropBar({ path }: { path: string }) {
     set({ ratio: v });
     preview();
   };
+  const center = () => {
+    set({ pos: [50, 50] });
+    preview();
+  };
   const canReset = CROP_PROPS.some((p) => resettable(path, p));
-  return (
-    <div className={css.cropBar} onMouseDown={(e) => e.preventDefault()}>
-      <div className={css.cropRow}>
-        <span className={css.barName}>比率</span>
-        {RATIOS.map((r) => (
-          <button key={r.id} type="button" aria-pressed={current === r.id} onClick={() => setRatio(r.value)} title={r.value ? `表示枠を ${r.label} にして、はみ出す分を隠す` : '切り抜かずに、画像全体を見せる'}>
-            {r.label}
-          </button>
-        ))}
-        {ratio && current === null && <span className={css.barNote}>{ratio.replace(/\s/g, '')}</span>}
-      </div>
-      <div className={css.cropRow}>
-        <span className={css.barName}>位置</span>
-        <span className={css.barNote}>{ratio ? `横 ${Math.round(pos[0])}%・縦 ${Math.round(pos[1])}%` : '比率を選ぶと動かせます'}</span>
-        {ratio && (
-          <button type="button" onClick={() => { set({ pos: [50, 50] }); preview(); }}>
-            中央
-          </button>
-        )}
-        <span className={css.barSep} />
-        <span className={css.barName}>適用範囲</span>
-        {(['pc', 'tablet', 'sp'] as Device[]).map((d) => (
-          <button key={d} type="button" aria-pressed={device === d} onClick={() => switchDevice(d)} title={`${DEVICE_LABEL[d]}（${DEVICE_RANGE[d]}）の見え方を確かめる・調整する${ov[d] ? '。この幅だけの調整があります' : ''}`}>
-            {DEVICE_LABEL[d]}
-            {ov[d] && <span className={css.barDot} aria-label="個別の調整あり" />}
-          </button>
-        ))}
-      </div>
-      <div className={css.cropRow}>
-        <span className={css.barNote}>{device === 'pc' ? 'PC の設定はタブレット・スマホにも使われます（それぞれで上書きできます）' : `${DEVICE_LABEL[device]}（${DEVICE_RANGE[device]}）だけに書きます。PC の見え方と元の画像は変わりません`}</span>
-      </div>
-      <div className={css.cropRow}>
-        {canReset && (
-          <button type="button" onClick={() => { cancelCrop(); resetStyles(path, CROP_PROPS); }} title="この幅で書いた切り抜きの設定を消します">
-            {device === 'pc' ? '切り抜きを消す' : `${DEVICE_LABEL[device]}の調整を消す`}
-          </button>
-        )}
-        <span style={{ flex: 1 }} />
-        <button type="button" onClick={cancelCrop} title="調整前に戻す（Esc）">
-          キャンセル
-        </button>
-        <button type="button" className={css.barCode} onClick={commitCrop} title="確定する（Enter）">
-          完了
-        </button>
-      </div>
-    </div>
+  const where = device === 'pc' ? 'PC の設定はタブレット・スマホにも使われます（それぞれで上書きできます）' : `${DEVICE_LABEL[device]}（${DEVICE_RANGE[device]}）だけに書きます。PC の見え方と元の画像は変わりません`;
+  const ratioLabel = RATIOS.find((r) => r.id === current)?.label ?? (ratio ? ratio.replace(/\s/g, '') : 'なし');
+  const ratioMenu = (close: () => void) => (
+    <>
+      <h5>比率（表示枠の縦横。はみ出す分を隠す）</h5>
+      {RATIOS.map((r) => (
+        <MenuItem key={r.id} label={r.label} pressed={current === r.id} note={r.value ? undefined : '切り抜かない'} onClick={() => { close(); setRatio(r.value); }} />
+      ))}
+      <hr />
+      <MenuItem label="見せる位置を中央に戻す" off={ratio ? null : '比率を選ぶと動かせます'} onClick={() => { close(); center(); }} />
+    </>
   );
+  const devMenu = (close: () => void) => (
+    <>
+      <h5>書く幅（{where}）</h5>
+      {(['pc', 'tablet', 'sp'] as Device[]).map((d) => (
+        <MenuItem key={d} label={`${DEVICE_LABEL[d]}に書く`} pressed={device === d} note={ov[d] ? 'この幅だけの調整あり' : DEVICE_RANGE[d]} onClick={() => { close(); switchDevice(d); }} />
+      ))}
+    </>
+  );
+  const resetLabel = device === 'pc' ? '切り抜きを消す' : `${DEVICE_LABEL[device]}の調整を消す`;
+  const reset = () => {
+    cancelCrop();
+    resetStyles(path, CROP_PROPS);
+  };
+  return [
+    { key: 'ratio', pr: 1, el: <TbMenu id="crop-ratio" icon={TB_ICON.ratio} label={`比率 ${ratioLabel}`} title="表示枠の縦横の比率（はみ出す分を隠す）">{ratioMenu}</TbMenu>, more: ratioMenu },
+    { key: 'dev', pr: 2, el: <TbMenu id="crop-dev" icon={TB_ICON.device} label={`${DEVICE_LABEL[device]}に書く`} title={where}>{devMenu}</TbMenu>, more: devMenu },
+    ...(canReset ? [{ key: 'reset', pr: 3, el: <TbBtn icon={TB_ICON.crop} label={resetLabel} title="この幅で書いた切り抜きの設定を消します" onClick={reset} />, more: (close: () => void) => <MenuItem label={resetLabel} onClick={() => { close(); reset(); }} /> }] : []),
+    { key: 'note', pr: 0, shrink: true, el: <span className={tb.note}>{ratio ? `見せる位置：横 ${Math.round(pos[0])}%・縦 ${Math.round(pos[1])}%（ドラッグで動かす）` : '比率を選ぶと、見せる位置を動かせます'}</span> },
+    { key: 'cancel', pr: 0, el: <TbBtn icon={TB_ICON.cancel} label="キャンセル" title="調整前に戻す（Esc）" onClick={cancelCrop} /> },
+    { key: 'done', pr: 0, el: <TbBtn icon={TB_ICON.done} label="完了" title="確定する（Enter）" primary onClick={commitCrop} /> },
+  ];
 }
 
-// キーボード：矢印で位置を動かす、Enter で完了、Esc でキャンセル
 export function useCropKeys(active: boolean) {
   useEffect(() => {
     if (!active) return;

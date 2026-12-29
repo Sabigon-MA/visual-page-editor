@@ -115,6 +115,15 @@ export function setStyleValue(path: string, prop: string, value: string, opts: {
   if (at && st().codeOpen) st().revealAt(at.file, at.offset);
 }
 
+// 書くと HTML も書き換わるか（クラスを足す・style 属性に書くとき）。
+// 文字の編集中に HTML が変わると、キャンバスが書き直されて編集中の文字が消えるので、そのときは書かない（UX-02.3-02）
+export function styleChangesHtml(path: string, prop: string, value: string): boolean {
+  const ctx = styleContext(path);
+  if (!ctx) return true;
+  const r = setStyle(ctx, prop, value, effectiveScope(sharedInfo(path)));
+  return Object.keys(r.files).some((f) => !f.endsWith('.css'));
+}
+
 export function removeDeclaration(file: string | null, decl: CssDecl, path: string) {
   if (file === null) {
     const s = st();

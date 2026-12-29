@@ -5,19 +5,26 @@
 // 枠は iframe の外の別の層に描くので、制作物は変えない（CF-12）。
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { assetUrlFor, editScope } from '../../doc/assetUrls';
-import { nodeName, TAG_LABEL } from '../../doc/html';
+import { nodeName } from '../../doc/html';
+import { pageLabel, pageList } from '../../doc/types';
 import { renderPage, rewriteCssUrls } from '../../doc/render';
 import type { Snippet } from '../../doc/snippets';
-import { DEVICE_LABEL, deviceOf, pageDoc, renderFiles, useStudio } from '../../store/studio';
-import { commitText, deleteSelected, insertSnippet, moveElement } from './actions';
-import { BG_TAGS, backgroundOf, hasFiles, imageAssets, imageFilesOf, insertImages, removeBackground, replaceImage, setBackground, type ImageSource } from './imageOps';
+import { DEVICE_LABEL, DEVICE_WIDTH, deviceOf, pageDoc, renderFiles, useStudio, type Device } from '../../store/studio';
+import { ICONS } from '../Shell/icons';
+import { Icon } from '../common/Fields';
+import { commitText, insertSnippet, moveElement } from './actions';
+import { BG_TAGS, hasFiles, imageFilesOf, insertImages, replaceImage, setBackground, type ImageSource } from './imageOps';
 import { ASSET_DRAG, isAssetDrag } from './assetOps';
-import { CropBar, CropOverlay, dropCrop, ResizeHandle, startCrop, useCrop, useCropKeys } from './ImageTools';
+import { CropOverlay, dropCrop, ResizeHandle, startCrop, useCrop, useCropKeys } from './ImageTools';
 import { toast } from '../common/Toast';
 import { useFrame } from './bridge';
 import { computeFocus, type FocusResult } from './codeFocus';
-import { setStyleValue } from './styleOps';
 import css from './Canvas.module.css';
+import { freeMouseDown } from './Free/freeGestures';
+import { areaPathOf, boxIn, dropFresh, innerOf, insertFreeSection, insertImageAt, isAreaEl, isFreeEl, isFreshText, isWrapperEl, overflowOf, setAreaHeight, useFree } from './Free/freeOps';
+import { gridSettle } from './Free/gridOps';
+import { AreaHandle, FreeHandles, FreeOverlay, useFreeCursor } from './Free/FreeOverlay';
+import { insertFreeSnippet, insertSnippetAuto } from './Free/freeSnippets';
 
 interface Box {
   x: number;
@@ -36,12 +43,25 @@ interface Drop {
 const INLINE = new Set(['a', 'b', 'strong', 'em', 'i', 'br', 'span', 'small', 'mark', 'code', 'u', 's', 'sup', 'sub', 'abbr', 'time']);
 const CONTAINERS = new Set(['body', 'main', 'section', 'div', 'header', 'footer', 'nav', 'article', 'aside', 'ul', 'ol', 'form', 'figure', 'li', 'fieldset']);
 
-// 画像ファイルをドラッグしているときの行き先（IM-03〜05）
-type FileDrop = { kind: 'insert'; drop: Drop } | { kind: 'replace'; path: string; box: Box } | { kind: 'background'; path: string; box: Box; name: string };
+// 画像ファイルをドラッグしているときの行き先（IM-03〜05）。free：自由配置のエリアの、その場所に置く（UX-02）
+type FileDrop = { kind: 'insert'; drop: Drop } | { kind: 'replace'; path: string; box: Box } | { kind: 'background'; path: string; box: Box; name: string } | { kind: 'free'; area: string; at: { x: number; y: number }; box: Box };
+
+// 押した・落とした場所の、自由配置のエリア（中の要素の上でも、そのエリア）
+function freeAreaAt(el: Element | null): HTMLElement | null {
+  for (let c: Element | null = el; c; c = c.parentElement) {
+    if (isAreaEl(c)) return c;
+  }
+  return null;
+}
 
 function fileTargetAt(doc: Document, x: number, y: number, shift: boolean): FileDrop | null {
   const el = peOf(doc.elementFromPoint(x, y));
   if (el?.tagName === 'IMG') return { kind: 'replace', path: el.getAttribute('data-pe')!, box: rectOf(el) };
+  const area = !shift ? freeAreaAt(el) : null;
+  if (area) {
+    const inner = innerOf(area);
+    return { kind: 'free', area: area.getAttribute('data-pe')!, at: { x: x - inner.x, y: y - inner.y }, box: { x: x - 4, y: y - 4, w: 8, h: 8 } };
+  }
   if (shift) {
     // Shift を押している間は、下にある入れ物（セクションなど）の背景にする
     for (let c: Element | null = el; c; c = peOf(c.parentElement)) {
@@ -55,7 +75,9 @@ function fileTargetAt(doc: Document, x: number, y: number, shift: boolean): File
 // files：パソコンの画像ファイル、または素材トレイの素材のパス
 async function dropImages(t: FileDrop, files: ImageSource) {
   const one = typeof files === 'string' ? files : files.slice(0, 1);
-  if (t.kind === 'insert') {
+  if (t.kind === 'free') {
+    await insertImageAt(t.area, { x: t.at.x, y: t.at.y, w: 0, h: 0 }, one);
+  } else if (t.kind === 'insert') {
     const parent = pageDoc(useStudio.getState())?.byPath.get(t.drop.parent);
     if (parent) await insertImages({ parent, index: t.drop.index }, files);
   } else if (t.kind === 'replace') {
@@ -78,7 +100,7 @@ export function pasteImages(e: ClipboardEvent): boolean {
 }
 
 // 文字を直接編集できる要素（中が文字と、強調・リンクなどの行内の要素だけ）
-function textEditable(el: Element): boolean {
+export function textEditable(el: Element): boolean {
   if (el.tagName === 'BODY' || /^(IMG|INPUT|TEXTAREA|SELECT|HR|BR|VIDEO|IFRAME|SVG)$/.test(el.tagName)) return false;
   if (![...el.children].every((c) => INLINE.has(c.tagName.toLowerCase()))) return false;
   return !!el.textContent?.trim() || el.children.length === 0;
@@ -121,6 +143,21 @@ function dropAt(doc: Document, x: number, y: number, dragging: Element | null): 
   const line = horizontal ? { x: after ? r.x + r.w : r.x, y: r.y, w: 0, h: r.h } : { x: r.x, y: after ? r.y + r.h : r.y, w: r.w, h: 0 };
   return { parent: parent.getAttribute('data-pe')!, index: after ? i + 1 : i, line, label: `${name(parent)} の中` };
 }
+
+// 上部固定ツールバーから文字の編集を始める・終える（UX-02.3-02）。キャンバスが開いている間だけ使える
+let textEdit: ((path: string) => void) | null = null;
+export function startTextEditAt(path: string) {
+  textEdit?.(path);
+}
+// 編集を終える：編集中の要素からフォーカスを外す（いつもの「ほかの所をクリックした」ときと同じ確定のしかた）
+export function finishTextEdit() {
+  const path = useStudio.getState().editingText;
+  const el = path ? useFrame.getState().doc?.querySelector<HTMLElement>(`[data-pe="${path}"]`) : null;
+  el?.blur();
+}
+// 日本語などを変換している途中か（ツールバーで書くと、未確定の文字が消えたり確定したりするのを防ぐ）
+let composing = false;
+export const isComposing = () => composing;
 
 // 「要素追加」からのドラッグ（パネルからキャンバスへ）
 let externalDrag: ((sn: Snippet, e: PointerEvent) => void) | null = null;
@@ -206,7 +243,15 @@ export function StudioCanvas() {
       if (el) {
         el.removeAttribute('contenteditable');
         el.removeAttribute('data-pe-editing');
-        commitText(path, el.innerHTML);
+        // 置いたばかりの文字を空のまま確定したら、置かない（UX-02）
+        if (useFree.getState().fresh === path && isFreshText(el.textContent ?? '') && dropFresh(path)) return;
+        useFree.getState().set({ fresh: null });
+        if (isFreeEl(el)) {
+          // 文字が増えてエリアの下にはみ出したら、同じ 1 回の操作としてエリアを伸ばす
+          const key = `text:${path}:${Date.now()}`;
+          commitText(path, el.innerHTML, key);
+          useFree.getState().set({ autoFit: { area: areaPathOf(path), key } });
+        } else commitText(path, el.innerHTML);
       }
     };
     d.addEventListener('mousemove', (e) => {
@@ -215,7 +260,9 @@ export function StudioCanvas() {
         setDrop(dropAt(d, e.clientX, e.clientY, down.el));
         return;
       }
-      const el = peOf(e.target as Element);
+      const el0 = peOf(e.target as Element);
+      // 独立した列の入れ物（案D-3 の内部のもの）は、エリアとして扱う
+      const el = el0 && isWrapperEl(el0) ? el0.parentElement : el0;
       st().setHover(el?.getAttribute('data-pe') ?? null);
     });
     d.addEventListener('mouseleave', () => st().setHover(null));
@@ -226,6 +273,11 @@ export function StudioCanvas() {
       if (editing) finishEditing();
       e.preventDefault();
       const el = peOf(target);
+      // 自由配置のエリアの中：動かす・範囲選択・置く（UX-02）
+      if (freeMouseDown(d, e, el)) {
+        (d.defaultView ?? window).focus();
+        return;
+      }
       if (!el) return;
       const path = el.getAttribute('data-pe')!;
       const sel = st().selected;
@@ -311,6 +363,9 @@ export function StudioCanvas() {
       // 貼り付け（Ctrl + V）は止めない（paste のできごとで画像・要素を貼り付ける）
       if (['Delete', 'Backspace', 'Escape'].includes(e.key) || ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() !== 'v')) e.preventDefault();
     });
+    composing = false;
+    d.addEventListener('compositionstart', () => (composing = true));
+    d.addEventListener('compositionend', () => (composing = false));
     d.addEventListener('focusout', (e) => {
       if ((e.target as Element).hasAttribute?.('data-pe-editing')) finishEditing();
     });
@@ -370,6 +425,37 @@ export function StudioCanvas() {
     }
     useFrame.setState({ doc: d, sheets: rendered.sheets, tick: useFrame.getState().tick + 1 });
     measure();
+    // 自由配置：置いたばかりの文字の入力を始める・文字が増えたエリアを伸ばす（UX-02）
+    const fr = useFree.getState();
+    if (fr.editAfter) {
+      const el = d.querySelector(`[data-pe="${fr.editAfter}"]`);
+      fr.set({ editAfter: null });
+      if (el) startTextEdit(el);
+    }
+    if (fr.autoFit) {
+      const a = d.querySelector(`[data-pe="${fr.autoFit.area}"]`);
+      const job = fr.autoFit;
+      fr.set({ autoFit: null });
+      if (a && overflowOf(a).some((o) => o.side === 'bottom')) setAreaHeight(job.area, 'fit', job.key);
+    }
+    if (fr.settle) {
+      const job = fr.settle;
+      fr.set({ settle: null });
+      // iframe の中の要素なので instanceof HTMLElement では見分けられない
+      const a = d.querySelector<HTMLElement>(`[data-pe="${job.area}"]`);
+      if (a) {
+        const inner = innerOf(a);
+        const fix = job.items.flatMap((it) => {
+          const el = a.querySelector(`.${CSS.escape(it.id)}`);
+          if (!el) return [];
+          const dy = it.vy - boxIn(el, inner).y;
+          // 置いた位置より上に出たときだけ直す（入れ物の作り直しで、上の文章の伸びの分が消えたとき）
+          // 下に押されたのは、上の文章が伸びた分で、決めたとおりの動き。直すと文章に重なる
+          return dy > 0.75 && dy < 400 ? [{ id: it.id, dy }] : [];
+        });
+        if (fix.length) gridSettle(job.area, fix, job.key, job.label);
+      }
+    }
   }, [rendered, page, files, assetUrl, attach, measure]);
 
   useEffect(() => measure(), [viewWidth, zoom, measure]);
@@ -390,6 +476,16 @@ export function StudioCanvas() {
     sel?.addRange(range);
   };
 
+  useEffect(() => {
+    textEdit = (path) => {
+      const el = frameRef.current?.contentDocument?.querySelector(`[data-pe="${path}"]`);
+      if (el && textEditable(el)) startTextEdit(el);
+    };
+    return () => {
+      textEdit = null;
+    };
+  });
+
   // パネルからのドラッグ
   useEffect(() => {
     externalDrag = (sn, e) => {
@@ -400,6 +496,7 @@ export function StudioCanvas() {
       target.setPointerCapture?.(e.pointerId);
       let moved = false;
       let last: Drop | null = null;
+      let freeTarget: { area: string; at: { x: number; y: number } } | null = null;
       const toFrame = (ev: PointerEvent) => {
         const r = f.getBoundingClientRect();
         const z = r.width / f.offsetWidth || 1;
@@ -408,6 +505,18 @@ export function StudioCanvas() {
       const move = (ev: PointerEvent) => {
         if (Math.hypot(ev.clientX - e.clientX, ev.clientY - e.clientY) > 4) moved = true;
         const p = toFrame(ev);
+        // 自由配置のエリアの上なら、その場所に置く（線は出さず、置く場所に枠を出す）
+        const area = p.inside ? freeAreaAt(peOf(d.elementFromPoint(p.x, p.y))) : null;
+        if (area) {
+          const inner = innerOf(area);
+          freeTarget = { area: area.getAttribute('data-pe')!, at: { x: p.x - inner.x, y: p.y - inner.y } };
+          last = null;
+          setDrop(null);
+          useFree.getState().set({ draft: { x: p.x, y: p.y, w: 120, h: 32 } });
+          return;
+        }
+        freeTarget = null;
+        useFree.getState().set({ draft: null });
         last = p.inside ? dropAt(d, p.x, p.y, null) : null;
         setDrop(last);
       };
@@ -415,17 +524,22 @@ export function StudioCanvas() {
         window.removeEventListener('pointermove', move);
         window.removeEventListener('pointerup', up);
         window.removeEventListener('keydown', esc);
+        useFree.getState().set({ draft: null });
         setDrop(null);
-        if (!moved) insertSnippet(sn);
+        const fa = freeTarget;
+        if (moved && fa) return insertFreeSnippet(sn, fa.area, fa.at);
+        if (!moved) insertSnippetAuto(sn);
         else if (last) {
           const doc = pageDoc(useStudio.getState());
           const parent = doc?.byPath.get(last.parent);
-          if (parent) insertSnippet(sn, { parent, index: last.index });
+          if (parent && sn.id === 'free-section') insertFreeSection({ parent, index: last.index });
+          else if (parent) insertSnippet(sn, { parent, index: last.index });
         }
       };
       const esc = (ev: KeyboardEvent) => {
         if (ev.key !== 'Escape') return;
         last = null;
+        freeTarget = null;
         moved = true;
         up();
       };
@@ -461,6 +575,7 @@ export function StudioCanvas() {
 
   // --- 枠 ---
   const frameDoc = frameRef.current?.contentDocument ?? null;
+  useFreeCursor(frameDoc);
   const sheets = rendered?.sheets ?? [];
   const focus: FocusResult | null = useMemo(
     () => computeFocus(useStudio.getState(), frameDoc, sheets),
@@ -522,27 +637,44 @@ export function StudioCanvas() {
     return `${n ? nodeName(n) : el.tagName.toLowerCase()}${n?.hasText && fs ? ` ${Math.round(parseFloat(fs))}px` : ''}`;
   };
 
-  // 台紙（stage）の中の位置 → キャンバスの見えている範囲の中の位置
-  const toView = (b: ReturnType<typeof sz>) => {
-    const st0 = stageRef.current!.getBoundingClientRect();
-    const sr = scrollRef.current!.getBoundingClientRect();
-    return { ...b, left: b.left + st0.left - sr.left, top: b.top + st0.top - sr.top };
-  };
-
   const device = deviceOf(viewWidth);
+  const setW = (w: number) => useStudio.getState().setLayout({ viewWidth: Math.min(1920, Math.max(320, Math.round(w) || 320)) });
   const one = selEls.length === 1 && !editingText ? selEls[0] : null;
-  const oneNode = one ? doc?.byPath.get(one.getAttribute('data-pe')!) : null;
   const oneImg = one?.tagName === 'IMG' ? (one as HTMLImageElement) : null;
   const cropEl = cropping && oneImg?.getAttribute('data-pe') === cropping ? oneImg : null;
+  // 自由配置（UX-02）：エリアの中の要素・エリア・複数選択
+  const freeOne = one && isFreeEl(one) ? (one as HTMLElement) : null;
+  const areaOne = one && isAreaEl(one) ? (one as HTMLElement) : null;
 
   return (
     <div className={css.wrap}>
+      {/* キャンバスの上の帯：表示の操作（ページ・端末・表示幅・倍率）。UX-02.3-02 で 2 段目から移した */}
       <div className={css.head}>
-        <span>
-          {DEVICE_LABEL[device]} · {viewWidth}px
+        <select className={css.pageSelect} value={page} onChange={(e) => useStudio.getState().setPage(e.target.value)} aria-label="編集するページ">
+          {project &&
+            pageList(project).map((p) => (
+              <option key={p} value={p}>
+                {pageLabel(project, p)}（{p}）
+              </option>
+            ))}
+        </select>
+        <span className={css.headSep} />
+        {(['pc', 'tablet', 'sp'] as Device[]).map((d) => (
+          <button key={d} type="button" className={css.chip} aria-pressed={device === d} onClick={() => setW(DEVICE_WIDTH[d])} title={`${DEVICE_LABEL[d]}の幅で表示・編集する`}>
+            <Icon path={d === 'pc' ? ICONS.desktop : d === 'tablet' ? ICONS.tablet : ICONS.mobile} size={14} />
+            {DEVICE_LABEL[d]}
+          </button>
+        ))}
+        <span className={css.unit} style={{ marginLeft: 6 }}>
+          表示幅
         </span>
+        <input type="range" className={css.range} min={320} max={1920} value={viewWidth} onChange={(e) => setW(Number(e.target.value))} aria-label="表示の幅" />
+        <input type="number" className={css.num} min={320} max={1920} value={viewWidth} onChange={(e) => setW(Number(e.target.value))} aria-label="表示の幅（px）" />
+        <span className={css.unit}>px</span>
         {errors[page] && <span className={css.warn}>コードにエラーがあるため、最後に正しかった表示のままです</span>}
-        <span className={css.zoom}>{Math.round(zoom * 100)}%</span>
+        <span className={css.zoom} title="倍率は、表示幅と画面の広さに合わせて自動で決まります">
+          {Math.round(zoom * 100)}%
+        </span>
       </div>
       <div className={css.scroll} ref={scrollRef} onScroll={() => setTick((t) => t + 1)}>
         <div ref={stageRef} className={css.stage} style={{ width: viewWidth * zoom, height: docH * zoom }}>
@@ -572,12 +704,15 @@ export function StudioCanvas() {
             )}
             {fileDrop && fileDrop.kind !== 'insert' && (
               <div className={css.fileTarget} style={sz(fileDrop.box)}>
-                <span>{fileDrop.kind === 'replace' ? 'この画像を置換' : `背景に設定（${fileDrop.name}）`}</span>
+                <span>{fileDrop.kind === 'replace' ? 'この画像を置換' : fileDrop.kind === 'free' ? 'ここに画像を置く' : `背景に設定（${fileDrop.name}）`}</span>
               </div>
             )}
             {cropEl && <CropOverlay el={cropEl} rect={sz(rectOf(cropEl))} zoom={zoom} />}
+            <FreeOverlay doc={frameDoc} zoom={zoom} sz={sz} selected={selected} />
           </div>
-          {oneImg && !cropping && <ResizeHandle el={oneImg} path={oneImg.getAttribute('data-pe')!} rect={sz(rectOf(oneImg))} zoom={zoom} />}
+          {oneImg && !cropping && !freeOne && <ResizeHandle el={oneImg} path={oneImg.getAttribute('data-pe')!} rect={sz(rectOf(oneImg))} zoom={zoom} />}
+          {freeOne && !cropping && <FreeHandles el={freeOne} zoom={zoom} sz={sz} />}
+          {areaOne && <AreaHandle el={areaOne} zoom={zoom} sz={sz} />}
         </div>
         {offscreen && (
           <button type="button" className={css.offscreen} data-dir={offscreen} onClick={scrollToFocus}>
@@ -585,161 +720,6 @@ export function StudioCanvas() {
           </button>
         )}
       </div>
-      {one && oneNode && sc && stageRef.current && (
-        <div className={css.barLayer} style={{ top: sc.offsetTop, width: sc.clientWidth, height: sc.clientHeight }}>
-          <NearBox box={toView(sz(rectOf(one)))} view={{ w: sc.clientWidth, h: sc.clientHeight }} pin={cropping === oneNode.path}>
-            {cropping === oneNode.path ? <CropBar path={oneNode.path} /> : <ElementBar el={one} canEditText={textEditable(one)} onEditText={() => startTextEdit(one)} path={oneNode.path} />}
-          </NearBox>
-        </div>
-      )}
-    </div>
-  );
-}
-
-// 選んだ要素の近くに出す部品の置き場所（要素を覆わないように。IM-08）
-// 位置：要素の下 → 入らなければ上 → それも無理なら（大きな要素）見えている範囲の下端。左右も見えている範囲に収める
-// pin：対象が画面の外にあっても、表示の中に出し続ける（切り抜きの完了・キャンセルを見失わない）
-function NearBox({ box, view, pin, children }: { box: { left: number; top: number; width: number; height: number }; view: { w: number; h: number }; pin?: boolean; children: React.ReactNode }) {
-  const ref = useRef<HTMLDivElement>(null);
-  const [size, setSize] = useState<{ w: number; h: number } | null>(null);
-  useLayoutEffect(() => {
-    const b = ref.current;
-    if (!b) return;
-    const next = { w: b.offsetWidth, h: b.offsetHeight };
-    if (!size || size.w !== next.w || size.h !== next.h) setSize(next);
-  });
-  const GAP = 8;
-  const EDGE = 6;
-  const bw = size?.w ?? 0;
-  const bh = size?.h ?? 36;
-  const bottom = box.top + box.height;
-  const visible = bottom > 0 && box.top < view.h && box.left + box.width > 0 && box.left < view.w;
-  let top: number;
-  if (bottom + GAP + bh <= view.h - EDGE && bottom >= 0) top = bottom + GAP;
-  else if (box.top - GAP - bh >= EDGE && box.top <= view.h) top = box.top - GAP - bh;
-  else top = Math.min(view.h - EDGE - bh, Math.max(EDGE, bottom - bh - GAP));
-  const left = Math.min(Math.max(EDGE, box.left), Math.max(EDGE, view.w - EDGE - bw));
-  return (
-    <div ref={ref} className={css.near} style={{ left, top, maxWidth: view.w - EDGE * 2, visibility: size && (visible || pin) ? 'visible' : 'hidden' }} data-down={top < view.h / 2 || undefined}>
-      {children}
-    </div>
-  );
-}
-
-// 選んだ要素の近くの操作ボタン（UI デザイン 02：テキスト編集・太さ・配置・コードで見る）
-// 画像：差し替え・切り抜き・代替テキスト（IM-08）。入れ物（セクションなど）：背景画像（IM-05）
-function ElementBar({ el, canEditText, onEditText, path }: { el: Element; canEditText: boolean; onEditText(): void; path: string }) {
-  const [menu, setMenu] = useState<'replace' | 'bg' | null>(null);
-  useEffect(() => setMenu(null), [path]);
-  const n = pageDoc(useStudio.getState())?.byPath.get(path);
-  if (!n || n.tag === 'body') return null;
-  const cs = el.ownerDocument.defaultView!.getComputedStyle(el);
-  const bold = parseInt(cs.fontWeight, 10) >= 600;
-  const align = cs.textAlign;
-  const nextAlign = align === 'center' ? 'right' : align === 'right' || align === 'end' ? 'left' : 'center';
-  const ALIGN_LABEL: Record<string, string> = { left: '左揃え', center: '中央揃え', right: '右揃え' };
-  const isImg = n.tag === 'img';
-  const bgOk = BG_TAGS.has(n.tag);
-  const bg = bgOk ? backgroundOf(path) : null;
-  const openCode = () => {
-    const s = useStudio.getState();
-    s.openCode();
-    s.openFile(s.page, n.start);
-  };
-  const choose = (src: ImageSource | null) => {
-    const which = menu;
-    setMenu(null);
-    if (which === 'replace') void replaceImage(path, src);
-    else if (which === 'bg') void setBackground(path, src);
-  };
-  return (
-    <div className={css.bar} onMouseDown={(e) => e.preventDefault()}>
-      <span className={css.barName} title={TAG_LABEL[n.tag] ?? n.tag}>
-        {TAG_LABEL[n.tag] ?? n.tag}
-      </span>
-      {canEditText && (
-        <button type="button" onClick={onEditText}>
-          テキスト編集
-        </button>
-      )}
-      {n.hasText && (
-        <button type="button" aria-pressed={bold} onClick={() => setStyleValue(path, 'font-weight', bold ? '400' : '700')}>
-          太さ
-        </button>
-      )}
-      {n.hasText && (
-        <button type="button" title={`${ALIGN_LABEL[nextAlign]}にする`} onClick={() => setStyleValue(path, 'text-align', nextAlign)}>
-          配置：{ALIGN_LABEL[align === 'start' ? 'left' : align === 'end' ? 'right' : align] ?? align}
-        </button>
-      )}
-      {n.tag === 'a' && (
-        <button type="button" onClick={() => useStudio.getState().showRight('attrs')}>
-          リンク先
-        </button>
-      )}
-      {isImg && (
-        <>
-          <button type="button" aria-expanded={menu === 'replace'} onClick={() => setMenu(menu === 'replace' ? null : 'replace')} title="別の画像に替える（大きさ・配置・リンクはそのまま）">
-            差し替え
-          </button>
-          <button type="button" onClick={() => startCrop(path)} title="表示する範囲を決める（ダブルクリックでも）">
-            切り抜き
-          </button>
-          <button type="button" onClick={() => { const s = useStudio.getState(); s.showRight('style'); s.set({ focusAlt: s.focusAlt + 1 }); }}>
-            代替テキスト
-          </button>
-        </>
-      )}
-      {bgOk && !isImg && (
-        <button type="button" aria-expanded={menu === 'bg'} onClick={() => setMenu(menu === 'bg' ? null : 'bg')} title="この要素の背景に画像を敷く（中の文字や要素はそのまま）">
-          背景画像{bg ? '：あり' : ''}
-        </button>
-      )}
-      <button type="button" onClick={openCode} className={css.barCode}>
-        コードで見る
-      </button>
-      <button type="button" title="削除（Delete）" onClick={deleteSelected}>
-        削除
-      </button>
-      {menu && <ImageMenu title={menu === 'replace' ? 'この画像を置換' : '背景に設定'} onChoose={choose} onClose={() => setMenu(null)} onRemove={menu === 'bg' && bg ? () => { setMenu(null); removeBackground(path); } : undefined} />}
-    </div>
-  );
-}
-
-// 画像を選ぶ：パソコンから、またはプロジェクトの素材から（IM-06）
-function ImageMenu({ title, onChoose, onClose, onRemove }: { title: string; onChoose(src: ImageSource | null): void; onClose(): void; onRemove?: () => void }) {
-  const project = useStudio((s) => s.project);
-  const list = imageAssets();
-  const url = useMemo(() => assetUrlFor(project?.assets ?? {}, editScope(project?.id ?? '')), [project?.assets, project?.id]);
-  useEffect(() => {
-    const esc = (e: KeyboardEvent) => {
-      if (e.key !== 'Escape') return;
-      e.preventDefault();
-      e.stopImmediatePropagation();
-      onClose();
-    };
-    window.addEventListener('keydown', esc, true);
-    return () => window.removeEventListener('keydown', esc, true);
-  }, [onClose]);
-  return (
-    <div className={css.menu} role="dialog" aria-label={title}>
-      <h4>{title}</h4>
-      <button type="button" className={css.menuBtn} onClick={() => onChoose(null)}>
-        パソコンから選ぶ…
-      </button>
-      {list.length > 0 && <h4>このサイトの素材から</h4>}
-      <div className={css.thumbs}>
-        {list.map((a) => (
-          <button key={a} type="button" className={css.thumb} onClick={() => onChoose(a)} title={a}>
-            <img src={url(a) ?? ''} alt={a} />
-          </button>
-        ))}
-      </div>
-      {onRemove && (
-        <button type="button" className={css.menuBtn} data-danger onClick={onRemove} style={{ marginTop: 8 }}>
-          背景の画像を外す
-        </button>
-      )}
     </div>
   );
 }

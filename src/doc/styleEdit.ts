@@ -1,6 +1,7 @@
 // Style Trace からの書き換え。既にある定義をなるべく書き換え（ST-05）、
 // 「この要素だけ」を選んだときは個別のクラスを付けて、共通の定義はそのまま残す（ST-07）。
 import { appendRule, insertDecl, parseCss, removeDecl, setDeclValue, splitSelectors, toggleDecl, type CssDecl, type CssRule, type StyleState } from './css';
+import { LAYOUT_FILE } from './freeGrid';
 import { appendToHead, classList, parseHtml, setAttr, type HNode } from './html';
 import { parseInlineStyle, type MatchedRule, type Trace, type TraceDecl } from './trace';
 import { isCss, isHtml, relativePath } from './types';
@@ -36,9 +37,10 @@ export function classUsage(files: Record<string, string>): Map<string, number> {
   return m;
 }
 
-// 今の画面幅・状態で書き換えられるルール（強い順）
+// 今の画面幅・状態で書き換えられるルール（強い順）。
+// 自由配置の配置専用の CSS（pageedit-layout.css）には書かない：配置以外の値が入ると「手で直したルール」とみなされ、動かせなくなる
 function candidates(ctx: StyleContext): MatchedRule[] {
-  return ctx.trace.rules.filter((r) => r.active && norm(r.rule.media) === norm(ctx.media) && r.stateful === (ctx.state !== 'default'));
+  return ctx.trace.rules.filter((r) => r.active && r.file !== LAYOUT_FILE && norm(r.rule.media) === norm(ctx.media) && r.stateful === (ctx.state !== 'default'));
 }
 
 // その要素だけに当たる、個別のクラス（なければ null）
@@ -62,8 +64,9 @@ export function autoScope(info: { selector: string; base: string; count: number 
 // 専用のクラス（.photo-2）を付ける（後から同じクラスの画像を足したときに、調整が移らないように）
 export function ownClass(node: HNode, usage: Map<string, number>): string | null {
   const one = singleClass(node, usage);
-  // 付けたクラス（img-2 のように、名前の後ろに番号）は、1つ目のクラスでも専用のクラスとみなす
-  if (node.tag === 'img' && one && one === classList(node)[0] && !/-\d+$/.test(one)) return null;
+  // 付けたクラス（img-2 のように、名前の後ろに番号）と、自由配置の要素に PageEdit が付けた名前（pe-xxxxx。要素ごとに別）は、
+  // 1つ目のクラスでも専用のクラスとみなす（別のクラスを足すと、自由配置で動かせなくなる）
+  if (node.tag === 'img' && one && one === classList(node)[0] && !/-\d+$/.test(one) && !/^pe-[a-z0-9]{5}$/.test(one)) return null;
   return one;
 }
 
@@ -82,8 +85,8 @@ export function sharedTarget(ctx: StyleContext, prop: string | null): { rule: Ma
 }
 
 function writeSheet(ctx: StyleContext): string {
-  const best = ctx.trace.rules[0]?.file;
-  return best ?? ctx.sheets[ctx.sheets.length - 1] ?? 'css/style.css';
+  const best = ctx.trace.rules.find((r) => r.file !== LAYOUT_FILE)?.file;
+  return best ?? ctx.sheets.filter((f) => f !== LAYOUT_FILE).at(-1) ?? 'css/style.css';
 }
 
 function ensureSheet(ctx: StyleContext, out: Record<string, string>, file: string) {

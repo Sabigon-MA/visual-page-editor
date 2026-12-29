@@ -8,6 +8,7 @@ import type { HNode } from '../../doc/html';
 import { useStudio } from '../../store/studio';
 import { setAttribute } from './actions';
 import { traceOf } from './bridge';
+import { setFreeImageRatio } from './Free/freeOps';
 import { replaceImage, resettable, resetStyles, setOriginalRatio, setStyleValues } from './imageOps';
 import { startCrop } from './ImageTools';
 import { setStyleValue } from './styleOps';
@@ -77,6 +78,7 @@ export function ImageCard({ path, node, el }: { path: string; node: HNode; el: H
       </button>
     ) : null;
   const setRatio = (v: string | null) => {
+    if (setFreeImageRatio(path, v, `ratio:${Date.now()}`)) return;
     if (!v) return setOriginalRatio(path);
     const heightSet = !!t?.trace.props.get('height')?.some((d) => d.status === 'applied' && d.value !== 'auto');
     const entries: [string, string][] = [['aspect-ratio', v], ['object-fit', 'cover']];

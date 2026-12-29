@@ -8,6 +8,7 @@ import { currentScan, historyScans, retiredOf, statusOf } from './assetScan';
 import { autoScope, originalRatio, removeStyle, setInline, setStyles, ownClass, classUsage, type Scope } from '../../doc/styleEdit';
 import { appendToHead, insertNode, setAttr, type HNode } from '../../doc/html';
 import { parseCss, splitSelectors } from '../../doc/css';
+import { LAYOUT_FILE } from '../../doc/freeGrid';
 import { isCss, isHtml, relativePath, resolvePath, urlPath } from '../../doc/types';
 import { docOf, pageDoc, useStudio } from '../../store/studio';
 import { toast } from '../common/Toast';
@@ -329,6 +330,7 @@ export function setStyleValues(path: string, entries: [string, string][], opts: 
 // この要素のために書いた値か（「この要素だけ」のクラスのルール・style 属性・当てはまる要素が1つだけのルール）
 function ownDecl(path: string, d: { file: string | null; rule: { selector: string } | null }): boolean {
   if (d.file === null) return true;
+  if (d.file === LAYOUT_FILE) return false; // 自由配置の配置の値は、ここでは消さない（消すと動かせなくなる）
   const n = pageDoc(st())?.byPath.get(path);
   if (!n) return false;
   const one = ownClass(n, classUsage(st().project!.files));

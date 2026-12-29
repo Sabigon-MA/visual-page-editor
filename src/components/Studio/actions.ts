@@ -6,8 +6,10 @@ import { currentScan, historyScans, retiredOf } from './assetScan';
 import { zipSync, strToU8 } from 'fflate';
 import { saveAs } from 'file-saver';
 import { parseCss } from '../../doc/css';
-import { appendToHead, escapeText, insertNode, moveNode, nodeHtml, removeNode, setAttr, setInner, type HNode } from '../../doc/html';
+import { appendToHead, classList, escapeText, insertNode, moveNode, nodeHtml, removeNode, setAttr, setInner, type HNode } from '../../doc/html';
 import { pageHtml } from '../../doc/samples';
+import { isFreeArea } from '../../doc/free';
+import { addRules, assetsUsed, cleanupRemoved, cloneFragment, makeCtx, missingAssets, placementClass, sigOf } from '../../doc/freeCopy';
 import { missingCss, type Snippet } from '../../doc/snippets';
 import { isHtml, pageList, resolvePath, type DocProject } from '../../doc/types';
 import { dirOf, placeCopy, renameHref, type MapData } from '../../doc/map';
@@ -21,6 +23,7 @@ import { choiceDialog, promptDialog } from '../Dialog/confirm';
 import { undoAction } from './undoToast';
 import { toast } from '../common/Toast';
 import { insertImages } from './imageOps';
+import { gridAreaClass, gridDelete } from './Free/gridOps';
 
 const st = () => useStudio.getState();
 
@@ -47,12 +50,24 @@ export function defaultTarget(): { parent: HNode; index: number } | null {
   const doc = pageDoc(st());
   if (!doc?.body) return null;
   const sel = currentNode();
-  if (sel && sel.parent && sel !== doc.body) return { parent: sel.parent, index: sel.parent.children.indexOf(sel) + 1 };
+  if (sel && sel.parent && sel !== doc.body) {
+    // 自由配置のエリアの中の列の入れ物（PageEdit が作る div.pe-col）の中なら、入れ物ではなくエリアに足す
+    const wrap = isFreeArea(sel.parent.parent) && classList(sel.parent).includes('pe-col') ? sel.parent : null;
+    if (wrap) return { parent: wrap.parent!, index: wrap.parent!.children.indexOf(wrap) + 1 };
+    return { parent: sel.parent, index: sel.parent.children.indexOf(sel) + 1 };
+  }
   if (sel === doc.body) return { parent: doc.body, index: doc.body.children.length };
   const main = doc.body.children.find((c) => c.tag === 'main');
   const parent = main ?? doc.body;
   return { parent, index: parent.children.length };
 }
+
+// 案D-3 の自由配置のエリア（中の入れ物も）の中か。ここへは、配置を計算する操作（キャンバスの操作・自由配置の貼り付け）だけで入れる
+export function inGridArea(n: HNode | null | undefined, files: Record<string, string>): boolean {
+  for (let p = n ?? null; p; p = p.parent) if (gridAreaClass(p, files)) return true;
+  return false;
+}
+const GRID_STOP = 'この自由配置のエリアには、位置の決まっていない要素は入れられません。';
 
 // ページが読み込む最後の CSS（新しいルールはここに書く）
 export function mainSheet(page?: string): string | null {
@@ -67,6 +82,7 @@ export function mainSheet(page?: string): string | null {
 }
 
 export function insertSnippet(sn: Snippet, target = defaultTarget()) {
+  if (target && inGridArea(target.parent, st().project!.files)) return void toast(`追加を中止しました。${GRID_STOP}要素追加のボタンを、エリアにドラッグしてください`);
   if (sn.pick === 'image') return void insertImages(target); // 画像はファイルを選んでから足す（IM-01・IM-02）
   if (!target || !canEditPage()) return;
   const s = st();
@@ -102,6 +118,8 @@ export function moveElement(path: string, parentPath: string, index: number) {
   const n = doc?.byPath.get(path);
   const parent = doc?.byPath.get(parentPath);
   if (!n || !parent) return;
+  // 案D-3 の自由配置のエリア（中の入れ物も）：HTML の順番は置いた位置で決まり、配置の CSS とそろっている。レイヤーからは並べ替えない
+  if (inGridArea(n.parent, s.project!.files) || inGridArea(parent, s.project!.files)) return void toast('自由配置のエリアの中の順番は、置いた位置で決まります。動かすときは、キャンバスでドラッグしてください');
   const r = moveNode(s.project!.files[s.page], n, parent, index);
   if (!r) return;
   s.applyFiles({ [s.page]: r.html }, { origin: 'canvas', select: { offset: r.offset } });
@@ -111,30 +129,103 @@ export function deleteSelected() {
   const s = st();
   if (!s.selected.length || !canEditPage()) return;
   const doc = pageDoc(s)!;
-  const nodes = s.selected.map((p) => doc.byPath.get(p)).filter((n): n is HNode => !!n && n !== doc.body && !n.implied);
+  let nodes = s.selected.map((p) => doc.byPath.get(p)).filter((n): n is HNode => !!n && n !== doc.body && !n.implied);
   if (!nodes.length) return;
+  const count = nodes.length;
+  // 案D-3 の自由配置のエリアの中の要素（入れ物の中も）：エリアの配置も一緒に計算し直す（1 回の操作。元に戻すと両方戻る）
+  const files0 = s.project!.files;
+  const gridOf = (n: HNode) => {
+    const a = n.parent && classList(n.parent).includes('pe-col') ? n.parent.parent : n.parent;
+    return a && gridAreaClass(a, files0) ? a : null;
+  };
+  const grid = new Map<string, string[]>();
+  for (const n of nodes) {
+    const a = gridOf(n);
+    if (!a) continue;
+    // 入れ物を選んで消したときは、中の要素を消す
+    const targets = classList(n).includes('pe-col') ? n.children.map((c) => c.path) : [n.path];
+    grid.set(a.path, [...(grid.get(a.path) ?? []), ...targets]);
+  }
+  let gfiles: Record<string, string> = {};
+  if (grid.size) {
+    let html = files0[s.page];
+    for (const [area, paths] of grid) {
+      const r = gridDelete(area, paths, false, html, gfiles);
+      if (!r) return;
+      gfiles = { ...gfiles, ...r.files };
+      html = r.files[s.page] ?? html;
+    }
+    nodes = nodes.filter((n) => !gridOf(n));
+    if (!nodes.length) {
+      s.applyFiles(gfiles, { origin: 'canvas', select: [] });
+      toast(count > 1 ? `${count}個の要素を削除しました` : '要素を削除しました', undoAction());
+      return;
+    }
+  }
   // 後ろから消すと、前の要素の位置がずれない
-  let html = s.project!.files[s.page];
+  let html = gfiles[s.page] ?? s.project!.files[s.page];
+  const docNow = docOf(html);
+  nodes = nodes.map((n) => docNow.byPath.get(n.path)).filter((n): n is HNode => !!n);
   for (const n of [...nodes].sort((a, b) => b.start - a.start)) html = removeNode(html, n);
-  s.applyFiles({ [s.page]: html }, { origin: 'canvas', select: [] });
-  toast(nodes.length > 1 ? `${nodes.length}個の要素を削除しました` : '要素を削除しました', undoAction());
+  // 自由配置の要素のために PageEdit が書いた CSS も一緒に片付ける（どこからも使われなくなったものだけ。手書きのルールは残す。元に戻すと両方戻る）
+  const base = { ...s.project!.files, ...gfiles };
+  const css = cleanupRemoved(base, { ...base, [s.page]: html }, nodes, s.page);
+  s.applyFiles({ ...gfiles, [s.page]: html, ...css }, { origin: 'canvas', select: [] });
+  toast(count > 1 ? `${count}個の要素を削除しました` : '要素を削除しました', undoAction());
+}
+
+// 貼り付ける先のページが読み込む CSS に写す（読み込んでいない CSS のルールは、そのページの最後の CSS へ）
+export function sheetTarget(page: string, files: Record<string, string>): (file: string) => string {
+  const doc = docOf(files[page] ?? '');
+  const linked = doc.stylesheets.map((l) => resolvePath(page, l.href)).filter((f): f is string => !!f && files[f] !== undefined);
+  const main = linked[linked.length - 1] ?? null;
+  return (f) => (linked.includes(f) ? f : main ?? f);
+}
+
+// 写す要素が使う素材と、その中身を見分ける値（貼り付ける先に同じ素材があるか、あとで確かめる）
+export function needOf(html: string, rootInFree: boolean, page: string, files: Record<string, string>, assets: Record<string, string>): Record<string, string> {
+  const dry = cloneFragment({ html, rootInFree, src: { page, files }, dst: { page, files } });
+  return Object.fromEntries(assetsUsed(html, page, dry.rules, assets).map((p) => [p, sigOf(assets[p])]));
+}
+
+// 要素を写す（複製・貼り付けで共通）。配置用のクラスには新しい名前、同じページの id は新しい id、ほかのページなら相対パスを合わせる
+function cloneInto(c: Clip, page: string, parent: HNode, files: Record<string, string>) {
+  const area = isFreeArea(parent) ? placementClass(makeCtx(files), parent, 'area') : null;
+  const out = cloneFragment({ html: c.html, rootInFree: c.rootInFree, src: { page: c.page, files: c.files }, dst: { page, files }, area });
+  return { html: out.html, css: addRules(files, out.rules, sheetTarget(page, files)) };
 }
 
 export function duplicateSelected() {
   const n = currentNode();
   if (!n || !n.parent || n.implied || !canEditPage()) return;
   const s = st();
-  const src = s.project!.files[s.page];
-  const r = insertNode(src, n.parent, n.parent.children.indexOf(n) + 1, nodeHtml(src, n));
-  if (r) s.applyFiles({ [s.page]: r.html }, { origin: 'canvas', select: { offset: r.offset } });
+  const files = s.project!.files;
+  if (inGridArea(n.parent, files)) return toast(`複製を中止しました。${GRID_STOP}`);
+  const src = files[s.page];
+  const c = cloneInto({ html: nodeHtml(src, n), rootInFree: isFreeArea(n.parent), page: s.page, files, need: {} }, s.page, n.parent, files);
+  const r = insertNode(src, n.parent, n.parent.children.indexOf(n) + 1, c.html);
+  if (r) s.applyFiles({ [s.page]: r.html, ...c.css }, { origin: 'canvas', select: { offset: r.offset } });
 }
 
-let clip: string | null = null;
+// コピーした要素（コピーした時点のファイルも覚えておく。あとで元を消しても、写すルールが残る）
+interface Clip {
+  html: string;
+  rootInFree: boolean;
+  page: string;
+  files: Record<string, string>;
+  need: Record<string, string>;
+}
+let clip: Clip | null = null;
+export const clearClip = () => void (clip = null);
+export const hasClip = () => !!clip;
 export function copySelected() {
   const n = currentNode();
   if (!n || n.implied) return;
-  clip = nodeHtml(st().project!.files[st().page], n);
-  navigator.clipboard?.writeText(clip).catch(() => undefined);
+  const s = st();
+  const files = s.project!.files;
+  const html = nodeHtml(files[s.page], n);
+  clip = { html, rootInFree: isFreeArea(n.parent), page: s.page, files, need: needOf(html, isFreeArea(n.parent), s.page, files, s.project!.assets) };
+  navigator.clipboard?.writeText(html).catch(() => undefined);
   toast('要素をコピーしました');
 }
 
@@ -143,17 +234,25 @@ export function pasteElement() {
   const t = defaultTarget();
   if (!t || !canEditPage()) return;
   const s = st();
-  const r = insertNode(s.project!.files[s.page], t.parent, t.index, clip);
-  if (r) s.applyFiles({ [s.page]: r.html }, { origin: 'canvas', select: { offset: r.offset } });
+  // 素材：この制作物（制作案）にない、または中身が違うときは、何も貼り付けない
+  const miss = missingAssets(clip.need, s.project!.assets);
+  if (miss.length) return toast(`貼り付けを中止しました。この制作物（制作案）に、同じ画像がありません：${miss.join('、')}`);
+  const files = s.project!.files;
+  if (inGridArea(t.parent, files)) return toast(`貼り付けを中止しました。${GRID_STOP}エリアの外に貼り付けてください`);
+  const c = cloneInto(clip, s.page, t.parent, files);
+  const r = insertNode(files[s.page], t.parent, t.index, c.html);
+  if (r) s.applyFiles({ [s.page]: r.html, ...c.css }, { origin: 'canvas', select: { offset: r.offset } });
 }
 
 export function selectParent() {
   const n = currentNode();
-  if (n?.parent) st().select([n.parent.path]);
+  // 自由配置のエリアの中の列の入れ物は選べない。エリアを選ぶ
+  const p = n?.parent && isFreeArea(n.parent.parent) && classList(n.parent).includes('pe-col') ? n.parent.parent : n?.parent;
+  if (p) st().select([p.path]);
 }
 
 // 直接入力した文字を書き込む（中の <br> や <strong> などはそのまま）
-export function commitText(path: string, html: string) {
+export function commitText(path: string, html: string, key?: string) {
   const s = st();
   const n = currentNode(path);
   if (!n || !canEditPage()) return;
@@ -168,7 +267,7 @@ export function commitText(path: string, html: string) {
   // 前後の改行と字下げは残す
   const lead = /^\s*/.exec(cur)![0];
   const tail = /\s*$/.exec(cur)![0];
-  s.applyFiles({ [s.page]: setInner(s.project!.files[s.page], n, `${lead}${clean.trim()}${tail}`) }, { origin: 'canvas', select: [path] });
+  s.applyFiles({ [s.page]: setInner(s.project!.files[s.page], n, `${lead}${clean.trim()}${tail}`) }, { origin: 'canvas', select: [path], key });
 }
 
 export function setAttribute(path: string, name: string, value: string | null, key?: string) {
@@ -219,7 +318,10 @@ export async function duplicatePage(page: string): Promise<string> {
   const base = page.replace(/\.html?$/i, '');
   let file = `${base}-copy.html`;
   for (let i = 2; files[file] !== undefined; i++) file = `${base}-copy-${i}.html`;
-  s.applyFiles({ [file]: files[page] }, { origin: 'page', map: (m) => placeCopy(m, page, file), label: `${page} の複製` });
+  // 自由配置の配置用のクラスに新しい名前を付け、そのルールを写す（複製した側を動かしても、元のページは変わらない）
+  const out = cloneFragment({ html: files[page], rootInFree: false, src: { page, files }, dst: { page: file, files }, pageCopy: true });
+  const css = addRules(files, out.rules, (f) => f);
+  s.applyFiles({ [file]: out.html, ...css }, { origin: 'page', map: (m) => placeCopy(m, page, file), label: `${page} の複製` });
   if (st().workspace === 'editor') st().setPage(file);
   toast(`${file} を作りました`);
   return file;

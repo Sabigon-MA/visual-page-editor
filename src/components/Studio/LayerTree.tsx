@@ -1,5 +1,7 @@
 // レイヤー（ページの要素の入れ子）。左のパネルと、コードの下・横のピン留めで共通に使う
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { FREE_CLASS } from '../../doc/free';
+import { isWrapNode } from '../../doc/freeGrid';
 import { classList, TAG_LABEL, type HNode } from '../../doc/html';
 import { pageDoc, useStudio } from '../../store/studio';
 import { moveElement } from './actions';
@@ -12,6 +14,10 @@ function matches(n: HNode, q: string): boolean {
   const t = q.toLowerCase();
   return n.tag.includes(t) || (n.attrs.class ?? '').toLowerCase().includes(t) || (n.attrs.id ?? '').toLowerCase().includes(t) || n.text.toLowerCase().includes(t) || (TAG_LABEL[n.tag] ?? '').includes(q);
 }
+
+// 自由配置のエリアの中で PageEdit が作る列の入れ物（div.pe-col）。選べないように、一覧には出さず、中の要素を同じ段に出す
+const isWrap = (n: HNode) => isWrapNode(n) && !!n.parent && classList(n.parent).includes(FREE_CLASS);
+const kidsOf = (n: HNode): HNode[] => n.children.filter((c) => !SKIP.has(c.tag)).flatMap((c) => (isWrap(c) ? kidsOf(c) : [c]));
 
 // 行に添える説明（aria-label、なければ文字の先頭）
 function hintOf(n: HNode): string {
@@ -55,7 +61,7 @@ export function LayerTree({ query = '', onPick }: { query?: string; onPick?: () 
     if (!doc || !query.trim()) return null;
     const set = new Set<string>();
     for (const n of doc.all) {
-      if (!matches(n, query.trim())) continue;
+      if (isWrap(n) || !matches(n, query.trim())) continue;
       for (let p: HNode | null = n; p; p = p.parent) set.add(p.path);
     }
     return set;
@@ -74,7 +80,7 @@ export function LayerTree({ query = '', onPick }: { query?: string; onPick?: () 
 
   const row = (n: HNode, depth: number): React.ReactNode => {
     if (SKIP.has(n.tag) || (visible && !visible.has(n.path))) return null;
-    const kids = n.children.filter((c) => !SKIP.has(c.tag));
+    const kids = kidsOf(n);
     const open = !closed.has(n.path) || !!visible;
     const cls = classList(n);
     const toggle = (e: React.MouseEvent) => {
