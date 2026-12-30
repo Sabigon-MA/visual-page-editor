@@ -15,7 +15,7 @@ import { docOf, useStudio } from '../../../store/studio';
 import { isHtml } from '../../../doc/types';
 import { toast } from '../../common/Toast';
 import { canEditPage, mainSheet } from '../actions';
-import { boxIn, elOf, innerOf, marginOf, useFree } from './freeOps';
+import { boxIn, device, elOf, innerOf, marginOf, useFree } from './freeOps';
 
 const st = () => useStudio.getState();
 const r1 = (v: number) => Math.round(v * 10) / 10;
@@ -560,6 +560,47 @@ export function gridResize(areaPath: string, path: string, box: Box, how: { kind
     }
     if (e.kind === 'image' || e.kind === 'rect' || how.vertical) c.want(e.id, box.y);
   }, { key, label: '大きさの変更', select: 'keep', layout: true, paths: [path] });
+}
+
+// 文字の行の数（表示の行の上端を数える。<br> や <strong> の中も含む）
+export function lineCount(el: Element): number {
+  const r = el.ownerDocument.createRange();
+  r.selectNodeContents(el);
+  const tops = [...r.getClientRects()].filter((b) => b.width > 0.5 && b.height > 0.5).map((b) => b.top).sort((a, b) => a - b);
+  let n = tops.length ? 1 : 0;
+  for (let i = 1; i < tops.length; i++) if (tops[i] - tops[i - 1] > 4) n++;
+  return Math.max(1, n);
+}
+
+// 文字の書き換えで、1 行だったボタンが折り返したとき：1 行で入る幅に広げる（UX-03）
+// - ドラッグで幅を変えたときと同じく、配置の幅の数字だけを変える（新しい CSS の書き方は足さない）
+// - 縮めない。セクションの右端を超えるときと、改行を入れて 2 行にしたときは広げない（今までどおり折り返す）
+// - PC の幅のときだけ（スマホ・タブレットの幅の配置は自動）
+// - key は文字の書き換えと同じにする（1 回の「元に戻す」で一緒に戻る）
+export function gridFitButton(areaPath: string, path: string, key: string): boolean {
+  const el = elOf(path);
+  if (!el || device() !== 'pc' || lineCount(el) < 2) return false;
+  // 1 行のときの幅を測る（表示に仮に入れて測る。すぐに外す）
+  const tmp = el.cloneNode(true) as HTMLElement;
+  tmp.removeAttribute('data-pe');
+  for (const [k, v] of [['position', 'absolute'], ['left', '0'], ['top', '0'], ['visibility', 'hidden'], ['width', 'max-content'], ['max-width', 'none'], ['translate', 'none']]) tmp.style.setProperty(k, v, 'important');
+  el.parentElement!.appendChild(tmp);
+  const need = Math.ceil(tmp.getBoundingClientRect().width) + 2;
+  const one = lineCount(tmp) === 1;
+  tmp.remove();
+  if (!one) return false;
+  let done = false;
+  gridCommit(areaPath, (c) => {
+    const e = c.byPath(path);
+    if (!e || e.kind !== 'button') return;
+    const cur = boxIn(el, innerOf(c.areaEl));
+    const x = c.vm.x(cur.x);
+    const w = c.vm.x(cur.x + need) - x;
+    if (w <= e.w + 0.5 || e.x + w > REF_W + 0.05) return;
+    e.w = r1(w);
+    done = true;
+  }, { key, label: '大きさの変更', select: 'keep', layout: true, paths: [path] });
+  return done;
 }
 
 export function gridZ(areaPath: string, selPaths: string[], action: ZAction) {

@@ -38,11 +38,12 @@ interface FreeState {
   dragging: boolean; // ドラッグ中（操作バーを隠す）
   draft: Box | null; // テキストボックスを作っているときの枠
   autoFit: { area: string; key: string } | null; // 描き直したあと、はみ出していたらエリアを伸ばす（同じ key で 1 回の操作にまとめる）
+  widen: { area: string; path: string; key: string } | null; // 描き直したあと、1 行だったボタンが折り返していたら、1 行で入る幅に広げる（同じ key）
   settle: { area: string; key: string; label: string; items: { id: string; vy: number }[] } | null; // 案D-3：描き直したあと、置いた位置とのずれを確かめる
   set(p: Partial<FreeState>): void;
 }
 
-export const useFree = create<FreeState>()((set) => ({ tool: 'select', fresh: null, editAfter: null, guides: null, marquee: null, dragging: false, draft: null, autoFit: null, settle: null, set: (p) => set(p) }));
+export const useFree = create<FreeState>()((set) => ({ tool: 'select', fresh: null, editAfter: null, guides: null, marquee: null, dragging: false, draft: null, autoFit: null, widen: null, settle: null, set: (p) => set(p) }));
 
 export const TOOL_LABEL: Record<FreeTool, string> = { select: '選択', text: 'テキスト', heading: '見出し', image: '画像', button: 'ボタン', shape: '四角形' };
 

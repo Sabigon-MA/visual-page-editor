@@ -251,11 +251,11 @@ export function selectParent() {
   if (p) st().select([p.path]);
 }
 
-// 直接入力した文字を書き込む（中の <br> や <strong> などはそのまま）
-export function commitText(path: string, html: string, key?: string) {
+// 直接入力した文字を書き込む（中の <br> や <strong> などはそのまま）。書いたら true
+export function commitText(path: string, html: string, key?: string): boolean {
   const s = st();
   const n = currentNode(path);
-  if (!n || !canEditPage()) return;
+  if (!n || !canEditPage()) return false;
   const clean = html
     .replace(/\s*data-pe(?:-editing)?="[^"]*"/g, '')
     .replace(/\s*contenteditable="[^"]*"/g, '')
@@ -263,11 +263,12 @@ export function commitText(path: string, html: string, key?: string) {
     .replace(/&nbsp;/g, ' ')
     .replace(/<div>(.*?)<\/div>/gi, '<br>$1');
   const cur = s.project!.files[s.page].slice(n.tagEnd, n.closeStart ?? n.tagEnd);
-  if (cur.trim() === clean.trim()) return;
+  if (cur.trim() === clean.trim()) return false;
   // 前後の改行と字下げは残す
   const lead = /^\s*/.exec(cur)![0];
   const tail = /\s*$/.exec(cur)![0];
   s.applyFiles({ [s.page]: setInner(s.project!.files[s.page], n, `${lead}${clean.trim()}${tail}`) }, { origin: 'canvas', select: [path], key });
+  return true;
 }
 
 export function setAttribute(path: string, name: string, value: string | null, key?: string) {

@@ -24,7 +24,7 @@ import { PlaceHint } from './Add/PlaceHint';
 import { friendly } from './words';
 import { freeMouseDown } from './Free/freeGestures';
 import { areaPathOf, boxIn, dropFresh, innerOf, insertFreeSection, insertImageAt, isAreaEl, isFreeEl, isFreshText, isWrapperEl, overflowOf, setAreaHeight, useFree } from './Free/freeOps';
-import { gridSettle } from './Free/gridOps';
+import { gridFitButton, gridSettle, isGridPath, lineCount } from './Free/gridOps';
 import { AreaHandle, FreeHandles, FreeOverlay, useFreeCursor } from './Free/FreeOverlay';
 import { insertFreeSnippet, insertSnippetAuto } from './Free/freeSnippets';
 
@@ -148,6 +148,8 @@ function dropAt(doc: Document, x: number, y: number, dragging: Element | null): 
 
 // 上部固定ツールバーから文字の編集を始める・終える（UX-02.3-02）。キャンバスが開いている間だけ使える
 let textEdit: ((path: string) => void) | null = null;
+// 文字の書き換えを始めたとき 1 行だったボタン（書き換えで折り返したら広げる。UX-03）
+let oneLineButton: string | null = null;
 export function startTextEditAt(path: string) {
   textEdit?.(path);
 }
@@ -252,9 +254,12 @@ export function StudioCanvas() {
         useFree.getState().set({ fresh: null });
         if (isFreeEl(el)) {
           // 文字が増えてエリアの下にはみ出したら、同じ 1 回の操作としてエリアを伸ばす
+          // 1 行だったボタンが折り返したら、同じ 1 回の操作として 1 行で入る幅に広げる（UX-03）
           const key = `text:${path}:${Date.now()}`;
-          commitText(path, el.innerHTML, key);
-          useFree.getState().set({ autoFit: { area: areaPathOf(path), key } });
+          const area = areaPathOf(path);
+          const widen = oneLineButton === path && isGridPath(area);
+          oneLineButton = null;
+          if (commitText(path, el.innerHTML, key)) useFree.getState().set({ autoFit: { area, key }, widen: widen ? { area, path, key } : null });
         } else commitText(path, el.innerHTML);
       }
     };
@@ -436,7 +441,14 @@ export function StudioCanvas() {
       fr.set({ editAfter: null });
       if (el) startTextEdit(el);
     }
-    if (fr.autoFit) {
+    // ボタンを広げたら、エリアの高さは広げたあとの描き直しで確かめる
+    let widened = false;
+    if (fr.widen) {
+      const job = fr.widen;
+      fr.set({ widen: null });
+      widened = gridFitButton(job.area, job.path, job.key);
+    }
+    if (fr.autoFit && !widened) {
       const a = d.querySelector(`[data-pe="${fr.autoFit.area}"]`);
       const job = fr.autoFit;
       fr.set({ autoFit: null });
@@ -467,6 +479,8 @@ export function StudioCanvas() {
   // 文字の直接編集を始める
   const startTextEdit = (el: Element) => {
     const path = el.getAttribute('data-pe')!;
+    // 書き換える前に 1 行のボタンだったか（もともと 2 行以上のボタンは、幅を変えない）
+    oneLineButton = isFreeEl(el) && /^(A|BUTTON)$/.test(el.tagName) && lineCount(el) === 1 ? path : null;
     useStudio.getState().select([path]);
     useStudio.getState().set({ editingText: path });
     el.setAttribute('contenteditable', 'true');
