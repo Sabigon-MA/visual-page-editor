@@ -21,7 +21,7 @@ import { StyleTrace } from '../StyleTrace';
 import { TB_ICON, TbMenu } from '../Toolbar/parts';
 import { excerpt, friendly, GUIDE, PLACE_NAME, STATE_WORD, TERM } from '../words';
 import { alignValue, BOLD, BORDER, Colors, doCopy, doDup, doPaste, FontSize, LINE, nearBorder, nearLine, nearShadow, Num, Seg, SHADOW, stateTip, useSel, type Sel } from './controls';
-import { Looks } from './Looks';
+import { Looks } from './LookPicker';
 import type { LookKind } from './looks';
 import { askPress, PressCard } from './PressCard';
 import c from './Change.module.css';
