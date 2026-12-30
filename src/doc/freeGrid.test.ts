@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  areaInnerHtml, editedRule, generateGrid, gridCssText, gridDiff, gridRulesOf, inferBands, LAYOUT_FALLBACK, LAYOUT_HEAD, looksGenerated, orderIds, parseGridArea, patchGridCss, structureOf,
+  areaInnerHtml, editedRule, generateGrid, gridCssText, gridDiff, gridRulesOf, inferBands, LAYOUT_FALLBACK, LAYOUT_HEAD, looksGenerated, orderIds, parseGridArea, patchGridCss, structureOf, widenButton,
   type GEl, type GPage, type GOut,
 } from './freeGrid';
 import { parseHtml } from './html';
@@ -411,5 +411,39 @@ describe('仕上げ修正：スマホで、上に文字のある写真（背景�
     const ids = page.els.map((e) => e.id);
     expect(editedRule(css, g.rules, ids)).toContain('手で直されています');
     expect(editedRule(css, generateGrid(AREA, page, { oldPhoto: true }, newKey).rules, ids)).toContain('手で直されています');
+  });
+});
+
+describe('仕上げ修正：1 行から折り返したボタンを広げる位置と幅', () => {
+  const btn = (x: number, w = 160) => el('pe-bt001', 'button', x, 300, w, 51, 2);
+  it('まん中：右へ広げる（位置は変えない）', () => {
+    expect(widenButton(btn(500), 240, [])).toEqual({ x: 500, w: 240 });
+  });
+  it('右端の近く：右へ広げられる分を使い、足りない分だけ左へ広げる（右端を超えない）', () => {
+    expect(widenButton(btn(1100), 240, [])).toEqual({ x: 1040, w: 240 });
+    expect(widenButton(btn(1120), 240, [])).toEqual({ x: 1040, w: 240 });
+  });
+  it('左端：右へ広げる。セクションの幅に入りきらないときは広げない', () => {
+    expect(widenButton(btn(0), 300, [])).toEqual({ x: 0, w: 300 });
+    expect(widenButton(btn(0), 1300, [])).toBeNull();
+  });
+  it('縮めない（今の幅以下なら変えない）', () => {
+    expect(widenButton(btn(500, 240), 200, [])).toBeNull();
+    expect(widenButton(btn(500, 240), 240.4, [])).toBeNull();
+  });
+  it('左へ広げると、となりのものに新しく重なるときは広げない', () => {
+    const left = el('pe-tx001', 'text', 900, 300, 180, 60, 1);
+    expect(widenButton(btn(1100), 240, [left])).toBeNull();
+    // となりが上下にずれていて重ならないときは広げる
+    const above = el('pe-tx002', 'text', 900, 200, 180, 60, 1);
+    expect(widenButton(btn(1100), 240, [above])).toEqual({ x: 1040, w: 240 });
+  });
+  it('もともと重なっているもの（下の写真など）は、新しい重なりとみなさない', () => {
+    const photo = el('pe-ph009', 'image', 800, 200, 480, 300, 1);
+    expect(widenButton(btn(1100), 240, [photo])).toEqual({ x: 1040, w: 240 });
+  });
+  it('右だけに広げるときは、今までどおり重なりを確かめない', () => {
+    const right = el('pe-tx003', 'text', 700, 300, 180, 60, 1);
+    expect(widenButton(btn(500), 240, [right])).toEqual({ x: 500, w: 240 });
   });
 });

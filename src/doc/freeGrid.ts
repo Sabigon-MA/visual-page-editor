@@ -97,6 +97,18 @@ export function region(e: { x: number; w: number }): 'full' | 'content' | 'left'
 export const overlapBox = (a: { x: number; y: number; w: number; h: number }, b: { x: number; y: number; w: number; h: number }, t = 0.5) =>
   a.x < b.x + b.w - t && b.x < a.x + a.w - t && a.y < b.y + b.h - t && b.y < a.y + a.h - t;
 
+// ボタンの文字を 1 行に入れる幅 w にするときの、位置と幅。右へ広げられる分を使い、足りない分は左へ広げる（セクションの左右の端は超えない）。
+// 縮めない。左へ広げると、ほかのものに新しく重なるときは広げない（null：今までどおり折り返す）
+export function widenButton(e: GEl, w: number, others: GEl[]): { x: number; w: number } | null {
+  const nw = Math.round(w * 10) / 10;
+  if (nw <= e.w + 0.5 || nw > REF_W + 0.05) return null;
+  if (e.x + nw <= REF_W + 0.05) return { x: e.x, w: nw };
+  const x = Math.round(Math.max(0, REF_W - nw) * 10) / 10;
+  const box = { x, y: e.y, w: nw, h: e.h };
+  if (others.some((o) => o.id !== e.id && overlapBox(box, o) && !overlapBox(e, o))) return null;
+  return { x, w: nw };
+}
+
 // 上に何かが重なっている写真・四角形（背景として、重なる行と一緒に伸ばす）
 function backgrounds(els: GEl[]): Set<string> {
   const out = new Set<string>();

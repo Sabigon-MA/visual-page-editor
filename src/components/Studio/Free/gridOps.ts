@@ -8,7 +8,7 @@ import { cmpSpec, indentAt, indentUnit, parseCss, specificity, splitSelectors } 
 import { FREE_CLASS, newPeClass, reorderZ, takenPeClasses, upsertRule, type Box, type ZAction } from '../../../doc/free';
 import {
   areaInnerHtml, BASE_RULES, editedRule, emptyAreaRules, generateGrid, gridDiff, inferBands, isWrapNode, LAYOUT_FILE, orderIds, overlapBox, parseGridArea, patchGridCss,
-  REF_W, structureOf, TEXT_KINDS, WRAP_CLASS, type GEl, type GKind, type GOut, type GPage, type GPrev, type GRule, type ParsedArea,
+  REF_W, structureOf, TEXT_KINDS, widenButton, WRAP_CLASS, type GEl, type GKind, type GOut, type GPage, type GPrev, type GRule, type ParsedArea,
 } from '../../../doc/freeGrid';
 import { classList, insertNode, removeNode, type HNode } from '../../../doc/html';
 import { docOf, useStudio } from '../../../store/studio';
@@ -579,7 +579,8 @@ export function lineCount(el: Element): number {
 
 // 文字の書き換えで、1 行だったボタンが折り返したとき：1 行で入る幅に広げる（UX-03）
 // - ドラッグで幅を変えたときと同じく、配置の幅の数字だけを変える（新しい CSS の書き方は足さない）
-// - 縮めない。セクションの右端を超えるときと、改行を入れて 2 行にしたときは広げない（今までどおり折り返す）
+// - 右へ広げられる分を使い、足りない分は左へ広げる（セクションの左右の端は超えない）。左へ広げるとほかのものに新しく重なるときは広げない
+// - 縮めない。改行を入れて 2 行にしたとき・セクションの幅に入りきらないときは広げない（今までどおり折り返す）
 // - PC の幅のときだけ（スマホ・タブレットの幅の配置は自動）
 // - key は文字の書き換えと同じにする（1 回の「元に戻す」で一緒に戻る）
 export function gridFitButton(areaPath: string, path: string, key: string): boolean {
@@ -600,9 +601,11 @@ export function gridFitButton(areaPath: string, path: string, key: string): bool
     if (!e || e.kind !== 'button') return;
     const cur = boxIn(el, innerOf(c.areaEl));
     const x = c.vm.x(cur.x);
-    const w = c.vm.x(cur.x + need) - x;
-    if (w <= e.w + 0.5 || e.x + w > REF_W + 0.05) return;
-    e.w = r1(w);
+    const next = widenButton(e, c.vm.x(cur.x + need) - x, c.page.els);
+    if (!next) return;
+    // 変えるのは位置と幅だけ（文字の確定と同じ「元に戻す」の 1 回にまとまる）
+    e.x = next.x;
+    e.w = next.w;
     done = true;
   }, { key, label: '大きさの変更', select: 'keep', layout: true, paths: [path] });
   return done;
