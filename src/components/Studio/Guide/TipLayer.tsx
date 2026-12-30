@@ -1,7 +1,8 @@
 // 説明カード（UX-03）：マウスを乗せたとき・キーボードで選んだときに、すぐに名前・説明・ショートカットを出す。
 // 使えない操作では、使えない理由と、使えるようにする方法も出す（data-off）。
 // 今ある title の文（「名前：説明（Ctrl + D）」）をそのまま使い、ブラウザの遅くて小さい表示の代わりにする
-// 置いた直後・選び直した直後・ドラッグや大きさを変えている間は出さない。選んだものの上には重ねない（UX-03 仕上げ）
+// 置いた直後・選び直した直後・ドラッグや大きさを変えている間は出さない（UX-03 仕上げ）。
+// ページの上の取っ手など（data-tip-page の中）の説明だけ、選んだものの上には重ねない。上の帯・キャンバスの上の帯・左右のパネルの説明は、いつも出す
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useStudio } from '../../../store/studio';
 import { useFree } from '../Free/freeOps';
@@ -17,6 +18,7 @@ interface TipData {
   up: boolean;
   top: number; // 説明する部品の上端・下端（重なるときに反対側へ移すため）
   bottom: number;
+  page: boolean; // ページの上の取っ手など（選んだものに重ねない）
   flipped?: boolean;
 }
 
@@ -58,10 +60,10 @@ export function TipLayer() {
   const [tip, setTip] = useState<TipData | null>(null);
   const timer = useRef(0);
   const box = useRef<HTMLDivElement>(null);
-  // 選んだものに重なるときは、部品の反対側へ移す。それでも重なるときは出さない
+  // ページの上の取っ手など：選んだものに重なるときは、部品の反対側へ移す。それでも重なるときは出さない
   useLayoutEffect(() => {
     const el = box.current;
-    if (!tip || !el) return;
+    if (!tip || !el || !tip.page) return;
     const r = el.getBoundingClientRect();
     const out = r.top < 0 || r.bottom > window.innerHeight;
     if (!overlaps(r) && !(tip.flipped && out)) return;
@@ -97,7 +99,7 @@ export function TipLayer() {
         const p = parseTip(text, el.getAttribute('aria-label') ?? '');
         const up = r.bottom + 140 > window.innerHeight;
         if (busy()) return;
-        setTip({ ...p, off: el.getAttribute('data-off') ?? '', x: Math.max(8, Math.min(r.left, window.innerWidth - 296)), y: up ? window.innerHeight - r.top + 8 : r.bottom + 8, up, top: r.top, bottom: r.bottom });
+        setTip({ ...p, off: el.getAttribute('data-off') ?? '', x: Math.max(8, Math.min(r.left, window.innerWidth - 296)), y: up ? window.innerHeight - r.top + 8 : r.bottom + 8, up, top: r.top, bottom: r.bottom, page: !!el.closest('[data-tip-page]') });
       }, wait);
     };
     const target = (t: EventTarget | null) => {

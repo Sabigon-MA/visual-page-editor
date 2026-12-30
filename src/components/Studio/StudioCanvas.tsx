@@ -710,7 +710,7 @@ export function StudioCanvas() {
       </div>
       )}
       <div className={css.scroll} ref={scrollRef} onScroll={() => setTick((t) => t + 1)}>
-        <div ref={stageRef} className={css.stage} style={{ width: viewWidth * zoom, height: docH * zoom }}>
+        <div ref={stageRef} className={css.stage} style={{ width: viewWidth * zoom, height: docH * zoom }} data-tip-page>
           <iframe ref={frameRef} className={css.frame} title="キャンバス" style={{ width: viewWidth, transform: `scale(${zoom})` }} />
           <div className={css.overlay}>
             {hoverEl && <div className={css.hover} style={sz(rectOf(hoverEl))} />}
