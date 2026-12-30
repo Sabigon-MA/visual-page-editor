@@ -50,12 +50,12 @@ export function suggestFreeSpot(key: string) {
     const t = useStudio.getState();
     return t.editRev === editRev && t.saveSession === saveSession;
   };
-  toast('ほかのカードと重なっています', {
+  toast.warn('ほかのカードと重なっています', {
     label: '重ならない場所へずらす',
     alive,
     run: () => {
       if (!alive()) return;
-      if (commitMap(mapModelOf(useStudio.getState().project!), (m) => ({ ...m, pos: { ...m.pos, [key]: spot } }), 'カードを重ならない場所へずらす')) toast('重ならない場所へずらしました', undoAction());
+      if (commitMap(mapModelOf(useStudio.getState().project!), (m) => ({ ...m, pos: { ...m.pos, [key]: spot } }), 'カードを重ならない場所へずらす')) toast.ok('重ならない場所へずらしました', undoAction());
     },
   });
 }
@@ -73,7 +73,7 @@ export async function addRealPage(model: MapModel) {
 }
 
 export async function addConcept(model: MapModel) {
-  const name = await promptDialog({ title: '構想ページを追加', message: 'これから作るページの案です。HTML のファイルは作りません（サイト構成の中だけに残ります）。', input: { label: 'ページの名前', value: '新しいページの案' } });
+  const name = await promptDialog({ title: '構想ページを追加', message: 'これから作るページの案です。HTML のファイルは作りません（「サイト全体」の中だけに残ります）。', input: { label: 'ページの名前', value: '新しいページの案' } });
   if (!name?.trim()) return;
   const id = mapId('c');
   const at = spot(model, CARD_W, CONCEPT_H);
@@ -94,10 +94,10 @@ export function addMemo(model: MapModel) {
 export async function groupSelection(model: MapModel) {
   const members = mv().sel.filter((k) => model.byKey.has(k));
   if (!members.length) {
-    toast('グループにまとめるカードを選んでください（Shift を押しながらクリックで複数選べます）');
+    toast.info('グループにまとめるカードを選んでください（Shift を押しながらクリックで複数選べます）');
     return;
   }
-  const name = await promptDialog({ title: 'グループを作る', message: `選んだ ${members.length} 枚のカードを 1 つのグループにまとめます。サイト構成の中だけの整理で、ファイルやリンクは変わりません。`, input: { label: 'グループの名前', value: '新しいグループ' } });
+  const name = await promptDialog({ title: 'グループを作る', message: `選んだ ${members.length} 枚のカードを 1 つのグループにまとめます。「サイト全体」の中だけの整理で、ファイルやリンクは変わりません。`, input: { label: 'グループの名前', value: '新しいグループ' } });
   if (!name?.trim()) return;
   const id = mapId('g');
   let moved = false;
@@ -112,7 +112,7 @@ export async function groupSelection(model: MapModel) {
   mv().select([groupKey(id)]);
   if (moved) {
     useMapView.setState({ reveal: { key: members[0], seq: (mv().reveal?.seq ?? 0) + 1 } });
-    toast('ほかのカードと重ならないよう、グループのカードを空いている場所に並べました', undoAction());
+    toast.ok('ほかのカードと重ならないよう、グループのカードを空いている場所に並べました', undoAction());
   }
 }
 
@@ -123,7 +123,7 @@ export async function deleteSelection(model: MapModel) {
   const pages = sel.filter((k) => model.byKey.get(k)?.kind === 'page');
   const local = sel.filter((k) => !pages.includes(k));
   if (pages.length > 1) {
-    toast('ページの削除は 1 ページずつ行います');
+    toast.info('ページの削除は 1 ページずつ行います');
     return;
   }
   if (pages.length === 1) {
@@ -146,7 +146,7 @@ export async function deleteSelection(model: MapModel) {
   }, `${what}の削除`);
   if (ok) {
     mv().select([]);
-    toast(`${what}を削除しました（HTML は変わっていません）`, undoAction());
+    toast.ok(`${what}を削除しました（HTML は変わっていません）`, undoAction());
   }
 }
 
@@ -155,7 +155,7 @@ export function autoArrange(model: MapModel) {
   const view = mv().view ?? undefined;
   if (commitMap(model, (m) => arrange(model.nodes, model.links, m), '自動整列', { view })) {
     mv().fit();
-    toast('カードを並べ直しました', undoAction());
+    toast.ok('カードを並べ直しました', undoAction());
   }
 }
 

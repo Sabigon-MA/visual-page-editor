@@ -207,11 +207,11 @@ export function freeMouseDown(d: Document, e: MouseEvent, el: Element | null): b
   const area = isAreaEl(el) ? (el as HTMLElement) : wrap ? (wrap.parentElement as HTMLElement) : child ? areaElOf(child) : null;
   if (tool !== 'select') {
     if (!area) {
-      toast('テキストや画像は、自由配置のエリアの中に置けます。左の「要素追加」の「セクション（自由配置）」でエリアを足せます');
+      toast.info('テキストや画像は、自由に置けるセクションの中に置けます。左の「部品を足す」の「自由に置く」でセクションを足せます');
       return true;
     }
     if (device() === 'sp') {
-      toast('スマホの幅では、自由配置の要素は上から順に自動で並びます。置くときは PC かタブレットの幅にしてください');
+      toast.info('スマホの幅では、自由に置いたものは上から順に自動で並びます。置くときは PC かタブレットの幅にしてください');
       useFree.getState().set({ tool: 'select' });
       return true;
     }
@@ -240,7 +240,7 @@ export function freeMouseDown(d: Document, e: MouseEvent, el: Element | null): b
   const els = paths.map((p) => d.querySelector(`[data-pe="${p}"]`) as HTMLElement | null).filter((x): x is HTMLElement => !!x && isFreeEl(x) && areaElOf(x) === areaElOf(child));
   if (device() === 'sp') {
     // スマホでは動かせない（自動で並ぶ）。押したまま動かしたときだけ知らせる
-    track(d, e, { move() {}, end(_p, _ev, moved) { if (moved) toast('スマホの幅では、自由配置の要素は PC の配置の上から順に、自動で縦に並びます。位置は PC かタブレットの幅で変えてください'); } });
+    track(d, e, { move() {}, end(_p, _ev, moved) { if (moved) toast.info('スマホの幅では、自由に置いたものは PC の配置の上から順に、自動で縦に並びます。位置は PC かタブレットの幅で変えてください'); } });
     return true;
   }
   // 複数選んだうちの 1 つを、動かさずに押して離したら、それだけを選ぶ

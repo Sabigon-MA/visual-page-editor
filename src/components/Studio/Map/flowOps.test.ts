@@ -9,7 +9,7 @@ vi.mock('../../../store/docStorage', async (orig) => ({
   logActivity: vi.fn(),
 }));
 const toasts: string[] = [];
-vi.mock('../../common/Toast', () => ({ toast: (m: string) => void toasts.push(m), useToast: { getState: () => ({ hide: vi.fn(), checkAction: vi.fn() }) } }));
+vi.mock('../../common/Toast', () => ({ toast: Object.assign((m: string) => void toasts.push(m), { ok: (m: string) => void toasts.push(m), warn: (m: string) => void toasts.push(m), info: (m: string) => void toasts.push(m) }), useToast: { getState: () => ({ hide: vi.fn(), checkAction: vi.fn() }) } }));
 const answers: { confirm: boolean[]; choice: string[] } = { confirm: [], choice: [] };
 vi.mock('../../Dialog/confirm', () => ({
   promptDialog: vi.fn(async () => null),

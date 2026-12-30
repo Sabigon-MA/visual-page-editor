@@ -11,9 +11,12 @@ export interface ToastAction {
   alive?(): boolean;
 }
 
+// 知らせの種類（UX-03）：できたこと（✓）・注意（!）・案内（i）。注意や案内に、成功と同じ緑のチェックを付けない
+export type ToastKind = 'ok' | 'warn' | 'info';
+
 interface ToastState {
-  toast: { id: number; message: string; action?: ToastAction } | null;
-  show(message: string, action?: ToastAction): void;
+  toast: { id: number; message: string; action?: ToastAction; kind?: ToastKind } | null;
+  show(message: string, action?: ToastAction, kind?: ToastKind): void;
   hide(): void;
   // 使えなくなったボタンを消す（状態が変わったときに呼ぶ）
   checkAction(): void;
@@ -22,7 +25,7 @@ interface ToastState {
 let seq = 0;
 export const useToast = create<ToastState>()((set, get) => ({
   toast: null,
-  show: (message, action) => set({ toast: { id: ++seq, message, action } }),
+  show: (message, action, kind) => set({ toast: { id: ++seq, message, action, kind } }),
   hide: () => set({ toast: null }),
   checkAction: () => {
     const t = get().toast;
@@ -30,11 +33,16 @@ export const useToast = create<ToastState>()((set, get) => ({
   },
 }));
 
-export function toast(message: string, action?: ToastAction) {
-  useToast.getState().show(message, action);
-}
+// 知らせを出す。種類は出す側で決める（UX-03 仕上げ。文の言葉では見分けない）：
+// toast.ok（できた）・toast.warn（注意：できなかった・止めた・気をつけること）・toast.info（案内：使い方・決まり）。
+// 種類を付けない toast(...) は、以前のエディターの書き方（新しい編集基盤では「案内」の印）
+const say = (kind?: ToastKind) => (message: string, action?: ToastAction) => useToast.getState().show(message, action, kind);
+export const toast = Object.assign(say(), { ok: say('ok'), warn: say('warn'), info: say('info') });
 
-export function Toast() {
+const MARK: Record<ToastKind, string> = { ok: '✓', warn: '!', info: 'i' };
+
+// kinds：知らせの種類で印を変える（新しい編集基盤。以前のエディターはこれまでどおり ✓）
+export function Toast({ kinds = false }: { kinds?: boolean } = {}) {
   const t = useToast((s) => s.toast);
   const hide = useToast((s) => s.hide);
   useEffect(() => {
@@ -44,9 +52,16 @@ export function Toast() {
     return () => clearTimeout(timer);
   }, [t, hide]);
   if (!t) return null;
+  const kind = t.kind ?? 'info';
   return (
     <div key={t.id} className={styles.toast} role="status" aria-live="polite">
-      <span className={styles.check} aria-hidden>✓</span>
+      {kinds ? (
+        <span className={styles.mark} data-kind={kind} aria-hidden>
+          {MARK[kind]}
+        </span>
+      ) : (
+        <span className={styles.check} aria-hidden>✓</span>
+      )}
       <span className={styles.message}>{t.message}</span>
       {t.action && (
         <button

@@ -1,5 +1,6 @@
 .wrap {
   position: relative;
+  container-type: inline-size; /* 狭いときは、上の帯の言葉を減らす（下の @container） */
   flex: 1;
   min-width: 0;
   display: flex;
@@ -83,8 +84,8 @@
   flex: none;
 }
 .unit {
-  color: #9a96ab;
-  font-size: 11px;
+  color: #5f5b72; /* 後ろの灰色に対して、読める濃さ（4.5:1 以上） */
+  font-size: 11.5px;
   white-space: nowrap;
 }
 .zoom {
@@ -140,7 +141,7 @@
   margin-bottom: 2px;
   padding: 2px 6px;
   border-radius: 4px;
-  font-size: 11px;
+  font-size: 11.5px;
   font-family: 'DM Mono', ui-monospace, monospace;
   white-space: nowrap;
   color: #fff;
@@ -186,7 +187,7 @@
   border-radius: 4px;
   background: #4338ca;
   color: #fff;
-  font-size: 11px;
+  font-size: 11.5px;
   white-space: nowrap;
 }
 .offscreen {
@@ -251,7 +252,7 @@
   border-radius: 4px;
   background: #1d1b29;
   color: #fff;
-  font-size: 11px;
+  font-size: 11.5px;
   font-family: 'DM Mono', ui-monospace, monospace;
   white-space: nowrap;
 }
@@ -293,4 +294,17 @@
   border: 2px solid #fff;
   border-radius: 50%;
   box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.4);
+}
+
+/* キャンバスが狭いとき（コードを横に出したときなど）：言葉を減らして、ボタンが切れないようにする。名前は説明カードと読み上げで分かる */
+@container (max-width: 640px) {
+  .viewWord,
+  .zoomWord {
+    display: none;
+  }
+}
+@container (max-width: 540px) {
+  .chipText {
+    display: none;
+  }
 }

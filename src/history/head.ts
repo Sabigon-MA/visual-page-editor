@@ -22,7 +22,7 @@ export function readHead(raw: unknown): HeadRead {
   const plans = h.plans as PlanInfo[];
   if (!plans.some((p) => p && p.id === h.mainPlanId) || !plans.some((p) => p && p.id === h.editingPlanId)) return { kind: 'broken', reason: 'メインまたは編集中の案が見つかりません' };
   for (const p of h.points as PointInfo[]) {
-    if (!p || typeof p.id !== 'string' || typeof p.planId !== 'string' || typeof p.name !== 'string' || typeof p.fp !== 'string' || typeof p.createdAt !== 'number') return { kind: 'broken', reason: '保存地点の情報が壊れています' };
+    if (!p || typeof p.id !== 'string' || typeof p.planId !== 'string' || typeof p.name !== 'string' || typeof p.fp !== 'string' || typeof p.createdAt !== 'number') return { kind: 'broken', reason: '記録の情報が壊れています' };
   }
   return { kind: 'ok', head: h as HistoryHead };
 }
@@ -145,9 +145,9 @@ export function restoreHead(h: HistoryHead, planId: string, pointId: string, now
 
 // 地点を削除できない理由（できるなら null）。分かれ目の地点は消せない（分かれた案の元が分からなくなる）
 export function pointDeleteBlocked(h: HistoryHead, pointId: string): string | null {
-  if (!h.points.some((p) => p.id === pointId)) return 'この保存地点が見つかりません';
+  if (!h.points.some((p) => p.id === pointId)) return 'この記録が見つかりません';
   const forks = h.plans.filter((p) => p.fromPointId === pointId);
-  if (forks.length) return `この地点から分かれた案（${forks.map((p) => `「${p.name}」`).join('・')}）があるため、削除できません`;
+  if (forks.length) return `この記録から分かれた案（${forks.map((p) => `「${p.name}」`).join('・')}）があるため、削除できません`;
   return null;
 }
 
@@ -171,7 +171,7 @@ export function planDeleteBlocked(h: HistoryHead, planId: string): string | null
   if (planId === h.editingPlanId) return '編集中の案は削除できません。先にほかの案に切り替えてください';
   const mine = new Set(h.points.filter((p) => p.planId === planId).map((p) => p.id));
   const forks = h.plans.filter((p) => p.id !== planId && p.fromPointId && mine.has(p.fromPointId));
-  if (forks.length) return `この案の地点から分かれた案（${forks.map((p) => `「${p.name}」`).join('・')}）があるため、削除できません。しまうことはできます`;
+  if (forks.length) return `この案の記録から分かれた案（${forks.map((p) => `「${p.name}」`).join('・')}）があるため、削除できません。しまうことはできます`;
   return null;
 }
 

@@ -21,7 +21,7 @@ import { toast, useToast } from '../../common/Toast';
 const st = () => useStudio.getState();
 const hv = () => useHistoryView.getState();
 
-const QUOTA = '保存先（このブラウザ）の容量が足りないため、何も変えていません。いまの案のまま編集を続けられます。使っていない制作物や大きな素材を削除してから、もう一度お試しください';
+const QUOTA = '保存先（このブラウザ）の容量が足りないため、何も変えていません。いまの案のまま編集を続けられます。使っていない制作物や大きな画像を削除してから、もう一度お試しください';
 
 // 編集中ではない案の「いまの作業」を選んだときの選択の値
 export const planWork = (planId: string) => `work:${planId}`;
@@ -45,7 +45,7 @@ export function switchBlocked(planId: string): string | null {
   if (switching || s.hold) return '案を切り替えています。終わるまでお待ちください';
   if (!hashAvailable()) return 'このブラウザー（または開き方）では、制作案を使えません。https で開くか、デスクトップ版を使ってください';
   if (h.status !== 'ready' || !h.head) return h.reason || '履歴を読み込み中です';
-  if (h.saving) return '地点を保存しています。終わるまでお待ちください';
+  if (h.saving) return '状態を記録しています。終わるまでお待ちください';
   if (h.stale) return STALE_MESSAGE;
   const plan = h.head.plans.find((p) => p.id === planId);
   if (!plan) return 'この制作案が見つかりません';
@@ -57,9 +57,9 @@ export function switchBlocked(planId: string): string | null {
 
 // 切り替えのトランザクションで止まったときの文（地点の保存と共通の文を、切り替え用に言い換える）
 function switchMessage(e: HistoryError): string {
-  if (e.why === 'changed') return 'ほかのタブ（または画面）でこの制作物が保存されたため、案を切り替えていません（古い状態で上書きしないため）。今の編集内容はこの画面に残っています。控えを書き出してから、制作物を開き直してください';
+  if (e.why === 'changed') return 'ほかのタブ（または画面）でこの制作物が保存されたため、案を切り替えていません（古い状態で上書きしないため）。今の編集内容はこの画面に残っています。バックアップを保存してから、制作物を開き直してください';
   if (e.why === 'deleted') return 'この制作物は、ほかのタブ（または画面）で削除されています。案は切り替えていません';
-  if (e.why === 'damagedBlob') return `以前の保存地点に入っている画像のデータが壊れているため、案を切り替えていません。今の編集内容と、ほかの保存地点はそのままです。${e.message.split('そのままです。')[1] ?? ''}`;
+  if (e.why === 'damagedBlob') return `以前の記録に入っている画像のデータが壊れているため、案を切り替えていません。今の編集内容と、ほかの記録はそのままです。${e.message.split('そのままです。')[1] ?? ''}`;
   if (e.why === 'missingBlob') return e.message;
   return `${e.message} いまの案のまま編集を続けられます`;
 }
@@ -68,7 +68,7 @@ function switchMessage(e: HistoryError): string {
 export async function switchToPlan(planId: string): Promise<boolean> {
   const why = switchBlocked(planId);
   if (why) {
-    toast(why);
+    toast.warn(why);
     return false;
   }
   const s0 = st();
@@ -84,7 +84,7 @@ export async function switchToPlan(planId: string): Promise<boolean> {
     if (drafts.length) {
       const ok = await confirmDialog({
         title: '未確定の href の変更があります',
-        message: `ページのつながりのコード欄に、まだ HTML に書き込んでいない変更が ${drafts.length} 件あります（${drafts.map((d) => `「${d.base.text}」→ ${d.value}`).slice(0, 3).join('、')}）。\n案を切り替えると、この下書きは消えます。残すときは「編集に戻る」を押し、サイト構成の「ページのつながり」で「適用」してください。`,
+        message: `ページのつながりのコード欄に、まだ HTML に書き込んでいない変更が ${drafts.length} 件あります（${drafts.map((d) => `「${d.base.text}」→ ${d.value}`).slice(0, 3).join('、')}）。\n案を切り替えると、この下書きは消えます。残すときは「編集に戻る」を押し、「サイト全体」の「ページのつながり」で「適用」してください。`,
         ok: '下書きを捨てて切り替える',
         cancel: '編集に戻る',
         danger: true,
@@ -94,7 +94,7 @@ export async function switchToPlan(planId: string): Promise<boolean> {
     // ここから終わるまで、ファイル・Map・素材を変える操作は何もしない（画像の読み込みの結果も入れない）
     st().set({ hold: `「${name0}」に切り替えています…` });
     if (!(await projectSaves.flush(session))) {
-      toast(`自動保存に失敗しているため、案を切り替えていません。いまの案のまま編集を続けられます。${st().saveError?.message ?? ''}`);
+      toast.warn(`自動保存に失敗しているため、案を切り替えていません。いまの案のまま編集を続けられます。${st().saveError?.message ?? ''}`);
       return false;
     }
     if (!same()) return false;
@@ -103,7 +103,7 @@ export async function switchToPlan(planId: string): Promise<boolean> {
     if (!same()) return false;
     if (r.kind !== 'ok') {
       void hv().load(projectId, true);
-      toast('履歴を読めないため、案を切り替えていません。いまの案のまま編集を続けられます');
+      toast.warn('履歴を読めないため、案を切り替えていません。いまの案のまま編集を続けられます');
       return false;
     }
     const head = r.head;
@@ -111,26 +111,26 @@ export async function switchToPlan(planId: string): Promise<boolean> {
     const tp = tabPlanOf(head);
     if (!tp.fresh || tp.planId !== fromId) {
       hv().setHead(head);
-      toast(STALE_MESSAGE);
+      toast.warn(STALE_MESSAGE);
       return false;
     }
     const to = head.plans.find((p) => p.id === planId);
     if (!to || to.archived) {
       hv().setHead(head);
-      toast(to ? new HistoryError('archived').message : new HistoryError('noPlan').message);
+      toast.warn(to ? new HistoryError('archived').message : new HistoryError('noPlan').message);
       return false;
     }
     // 準備：今の案のいまの作業（保存済みの中身）と、切り替え先の作業・素材（中身まで確かめる）
     const current = await prepareSnapshot(st().project!);
     const work = await loadWork(projectId, planId);
     if (!work.ok) {
-      toast(`「${to.name}」の作業を読めないため、切り替えていません（${work.reason}）。いまの案のまま編集を続けられます`);
+      toast.warn(`「${to.name}」の作業を読めないため、切り替えていません（${work.reason}）。いまの案のまま編集を続けられます`);
       return false;
     }
     const blobs = await loadBlobs(projectId, Object.values(work.state.assets));
     if (blobs.missing.length || blobs.damaged.length) {
       const bad = [...blobs.missing, ...blobs.damaged];
-      toast(`「${to.name}」で使う画像のデータが${blobs.missing.length ? '見つからない' : '壊れている'}ため、切り替えていません（${assetNames(work.state.assets, bad)}）。いまの案と「${to.name}」はどちらもそのままです`);
+      toast.warn(`「${to.name}」で使う画像のデータが${blobs.missing.length ? '見つからない' : '壊れている'}ため、切り替えていません（${assetNames(work.state.assets, bad)}）。いまの案と「${to.name}」はどちらもそのままです`);
       return false;
     }
     if (!same()) return false;
@@ -150,16 +150,17 @@ export async function switchToPlan(planId: string): Promise<boolean> {
       hv().fold(planId, false); // 編集する案は、履歴マップで見失わないように開く
       hv().set({ head: res.head, status: 'ready', sel: WORK, looking: null, cmp: null, tray: [] });
     }
-    toast((trimmed ? `「${to.name}」に切り替えました。この案の元に戻すの記録は、一部だけ残っています` : `「${to.name}」に切り替えました。元に戻すの記録は案ごとに残ります`) + dropped);
+    // 読み込み中だった画像を追加しなかったお知らせが続くときは、注意の印にする
+    toast[dropped ? 'warn' : 'ok']((trimmed ? `「${to.name}」に切り替えました。この案の元に戻すの記録は、一部だけ残っています` : `「${to.name}」に切り替えました。元に戻すの記録は案ごとに残ります`) + dropped);
     return true;
   } catch (e) {
     if (e instanceof HistoryError) {
       if (e.why === 'planChanged' || e.why === 'headChanged' || e.why === 'noPlan' || e.why === 'archived') void hv().load(projectId, true);
-      toast(switchMessage(e));
+      toast.warn(switchMessage(e));
       return false;
     }
     const c = classifySaveError(e);
-    toast(c.kind === 'quota' ? QUOTA : `案を切り替えられませんでした。何も変わっていません。いまの案のまま編集を続けられます（${c.detail}）`);
+    toast.warn(c.kind === 'quota' ? QUOTA : `案を切り替えられませんでした。何も変わっていません。いまの案のまま編集を続けられます（${c.detail}）`);
     return false;
   } finally {
     switching = false;
@@ -169,7 +170,7 @@ export async function switchToPlan(planId: string): Promise<boolean> {
 
 // --- UX-04「＋ 別案を試す」 ---
 
-export const QUICK_FORK_TIP = 'いまの作業をそのまま写した別案を作り、すぐその案で編集を始めます（名前は自動。保存地点がなくても使えます。元の案はそのまま残ります）';
+export const QUICK_FORK_TIP = 'いまの作業をそのまま写した別案を作り、すぐその案で編集を始めます（名前は自動。記録がなくても使えます。元の案はそのまま残ります）';
 
 // 別案を試せない理由（試せるなら null）。保存地点がなくても使える
 export function quickForkBlocked(): string | null {
@@ -179,7 +180,7 @@ export function quickForkBlocked(): string | null {
   if (switching || s.hold) return '案を切り替えています。終わるまでお待ちください';
   if (!hashAvailable()) return 'このブラウザー（または開き方）では、制作案を使えません。https で開くか、デスクトップ版を使ってください';
   if (h.projectId !== s.project.id || h.status !== 'ready') return h.reason || '履歴を読み込み中です';
-  if (h.saving) return '地点を保存しています。終わるまでお待ちください';
+  if (h.saving) return '状態を記録しています。終わるまでお待ちください';
   if (h.stale) return STALE_MESSAGE;
   if (s.saveState === 'error') return `自動保存に失敗しているため、別案を作れません。いまの案のまま編集を続けられます。${s.saveError?.message ?? ''}`;
   return null;
@@ -191,7 +192,7 @@ export function quickForkBlocked(): string | null {
 export async function quickFork(): Promise<string | null> {
   const why = quickForkBlocked();
   if (why) {
-    toast(why);
+    toast.warn(why);
     return null;
   }
   const s0 = st();
@@ -205,7 +206,7 @@ export async function quickFork(): Promise<string | null> {
     if (drafts.length) {
       const ok = await confirmDialog({
         title: '未確定の href の変更があります',
-        message: `ページのつながりのコード欄に、まだ HTML に書き込んでいない変更が ${drafts.length} 件あります（${drafts.map((d) => `「${d.base.text}」→ ${d.value}`).slice(0, 3).join('、')}）。\n別案に切り替えると、この下書きは消えます。残すときは「編集に戻る」を押し、サイト構成の「ページのつながり」で「適用」してください。`,
+        message: `ページのつながりのコード欄に、まだ HTML に書き込んでいない変更が ${drafts.length} 件あります（${drafts.map((d) => `「${d.base.text}」→ ${d.value}`).slice(0, 3).join('、')}）。\n別案に切り替えると、この下書きは消えます。残すときは「編集に戻る」を押し、「サイト全体」の「ページのつながり」で「適用」してください。`,
         ok: '下書きを捨てて別案を作る',
         cancel: '編集に戻る',
         danger: true,
@@ -214,7 +215,7 @@ export async function quickFork(): Promise<string | null> {
     }
     st().set({ hold: '別案を作っています…' });
     if (!(await projectSaves.flush(session))) {
-      toast(`自動保存に失敗しているため、別案を作っていません。いまの案のまま編集を続けられます。${st().saveError?.message ?? ''}`);
+      toast.warn(`自動保存に失敗しているため、別案を作っていません。いまの案のまま編集を続けられます。${st().saveError?.message ?? ''}`);
       return null;
     }
     if (!same()) return null;
@@ -223,7 +224,7 @@ export async function quickFork(): Promise<string | null> {
     if (!same()) return null;
     if (r.kind === 'future' || r.kind === 'broken') {
       void hv().load(projectId, true);
-      toast('履歴を読めないため、別案を作っていません。いまの案のまま編集を続けられます');
+      toast.warn('履歴を読めないため、別案を作っていません。いまの案のまま編集を続けられます');
       return null;
     }
     const head = r.kind === 'ok' ? r.head : null;
@@ -232,14 +233,14 @@ export async function quickFork(): Promise<string | null> {
       const tp = tabPlanOf(head);
       if (!tp.fresh) {
         hv().setHead(head);
-        toast(STALE_MESSAGE);
+        toast.warn(STALE_MESSAGE);
         return null;
       }
       fromId = tp.planId;
     } else if (st().planBind.planId !== null) {
       // 開いたときにあった履歴がなくなっている（ほかの画面で消えた）。どの案の中身か分からないので作らない
       void hv().load(projectId, true);
-      toast('開いたときにあった履歴が見つからないため、別案を作っていません。いまの案のまま編集を続けられます');
+      toast.warn('開いたときにあった履歴が見つからないため、別案を作っていません。いまの案のまま編集を続けられます');
       return null;
     }
     const current = await prepareSnapshot(st().project!);
@@ -259,16 +260,16 @@ export async function quickFork(): Promise<string | null> {
       hv().set({ head: res.head, status: 'ready', sel: WORK, looking: null, cmp: null, tray: [] });
     }
     const fromName = res.head.plans.find((p) => p.id === res.fromPlanId)?.name ?? '';
-    toast(`「${name}」を作って切り替えました。「${fromName}」はそのまま残っています（上の案の切り替えから戻れます）`, { label: `「${fromName}」に戻る`, run: () => void switchToPlan(res.fromPlanId), alive: () => st().project?.id === projectId && hv().head?.editingPlanId === planId && hv().head?.plans.some((p) => p.id === res.fromPlanId) === true });
+    toast.ok(`「${name}」を作って切り替えました。「${fromName}」はそのまま残っています（上の案の切り替えから戻れます）`, { label: `「${fromName}」に戻る`, run: () => void switchToPlan(res.fromPlanId), alive: () => st().project?.id === projectId && hv().head?.editingPlanId === planId && hv().head?.plans.some((p) => p.id === res.fromPlanId) === true });
     return planId;
   } catch (e) {
     if (e instanceof HistoryError) {
       if (e.why === 'planChanged' || e.why === 'headChanged' || e.why === 'initialized') void hv().load(projectId, true);
-      toast(e.why === 'initialized' || e.why === 'planChanged' || e.why === 'headChanged' ? 'ほかのタブ（または画面）で履歴が変わったため、別案を作っていません。最新の履歴を読み直したので、もう一度お試しください。いまの案のまま編集を続けられます' : e.why === 'changed' ? 'ほかのタブ（または画面）でこの制作物が保存されたため、別案を作っていません（古い状態で上書きしないため）。今の編集内容はこの画面に残っています。控えを書き出してから、制作物を開き直してください' : switchMessage(e).replace('案を切り替えていません', '別案を作っていません'));
+      toast.warn(e.why === 'initialized' || e.why === 'planChanged' || e.why === 'headChanged' ? 'ほかのタブ（または画面）で履歴が変わったため、別案を作っていません。最新の履歴を読み直したので、もう一度お試しください。いまの案のまま編集を続けられます' : e.why === 'changed' ? 'ほかのタブ（または画面）でこの制作物が保存されたため、別案を作っていません（古い状態で上書きしないため）。今の編集内容はこの画面に残っています。バックアップを保存してから、制作物を開き直してください' : switchMessage(e).replace('案を切り替えていません', '別案を作っていません'));
       return null;
     }
     const c = classifySaveError(e);
-    toast(c.kind === 'quota' ? '保存先（このブラウザ）の容量が足りないため、別案を作っていません。何も変わっていません。いまの案のまま編集を続けられます' : `別案を作れませんでした。何も変わっていません。いまの案のまま編集を続けられます（${c.detail}）`);
+    toast.warn(c.kind === 'quota' ? '保存先（このブラウザ）の容量が足りないため、別案を作っていません。何も変わっていません。いまの案のまま編集を続けられます' : `別案を作れませんでした。何も変わっていません。いまの案のまま編集を続けられます（${c.detail}）`);
     return null;
   } finally {
     switching = false;
@@ -289,9 +290,9 @@ export async function createBranch(pointId: string, text: { name: string; memo: 
   try {
     // 地点の中身と素材を、トランザクションの外で先に確かめる（壊れた地点から案を作らない）
     const body = await loadPointBody(projectId, point);
-    if (!body.ok) return `この地点の中身を読めないため、別案を作っていません（${body.reason}）`;
+    if (!body.ok) return `この記録の中身を読めないため、別案を作っていません（${body.reason}）`;
     const b = await loadBlobs(projectId, Object.values(body.state.assets));
-    if (b.missing.length || b.damaged.length) return `この地点の画像のデータが${b.missing.length ? '見つからない' : '壊れている'}ため、別案を作っていません（${assetNames(body.state.assets, [...b.missing, ...b.damaged])}）。今の案と地点はそのままです`;
+    if (b.missing.length || b.damaged.length) return `この記録の画像のデータが${b.missing.length ? '見つからない' : '壊れている'}ため、別案を作っていません（${assetNames(body.state.assets, [...b.missing, ...b.damaged])}）。今の案と記録はそのままです`;
     const planId = newPlanId();
     let expectRev = head.rev;
     if (main) {
@@ -302,7 +303,7 @@ export async function createBranch(pointId: string, text: { name: string; memo: 
     }
     const next = await projectSaves.serialize(projectId, () => writeBranch({ projectId, expectRev, point, plan: { id: planId, name: text.name.trim(), memo: text.memo }, now: Date.now(), main }));
     if (hv().projectId === projectId) hv().set({ head: next, status: 'ready', sel: planWork(planId) });
-    toast(main ? `新しい案「${text.name.trim()}」を作り、メインの案にしました。編集中の案は変わっていません` : `別案「${text.name.trim()}」を作りました。編集中の案は変わっていません`, { label: 'この案を編集する', run: () => void switchToPlan(planId), alive: () => st().project?.id === projectId && hv().head?.editingPlanId !== planId && hv().head?.plans.some((p) => p.id === planId) === true });
+    toast.ok(main ? `新しい案「${text.name.trim()}」を作り、メインの案にしました。編集中の案は変わっていません` : `別案「${text.name.trim()}」を作りました。編集中の案は変わっていません`, { label: 'この案を編集する', run: () => void switchToPlan(planId), alive: () => st().project?.id === projectId && hv().head?.editingPlanId !== planId && hv().head?.plans.some((p) => p.id === planId) === true });
     return null;
   } catch (e) {
     if (e instanceof HistoryError) {
@@ -325,7 +326,7 @@ export async function setPlanArchived(planId: string, archived: boolean): Promis
       hv().set({ head: next, status: 'ready', sel: archived && (sel === planWork(planId) || next.points.some((p) => p.id === sel && p.planId === planId)) ? WORK : sel });
     }
     const name = next.plans.find((p) => p.id === planId)?.name ?? '';
-    toast(archived ? `「${name}」をしまいました。地点は消えていません（左の「しまってある案」から再表示できます）` : `「${name}」を再表示しました`);
+    toast.ok(archived ? `「${name}」をしまいました。記録は消えていません（左の「しまってある案」から再表示できます）` : `「${name}」を再表示しました`);
     return null;
   } catch (e) {
     void hv().load(projectId, true);
@@ -361,7 +362,7 @@ export type PlanProject = { ok: true; head: HistoryHead; editing: boolean; proje
 // 競合を検出済みの回、削除された制作物、履歴を読めない・壊れている・新しい版、このタブの案と最新の履歴がずれているときは止める。
 // head：履歴のない正常な制作物では null（従来どおり使える）。控えはここを通さない（いつでも書き出せる）
 export type TabGate = { ok: true; head: HistoryHead | null; exists: true; work: WorkBody | undefined } | { ok: false; reason: string };
-export const GATE_CONFLICT = '保存が止まっている（ほかのタブや画面で、この制作物が保存・削除された）ため、この画面の内容が最新か確かめられません。通常の書き出しは止めています。今の編集内容は「控えを書き出す」で残せます。続けるときは、最新を開き直してください';
+export const GATE_CONFLICT = '保存が止まっている（ほかのタブや画面で、この制作物が保存・削除された）ため、この画面の内容が最新か確かめられません。通常の書き出しは止めています。今の編集内容は「バックアップを保存」で残せます。続けるときは、最新を開き直してください';
 export async function checkTab(planId?: string): Promise<TabGate> {
   const s = st();
   const p = s.project;
@@ -372,16 +373,16 @@ export async function checkTab(planId?: string): Promise<TabGate> {
   try {
     r = await loadHeadAndWork(p.id, planId);
   } catch (e) {
-    return { ok: false, reason: `保存先を読めないため、この画面の内容がどの案のものか確かめられません。通常の書き出しは止めています。今の編集内容は「控えを書き出す」で残せます（${classifySaveError(e).detail}）` };
+    return { ok: false, reason: `保存先を読めないため、この画面の内容がどの案のものか確かめられません。通常の書き出しは止めています。今の編集内容は「バックアップを保存」で残せます（${classifySaveError(e).detail}）` };
   }
   if (st().project?.id !== p.id || st().saveSession !== s.saveSession) return { ok: false, reason: '操作のあいだに制作物が切り替わりました。もう一度お試しください' };
-  if (!r.exists) return { ok: false, reason: 'この制作物は、ほかのタブ（または画面）で削除されています。通常の書き出しは止めています。今の編集内容は「控えを書き出す」で残せます' };
+  if (!r.exists) return { ok: false, reason: 'この制作物は、ほかのタブ（または画面）で削除されています。通常の書き出しは止めています。今の編集内容は「バックアップを保存」で残せます' };
   if (r.head.kind === 'none') {
     // 履歴のない制作物：開いたときも履歴がなければ正常（従来どおり）。開いたときにあった履歴がなくなったのは異常
     if (st().planBind.planId === null) return { ok: true, head: null, exists: true, work: r.work };
-    return { ok: false, reason: '開いたときにあった履歴が見つからないため、この画面の内容がどの案のものか確かめられません。通常の書き出しは止めています。今の編集内容は「控えを書き出す」で残せます' };
+    return { ok: false, reason: '開いたときにあった履歴が見つからないため、この画面の内容がどの案のものか確かめられません。通常の書き出しは止めています。今の編集内容は「バックアップを保存」で残せます' };
   }
-  if (r.head.kind !== 'ok') return { ok: false, reason: `履歴を${r.head.kind === 'future' ? '新しい版の PageEdit で作られているため' : '読めないため'}、この画面の内容がどの案のものか確かめられません。通常の書き出しは止めています。今の編集内容は「控えを書き出す」で残せます` };
+  if (r.head.kind !== 'ok') return { ok: false, reason: `履歴を${r.head.kind === 'future' ? '新しい版の PageEdit で作られているため' : '読めないため'}、この画面の内容がどの案のものか確かめられません。通常の書き出しは止めています。今の編集内容は「バックアップを保存」で残せます` };
   const head = r.head.head;
   if (hv().projectId === p.id) hv().setHead(head);
   if (!tabPlanOf(head).fresh) return { ok: false, reason: STALE_MESSAGE };

@@ -102,22 +102,22 @@ function NodeDetail({ model, node }: { model: FilesModel; node: FileNode }) {
       <div className={x.reason}>
         <b>判定の根拠</b>
         <div>{reasonOf(node)}</div>
-        {node.status === 'missing' && <div className={m.hint} style={{ padding: '4px 0 0' }}>直すときは、読んでいる行をデザイン編集で開いてパスを書き直してください{node.type === 'image' ? '（素材トレイの「見つからない画像」から画像を指定し直すこともできます）' : ''}。ここからは何も書き換えません。</div>}
-        {node.status === 'unused' && <div className={m.hint} style={{ padding: '4px 0 0' }}>{node.type === 'html' ? 'リンクがなくても、直接 URL で開くページかもしれません。' : unusedWord(node) !== '未使用' ? `「${unusedWord(node)}」：今のファイルからは使っていません（素材トレイと同じ判定です）。` : ''}{node.type !== 'html' && dynamicIn.length > 0 ? `${dynamicIn.slice(0, 2).join('・')} に確定できない読み込みがあるため、JavaScript から読まれるかもしれません。` : ''}自動では消しません。</div>}
+        {node.status === 'missing' && <div className={m.hint} style={{ padding: '4px 0 0' }}>直すときは、読んでいる行を「ページを作る」で開いてパスを書き直してください{node.type === 'image' ? '（画像置き場の「見つからない画像」から画像を指定し直すこともできます）' : ''}。ここからは何も書き換えません。</div>}
+        {node.status === 'unused' && <div className={m.hint} style={{ padding: '4px 0 0' }}>{node.type === 'html' ? 'リンクがなくても、直接 URL で開くページかもしれません。' : unusedWord(node) !== '未使用' ? `「${unusedWord(node)}」：今のファイルからは使っていません（画像置き場と同じ判定です）。` : ''}{node.type !== 'html' && dynamicIn.length > 0 ? `${dynamicIn.slice(0, 2).join('・')} に確定できない読み込みがあるため、JavaScript から読まれるかもしれません。` : ''}自動では消しません。</div>}
       </div>
       <div className={m.actions}>
         {node.exists && !node.asset && (
-          <button type="button" className={`${s.btn} ${s.primary}`} onClick={() => openInEditor(node.path)} title="デザイン編集でこのファイルを開く（E）">
-            デザイン編集で開く
+          <button type="button" className={`${s.btn} ${s.primary}`} onClick={() => openInEditor(node.path)} title="「ページを作る」でこのファイルを開く（E）">
+            「ページを作る」で開く
           </button>
         )}
         {node.type === 'image' && (
-          <button type="button" className={`${s.btn} ${node.exists ? s.primary : ''}`} onClick={() => openInTray(node.path)} title={node.exists ? '素材トレイで、この画像の情報と置いた場所を見る（T）' : '素材トレイの「見つからない画像」の一覧を開き、別の画像を指定し直せるようにする（T）'}>
-            素材トレイで見る
+          <button type="button" className={`${s.btn} ${node.exists ? s.primary : ''}`} onClick={() => openInTray(node.path)} title={node.exists ? '画像置き場で、この画像の情報と置いた場所を見る（T）' : '画像置き場の「見つからない画像」の一覧を開き、別の画像を指定し直せるようにする（T）'}>
+            画像置き場で見る
           </button>
         )}
         {!node.exists && first && (
-          <button type="button" className={`${s.btn} ${s.primary}`} onClick={() => openInEditor(first.from, first.start)} title="読んでいる行をデザイン編集で開く（E）">
+          <button type="button" className={`${s.btn} ${s.primary}`} onClick={() => openInEditor(first.from, first.start)} title="読んでいる行を「ページを作る」で開く（E）">
             読んでいる行を開く
           </button>
         )}
@@ -156,7 +156,7 @@ function NodeDetail({ model, node }: { model: FilesModel; node: FileNode }) {
         <div className={m.secHead}>
           使用箇所 <span className={m.n}>{node.places} か所</span>
         </div>
-        {live.length > 0 && <div className={m.hint}>選ぶとコードの行を示します。ダブルクリックするとデザイン編集で開きます</div>}
+        {live.length > 0 && <div className={m.hint}>選ぶとコードの行を示します。ダブルクリックすると「ページを作る」で開きます</div>}
         {[...byFile].map(([file, rs]) => (
           <div key={file} className={x.useGroup}>
             <div className={x.useHead}>
@@ -236,7 +236,7 @@ function CodeLines({ src, hot, marks }: { src: string; hot: [number, number] | n
           <span>{r.t}</span>
         </div>
       ))}
-      {lines.length > max && <div style={{ padding: '2px 54px', color: 'var(--s-text3)' }}>…（ほか {lines.length - max} 行。デザイン編集で開くと全体を見られます）</div>}
+      {lines.length > max && <div style={{ padding: '2px 54px', color: 'var(--s-text3)' }}>…（ほか {lines.length - max} 行。「ページを作る」で開くと全体を見られます）</div>}
     </pre>
   );
 }
@@ -290,8 +290,8 @@ export function FilesCode({ model }: { model: FilesModel }) {
           {tabs}
           <b className={f.mono}>{node.path}</b>
           <span className={f.grow}>{hot ? `${refLabel(picked!)}：${picked!.ref.line} 行` : `${node.refsOut.length} か所でほかのファイルを読んでいます（左の青い印）`}</span>
-          <button type="button" className={s.btn} onClick={() => openInEditor(node.path, hot?.[0])} title="デザイン編集で開く（E）">
-            デザイン編集で開く
+          <button type="button" className={s.btn} onClick={() => openInEditor(node.path, hot?.[0])} title="「ページを作る」で開く（E）">
+            「ページを作る」で開く
           </button>
           {close}
         </div>
@@ -310,8 +310,8 @@ export function FilesCode({ model }: { model: FilesModel }) {
             {file} : {use.ref.line}
           </b>
           <span className={f.grow}>{use.type === 'ref' ? `${use.ref.label}　${use.ref.text}` : use.ref.snippet}</span>
-          <button type="button" className={s.btn} onClick={() => openInEditor(file, use.ref.start)} title="デザイン編集でこの行を開く（E）">
-            デザイン編集で開く
+          <button type="button" className={s.btn} onClick={() => openInEditor(file, use.ref.start)} title="「ページを作る」でこの行を開く（E）">
+            「ページを作る」で開く
           </button>
           {close}
         </div>

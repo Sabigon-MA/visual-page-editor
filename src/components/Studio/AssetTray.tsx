@@ -86,12 +86,12 @@ export function AssetTray() {
   };
 
   return (
-    <section className={t.tray} style={{ height }} aria-label="素材トレイ">
+    <section className={t.tray} style={{ height }} aria-label="画像置き場">
       <div className={t.resizer} onPointerDown={startResize} title="ドラッグで高さを変える" />
       <div className={t.head}>
-        <b>素材</b>
+        <b>画像</b>
         <span className={t.count}>{assets.length}</span>
-        <input className={t.search} value={q} onChange={(e) => setQ(e.target.value)} placeholder="名前で探す" aria-label="素材を名前で探す" />
+        <input className={t.search} value={q} onChange={(e) => setQ(e.target.value)} placeholder="名前で探す" aria-label="画像を名前で探す" />
         <select className={t.select} value={kind} onChange={(e) => setKind(e.target.value as KindFilter)} aria-label="種類で絞り込む">
           {(Object.keys(KIND_LABEL) as KindFilter[]).map((k) => (
             <option key={k} value={k}>
@@ -114,13 +114,13 @@ export function AssetTray() {
           </button>
         )}
         <span className={t.spacer} />
-        <button type="button" className={t.btn} onClick={pick} title="パソコンから画像を素材に追加する（まとめて選べます。ページには置きません）">
+        <button type="button" className={t.btn} onClick={pick} title="パソコンから画像を画像に追加する（まとめて選べます。ページには置きません）">
           ＋ 追加
         </button>
         <button type="button" className={t.btn} aria-pressed={pin} onClick={() => st().setLayout({ trayPin: !pin })} title={pin ? 'ピン留め中：置いたあとも開いたまま（続けて置けます）' : 'ピン留めすると、置いたあとも開いたままになります'}>
           {pin ? '固定中' : '固定'}
         </button>
-        <button type="button" className={t.close} onClick={() => st().setLayout({ trayOpen: false })} aria-label="素材トレイを閉じる" title="閉じる（選択とコードの位置はそのまま）">
+        <button type="button" className={t.close} onClick={() => st().setLayout({ trayOpen: false })} aria-label="画像置き場を閉じる" title="閉じる（選択とコードの位置はそのまま）">
           ×
         </button>
       </div>
@@ -144,7 +144,7 @@ export function AssetTray() {
         >
           {rows.length === 0 && (
             <p className={t.empty}>
-              {assets.length ? '条件に合う素材はありません。' : '素材はまだありません。「＋ 追加」か、画像ファイルをここへドラッグすると、ページに置かずに素材だけ登録できます。'}
+              {assets.length ? '条件に合う画像はありません。' : '画像はまだありません。「＋ 追加」か、画像ファイルをここへドラッグすると、ページに置かずに画像だけ登録できます。'}
             </p>
           )}
           {rows.map(({ a, status, uses, bad }) => (
@@ -163,7 +163,7 @@ export function AssetTray() {
               }}
               onClick={() => st().set({ trayAsset: a })}
               onDoubleClick={() => !bad && void placeAsset(a)}
-              title={bad ? `${a}\nデータが壊れています。クリックして直し方を見る` : `${a}\nクリックで詳しく見る・ダブルクリックで選んでいる要素の後ろに置く・キャンバスへドラッグして置く（画像の上なら差し替え、Shift で背景）`}
+              title={bad ? `${a}\nデータが壊れています。クリックして直し方を見る` : `${a}\nクリックで詳しく見る・ダブルクリックで選んでいるものの後ろに置く・キャンバスへドラッグして置く（画像の上なら差し替え、Shift で背景）`}
             >
               <span className={t.thumb}>{bad ? <span className={t.thumbBroken}>表示できません</span> : <img src={project.assets[a]} alt="" draggable={false} />}</span>
               <span className={t.name}>{a.split('/').pop()}</span>
@@ -208,7 +208,7 @@ function Detail({ asset, onReady }: { asset: string; onReady(): void }) {
   }
 
   return (
-    <aside className={t.detail} aria-label="素材の詳しい情報">
+    <aside className={t.detail} aria-label="画像の詳しい情報">
       <div className={t.info}>
         {problem ? <span className={`${t.preview} ${t.thumbBroken}`}>表示できません</span> : <img className={t.preview} src={data} alt="" />}
         <div className={t.meta}>
@@ -234,26 +234,26 @@ function Detail({ asset, onReady }: { asset: string; onReady(): void }) {
       )}
       <div className={t.actions}>
         {problem && (
-          <button type="button" className={t.primary} onClick={() => void refillAsset(asset)} title={`パソコンから ${formatOf(asset)} の画像を選んで、この素材の中身を入れ替える`}>
+          <button type="button" className={t.primary} onClick={() => void refillAsset(asset)} title={`パソコンから ${formatOf(asset)} の画像を選んで、この画像の中身を入れ替える`}>
             画像を選び直す
           </button>
         )}
-        {!problem && <button type="button" className={t.primary} onClick={() => void placeAsset(asset)} disabled={!project.files[page]} title="選んでいる要素の後ろに、この素材を置く（何も選んでいなければページの最後）">
+        {!problem && <button type="button" className={t.primary} onClick={() => void placeAsset(asset)} disabled={!project.files[page]} title="選んでいるものの後ろに、この画像を置く（何も選んでいなければページの最後）">
           ページに置く
         </button>}
         {!problem && selImg && selSrc !== asset && (
-          <button type="button" className={t.btn} onClick={() => void replaceHere(selImg.path, asset)} title="選んでいる画像（この箇所だけ）をこの素材に替える。ほかの場所と元のファイルはそのまま">
+          <button type="button" className={t.btn} onClick={() => void replaceHere(selImg.path, asset)} title="選んでいる画像（この箇所だけ）をこの画像に替える。ほかの場所と元のファイルはそのまま">
             選んでいる画像を替える
           </button>
         )}
         <button type="button" className={t.btn} onClick={() => void renameAsset(asset)}>
           名前を変える
         </button>
-        <button type="button" className={t.danger} onClick={() => void deleteAsset(asset)} title="素材（ファイル）そのものを削除する。ページの画像を消すときは、ページで画像を選んで削除します">
-          素材を削除
+        <button type="button" className={t.danger} onClick={() => void deleteAsset(asset)} title="画像（ファイル）そのものを削除する。ページの画像を消すときは、ページで画像を選んで削除します">
+          画像を削除
         </button>
       </div>
-      <p className={t.note}>素材（ファイル）は1つのまま、置いた場所ごとに説明（alt）と見え方（切り抜き・角丸など）を別々に設定できます。場所を選ぶと、その画像を編集できます。</p>
+      <p className={t.note}>画像（ファイル）は1つのまま、置いた場所ごとに説明（alt）と見え方（切り抜き・角丸など）を別々に設定できます。場所を選ぶと、その画像を編集できます。</p>
       <div className={t.places}>
         <div className={t.placesTitle}>置いた場所</div>
         {refs.length === 0 && <p className={t.muted}>{status === 'history' ? '今は使っていません（元に戻すと使われる場所があります）。' : status === 'retired' ? `名前を変える前の古い名前です（新しい名前：${project.meta.retiredAssets?.[asset] ?? ''}）。書き出しには入らず、不要になれば開き直したときに整理します。` : unknown.length ? '確かに使っている場所は見つかりませんでした。' : 'どのページにも置いていません。'}</p>}
@@ -298,7 +298,7 @@ function Place({ refs }: { refs: AssetRef[] }) {
   }
   return (
     <div className={t.placeRow}>
-      <button type="button" className={t.place} aria-current={here || undefined} onClick={() => goToRef(r)} title={isHtml(r.file) ? 'この場所の要素を選ぶ（コードを開いていれば、その位置も見せます）' : 'コードを開いていれば、その位置を見せます'}>
+      <button type="button" className={t.place} aria-current={here || undefined} onClick={() => goToRef(r)} title={isHtml(r.file) ? 'この場所のものを選ぶ（コードを開いていれば、その位置も見せます）' : 'コードを開いていれば、その位置を見せます'}>
         <span className={t.mono}>{what}</span>
         {detail && <span className={t.muted}>{detail}</span>}
       </button>
@@ -324,8 +324,8 @@ function BrokenList({ refs, assets }: { refs: AssetRef[]; assets: string[] }) {
                 {refPlace(r)} {r.label}
               </span>
             </button>
-            <button type="button" className={t.btn} onClick={() => setChoosing(choosing === key ? null : key)} disabled={!assets.length} title={assets.length ? '素材から選んで、この場所の画像を指定し直す' : '素材がありません。先に「＋ 追加」で登録してください'}>
-              素材を指定
+            <button type="button" className={t.btn} onClick={() => setChoosing(choosing === key ? null : key)} disabled={!assets.length} title={assets.length ? '画像から選んで、この場所の画像を指定し直す' : '画像がありません。先に「＋ 追加」で登録してください'}>
+              画像を指定
             </button>
             {choosing === key && (
               <div className={t.chooser}>

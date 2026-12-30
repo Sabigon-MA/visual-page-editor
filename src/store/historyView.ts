@@ -129,7 +129,7 @@ export const useHistoryView = create<HistoryViewState>()((set, get) => ({
     const fresh = s.projectId !== projectId;
     set({ projectId, status: 'loading', reason: '', ...(fresh ? { head: null, stale: null, staleId: null, sel: WORK, q: '', looking: null, dialog: false, branchFrom: null, exportOpen: false, saving: false, folded: {}, ...CLOSED } : {}) });
     if (!hashAvailable()) {
-      set({ status: 'unavailable', reason: 'このブラウザー（または開き方）では、保存地点を使えません。https で開くか、デスクトップ版を使ってください。編集と自動保存はこれまでどおり使えます' });
+      set({ status: 'unavailable', reason: 'このブラウザー（または開き方）では、記録を使えません。https で開くか、デスクトップ版を使ってください。編集と自動保存はこれまでどおり使えます' });
       return;
     }
     try {

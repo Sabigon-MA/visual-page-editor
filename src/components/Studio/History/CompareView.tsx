@@ -57,7 +57,7 @@ function useSide(projectId: string, head: HistoryHead, ref: string, scope: strin
     if (ref === WORK) {
       if (!project) return { ok: false, ref, reason: '制作物が開かれていません' };
       const pl = head.plans.find((p) => p.id === head.editingPlanId)!;
-      return { ok: true, ref, kind: 'work', planId: pl.id, title: 'いまの作業', meta: `${pl.name}・編集中・自動保存`, project, keys: project.assets, url: assetUrlFor(project.assets, editScope(project.id)), missing: [], damaged: [], stamp: project.meta.updatedAt };
+      return { ok: true, ref, kind: 'work', planId: pl.id, title: pl.name, meta: 'いまの作業（編集中）', project, keys: project.assets, url: assetUrlFor(project.assets, editScope(project.id)), missing: [], damaged: [], stamp: project.meta.updatedAt };
     }
     if (!point && !plan) return { ok: false, ref, reason: '比べるものが見つかりません（ほかの画面で変わった可能性があります）' };
     if (!view) return null;
@@ -68,9 +68,9 @@ function useSide(projectId: string, head: HistoryHead, ref: string, scope: strin
     const url = scopedAssetUrl(view.state, scope);
     if (point) {
       const pl = head.plans.find((p) => p.id === point.planId);
-      return { ok: true, ref, kind: 'point', planId: point.planId, title: point.name, meta: `${pl?.name ?? ''}・${shortDate(point.createdAt)}${point.kind === 'backup' ? '・退避' : ''}`, project: view.project, keys, url, missing: view.missing, damaged: view.damaged, point };
+      return { ok: true, ref, kind: 'point', planId: point.planId, title: point.name, meta: `${pl?.name ?? ''}・${shortDate(point.createdAt)}${point.kind === 'backup' ? '・戻す前の記録' : ''}`, project: view.project, keys, url, missing: view.missing, damaged: view.damaged, point };
     }
-    return { ok: true, ref, kind: 'plan', planId: plan!.id, title: 'いまの作業', meta: `${plan!.name}・自動保存`, project: view.project, keys, url, missing: view.missing, damaged: view.damaged, workUpdatedAt: plan!.workUpdatedAt };
+    return { ok: true, ref, kind: 'plan', planId: plan!.id, title: plan!.name, meta: 'いまの作業', project: view.project, keys, url, missing: view.missing, damaged: view.damaged, workUpdatedAt: plan!.workUpdatedAt };
   }, [ref, project, head, view, point, plan, scope]);
 }
 
@@ -164,7 +164,7 @@ export function CompareView({ projectId, head }: { projectId: string; head: Hist
   );
   const step = useCallback(
     (d: 1 | -1) => {
-      if (!result?.changes.length) return toast('このページには変わった所がありません。ほかのページやファイルを選んでください');
+      if (!result?.changes.length) return toast.info('このページには変わった所がありません。ほかのページやファイルを選んでください');
       const i = result.changes.findIndex((c) => c.n === ch);
       const next = i < 0 ? (d > 0 ? 0 : result.changes.length - 1) : (i + d + result.changes.length) % result.changes.length;
       select(result.changes[next].n, 'step');
@@ -215,7 +215,7 @@ export function CompareView({ projectId, head }: { projectId: string; head: Hist
   const codeHeight = Math.round(Math.max(120, Math.min(maxCode, codeH ?? H * 0.36)));
   const swap = () => {
     hv().set({ cmp: { ...cmp, a: cmp.b, b: cmp.a } });
-    toast('A と B を入れ替えました');
+    toast.ok('A と B を入れ替えました');
   };
   const setRef = (side: 'a' | 'b', ref: string) => hv().set({ cmp: { ...cmp, [side]: ref } });
   const chosen = result?.changes.find((c) => c.n === ch) ?? null;
@@ -286,7 +286,7 @@ export function CompareView({ projectId, head }: { projectId: string; head: Hist
                       saveCompareMode(null);
                       decided.current = null;
                       setAutoMode(autoCompareMode(centerRef.current?.clientWidth ?? centerSize.w, DEVICE_WIDTH[device]));
-                      toast('並べ方の記憶を消しました。画面の幅に合わせて選びます');
+                      toast.ok('並べ方の記憶を消しました。画面の幅に合わせて選びます');
                     }}
                   >
                     自動に戻す
@@ -389,7 +389,7 @@ export function CompareView({ projectId, head }: { projectId: string; head: Hist
               if (hh?.changes.length) select(hh.changes[0], 'code', { file: f, hunk: i });
               else {
                 setHunk(i);
-                toast('この行の違いは、このページの見た目には出ません');
+                toast.info('この行の違いは、このページの見た目には出ません');
               }
             }} onStep={step} />
           </>
@@ -508,16 +508,16 @@ export function AdoptButtons({ head, data, side, compact }: { head: HistoryHead;
     );
   return (
     <span style={{ position: 'relative' }}>
-      <button type="button" className={s.btn} aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen(!open)} onBlur={(e) => !e.currentTarget.parentElement?.contains(e.relatedTarget as Node) && setOpen(false)} title="この地点から別案を作る／新しい案を作ってメインにする">
-        <Icon path={HICON.branch} size={13} /> この地点を使う ▾
+      <button type="button" className={s.btn} aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen(!open)} onBlur={(e) => !e.currentTarget.parentElement?.contains(e.relatedTarget as Node) && setOpen(false)} title="この記録から別案を作る／新しい案を作ってメインにする">
+        <Icon path={HICON.branch} size={13} /> この記録を使う ▾
       </button>
       {open && (
         <div className={`${s.menu} ${h.useMenu}`} role="menu">
           <button type="button" role="menuitem" onClick={() => (setOpen(false), branch())}>
-            <Icon path={HICON.branch} size={13} /> この地点から別案を作る…
+            <Icon path={HICON.branch} size={13} /> この記録から別案を作る…
           </button>
           <button type="button" role="menuitem" onClick={() => (setOpen(false), newMain())}>
-            <Icon path={HICON.star} size={13} /> この地点から新しい案を作ってメインにする…
+            <Icon path={HICON.star} size={13} /> この記録から新しい案を作ってメインにする…
           </button>
         </div>
       )}
@@ -1033,7 +1033,7 @@ function PickDialog({ head, side, cur, other, onPick, onClose }: { head: History
         }}
       >
         <h2>比べるもの {L} を選ぶ</h2>
-        <p className={h.dialogLead}>いまの作業と保存地点から選べます。比べても制作物は変わりません。</p>
+        <p className={h.dialogLead}>いまの作業と記録から選べます。比べても制作物は変わりません。</p>
         <label className={m.field}>
           <input type="search" value={q} onChange={(e) => (setQ(e.target.value), setAt(-1))} placeholder="名前・メモ・案の名前で探す" aria-label="探す" autoFocus />
         </label>
@@ -1054,8 +1054,8 @@ function PickDialog({ head, side, cur, other, onPick, onClose }: { head: History
               [
                 ['all', 'すべて'],
                 ['work', 'いまの作業'],
-                ['point', '保存地点'],
-                ['backup', '復元前の退避'],
+                ['point', '記録'],
+                ['backup', '戻す前の記録'],
               ] as const
             ).map(([k, n]) => (
               <button key={k} type="button" aria-pressed={fk === k} onClick={() => (setFk(k), setAt(-1))}>
@@ -1094,7 +1094,7 @@ function PickDialog({ head, side, cur, other, onPick, onClose }: { head: History
                       </span>
                     </span>
                     <span>
-                      {isCur ? <span className={`${h.tag} ${h.editing}`}>いまの {L}</span> : isOther ? <span className={`${h.tag} ${h.ro}`}>{O} で表示中</span> : it.point?.kind === 'backup' ? <span className={`${h.tag} ${h.ro}`}>退避</span> : null}
+                      {isCur ? <span className={`${h.tag} ${h.editing}`}>いまの {L}</span> : isOther ? <span className={`${h.tag} ${h.ro}`}>{O} で表示中</span> : it.point?.kind === 'backup' ? <span className={`${h.tag} ${h.ro}`}>戻す前の記録</span> : null}
                     </span>
                   </button>
                 );

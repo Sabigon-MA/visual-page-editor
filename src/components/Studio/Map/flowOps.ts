@@ -69,7 +69,7 @@ async function leaveDraft(model: FlowModel, linkId: string | null, what: string)
 export async function selectLink(model: FlowModel, linkId: string | null, opts: { mode?: FlowMode; reveal?: boolean } = {}): Promise<boolean> {
   const cur = fv().sel;
   if (cur !== linkId && linkId !== null && !(await leaveDraft(model, cur, '別のリンクに移る'))) return false;
-  if (cur && linkId === null && dirtyDraft(model, cur)) toast('href の下書きは残しています（まだ HTML には書いていません）。「● 未確定」の印のリンクを選ぶと続けられます');
+  if (cur && linkId === null && dirtyDraft(model, cur)) toast.info('href の下書きは残しています（まだ HTML には書いていません）。「● 未確定」の印のリンクを選ぶと続けられます');
   const l = linkId ? model.byId.get(linkId) : null;
   fv().patch({ sel: linkId, page: l ? l.file : fv().page, ...(opts.mode ? { mode: opts.mode } : {}) });
   if (l && opts.reveal) revealPage(l.file);
@@ -90,18 +90,18 @@ function writeLink(model: FlowModel, item: LinkItem, href: string | null, label:
   const s = st();
   if (!s.project) return false;
   if (!item.editable) {
-    toast('このリンクは JavaScript などで動くため、ページのつながりでは書き換えません。デザイン編集のコードで直してください');
+    toast.warn('このリンクは JavaScript などで動くため、ページのつながりでは書き換えません。「ページを作る」のコードで直してください');
     return false;
   }
   const err = blockedBy(s, item.file);
   if (err) {
-    toast(`${item.file} のコードにエラーがあるため、書き換えません（${err.message}）。コードを直すと続けられます`);
+    toast.warn(`${item.file} のコードにエラーがあるため、書き換えません（${err.message}）。コードを直すと続けられます`);
     return false;
   }
   const src = s.project.files[item.file];
   const node = src === undefined ? null : locate(src, targetOf(item), docOf);
   if (!node) {
-    toast('このリンクは HTML が変わったため、確かに同じものか分かりません。書き換えずにおきました。もう一度選んでください');
+    toast.warn('このリンクは HTML が変わったため、確かに同じものか分かりません。書き換えずにおきました。もう一度選んでください');
     return false;
   }
   const out = writeHref(src, node, href);
@@ -110,14 +110,14 @@ function writeLink(model: FlowModel, item: LinkItem, href: string | null, label:
   const mine = model.tentOf.get(item.id);
   const needMap = !!tent || !!mine;
   if (needMap && model.base.readOnly && tent) {
-    toast('サイト構成の情報が読めないため、仮接続は変えられません');
+    toast.warn('「サイト全体」の情報が読めないため、仮接続は変えられません');
     return false;
   }
   // href を付けたら、そのリンクの仮接続は外す（実際の行き先が決まったため）
   const fixTent = (list: MapTentative[]) => (tent ? tent(list) : href !== null && mine ? list.filter((t) => !sameSrc(mine, t)) : list);
   s.applyFiles({ [item.file]: out }, { origin: 'map', label, ...(needMap && !model.base.readOnly ? { map: (m) => ({ ...m, tentative: fixTent(m.tentative) }), mapBase: model.base.map } : {}) });
   fv().setDraft(null, item.id);
-  toast(`${label}`, undoAction());
+  toast.ok(`${label}`, undoAction());
   return true;
 }
 
@@ -128,38 +128,38 @@ export async function connect(model: FlowModel, item: LinkItem, dest: Dest): Pro
   if (dest.kind === 'page') {
     const href = nextHref(item, dest.file, dest.hash);
     if (href === item.href) {
-      toast('すでにこの行き先です');
+      toast.info('すでにこの行き先です');
       return false;
     }
     return writeLink(model, item, href, `リンクの接続：「${short(item.text)}」→ ${dest.file}${dest.hash ? `#${dest.hash}` : ''}`);
   }
   // 構想への仮接続（HTML には書かない）
   if (model.base.readOnly) {
-    toast('サイト構成の情報が読めないため、仮接続は作れません');
+    toast.warn('「サイト全体」の情報が読めないため、仮接続は作れません');
     return false;
   }
   const name = model.base.byKey.get(dest.key)?.name ?? '構想';
   const next: MapTentative = { from: item.file, to: dest.key, src: { text: item.text, nth: 0 } };
   const add = (list: MapTentative[]) => [...list.filter((t) => !sameSrc(next, t)), next];
   if (!item.editable) {
-    toast('このリンクは JavaScript などで動くため、ページのつながりでは書き換えません。デザイン編集のコードで直してください');
+    toast.warn('このリンクは JavaScript などで動くため、ページのつながりでは書き換えません。「ページを作る」のコードで直してください');
     return false;
   }
   if (ambiguous(model, item)) {
-    toast(`このページには「${short(item.text)}」という文字のリンクが複数あり、仮接続のリンク元を見分けられません。文字を変えるか、実際のページにつないでください`);
+    toast.warn(`このページには「${short(item.text)}」という文字のリンクが複数あり、仮接続のリンク元を見分けられません。文字を変えるか、実際のページにつないでください`);
     return false;
   }
   if (item.href !== null) {
     const ok = await confirmDialog({
       title: '今の行き先を外して、構想へ仮接続しますか',
-      message: `「${item.text}」の今の行き先（href="${item.href}"）を HTML から外し、構想ページ「${name}」へ仮につなぎます。\n仮接続はサイト構成の中だけの情報で、書き出したサイトでは行き先のないリンクになります。元に戻すで戻せます。`,
+      message: `「${item.text}」の今の行き先（href="${item.href}"）を HTML から外し、構想ページ「${name}」へ仮につなぎます。\n仮接続は「サイト全体」の中だけの情報で、書き出したサイトでは行き先のないリンクになります。元に戻すで戻せます。`,
       ok: '外して仮接続する',
     });
     if (!ok) return false;
     return writeLink(model, item, null, `構想への仮接続：「${short(item.text)}」→ ${name}`, add);
   }
   const label = `構想への仮接続：「${short(item.text)}」→ ${name}`;
-  if (commitMap(model.base, (m) => ({ ...m, tentative: add(m.tentative) }), label)) toast(`${label}（HTML は変わっていません）`, undoAction());
+  if (commitMap(model.base, (m) => ({ ...m, tentative: add(m.tentative) }), label)) toast.ok(`${label}（HTML は変わっていません）`, undoAction());
   return true;
 }
 
@@ -169,7 +169,7 @@ export async function disconnect(model: FlowModel, item: LinkItem): Promise<bool
   const tent = model.tentOf.get(item.id);
   if (item.href === null) {
     if (!tent) {
-      toast('このリンクには、まだ行き先がありません');
+      toast.info('このリンクには、まだ行き先がありません');
       return false;
     }
     return removeTent(model, tent);
@@ -180,7 +180,7 @@ export async function disconnect(model: FlowModel, item: LinkItem): Promise<bool
 export function removeTent(model: FlowModel, t: MapTentative): boolean {
   const label = '構想への仮接続を外す';
   if (commitMap(model.base, (m) => ({ ...m, tentative: m.tentative.filter((x) => x !== t && !(x.from === t.from && x.to === t.to && x.src?.text === t.src?.text && x.src?.nth === t.src?.nth)) }), label)) {
-    toast(`${label}（HTML は変わっていません）`, undoAction());
+    toast.ok(`${label}（HTML は変わっていません）`, undoAction());
     return true;
   }
   return false;
@@ -192,12 +192,12 @@ export function applyDraft(model: FlowModel, linkId: string): boolean {
   const item = model.byId.get(linkId);
   if (!d || !item) return false;
   if (staleDraft(model, linkId)) {
-    toast('この下書きは古くなっています（あとでこのページの HTML が変わりました）。新しいコードを上書きしないよう、適用しません');
+    toast.warn('この下書きは古くなっています（あとでこのページの HTML が変わりました）。新しいコードを上書きしないよう、適用しません');
     return false;
   }
   const v = d.value.trim();
   if (!v) {
-    toast('href が空です。行き先を外すときは「つなぎ先を外す」を使います');
+    toast.info('href が空です。行き先を外すときは「つなぎ先を外す」を使います');
     return false;
   }
   if (v === item.href) {

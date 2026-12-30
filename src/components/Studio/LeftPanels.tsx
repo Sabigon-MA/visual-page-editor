@@ -1,7 +1,6 @@
-// 左のパネル（IA-04：ページ・要素・構造・ファイル）。アイコンの列から開き、もう一度押すと閉じる
+// 左のパネル（IA-04。UX-03 で「部品を足す・ページ・中身の一覧・ファイル・サイトの色」）。アイコンの列から開き、もう一度押すと閉じる
 import { useState } from 'react';
 import { insertDecl, setDeclValue } from '../../doc/css';
-import { SNIPPET_GROUPS, SNIPPETS } from '../../doc/snippets';
 import { fileList, isCss, isHtml, pageLabel, pageList } from '../../doc/types';
 import { sheetOf, useStudio, type LeftPanel } from '../../store/studio';
 import { Icon } from '../common/Fields';
@@ -9,29 +8,31 @@ import { ICONS } from '../Shell/icons';
 import { addFile, addPage, deleteFile, deletePage, duplicatePage, renamePage } from './actions';
 import { useFrame } from './bridge';
 import { LayerTree } from './LayerTree';
-import { startSnippetDrag } from './StudioCanvas';
+import { AddPanel } from './Add/AddPanel';
 import { themeVars } from './StyleTrace';
+import { colorName, PANEL_LEAD, RAIL_WORD, TERM } from './words';
 import s from './Studio.module.css';
 
 export const RAIL: { id: LeftPanel; label: string; icon: string }[] = [
-  { id: 'add', label: '要素追加', icon: ICONS.plus },
-  { id: 'pages', label: 'ページ', icon: ICONS.pages },
-  { id: 'layers', label: 'レイヤー', icon: ICONS.layers },
-  { id: 'files', label: 'ファイル', icon: ICONS.open },
-  { id: 'theme', label: 'テーマ', icon: ICONS.palette },
+  { id: 'add', label: RAIL_WORD.add.label, icon: ICONS.plus },
+  { id: 'pages', label: RAIL_WORD.pages.label, icon: ICONS.pages },
+  { id: 'layers', label: RAIL_WORD.layers.label, icon: ICONS.layers },
+  { id: 'files', label: RAIL_WORD.files.label, icon: ICONS.open },
+  { id: 'theme', label: RAIL_WORD.theme.label, icon: ICONS.palette },
 ];
 
 export function LeftPanelView({ panel }: { panel: LeftPanel }) {
   const close = () => useStudio.getState().setLayout({ leftPanel: null });
   const title = RAIL.find((r) => r.id === panel)!.label;
   return (
-    <aside className={s.left} aria-label={title}>
+    <aside className={s.left} aria-label={title} data-zone="left">
       <div className={s.panelHead}>
         {title}
-        <button type="button" className={s.iconBtn} onClick={close} aria-label="パネルを閉じる" title="閉じる">
+        <button type="button" className={s.iconBtn} onClick={close} aria-label="パネルを閉じる" title="閉じる：左のパネルを閉じて、キャンバスを広くします">
           ×
         </button>
       </div>
+      {panel !== 'add' && <p className={s.panelLead}>{PANEL_LEAD[panel]}</p>}
       {panel === 'add' && <AddPanel />}
       {panel === 'pages' && <PagesPanel />}
       {panel === 'layers' && <LayersPanel />}
@@ -50,37 +51,6 @@ function SearchBox({ value, onChange, placeholder }: { value: string; onChange(v
   );
 }
 
-function AddPanel() {
-  const [q, setQ] = useState('');
-  const list = SNIPPETS.filter((x) => !q || x.name.includes(q) || x.hint.toLowerCase().includes(q.toLowerCase()));
-  return (
-    <>
-      <SearchBox value={q} onChange={setQ} placeholder="部品を探す" />
-      <div className={s.panelBody}>
-        <p className={s.addNote}>クリックで選んでいる要素の後ろに、ドラッグで好きな場所に追加します。「画像」は、置く場所を決めたあとにパソコンから画像を選びます。</p>
-        {SNIPPET_GROUPS.map((g) => {
-          const items = list.filter((x) => x.group === g.id);
-          if (!items.length) return null;
-          return (
-            <div key={g.id}>
-              <div className={s.groupTitle}>{g.name}</div>
-              <div className={s.addGrid}>
-                {items.map((sn) => (
-                  <button key={sn.id} type="button" className={s.addItem} onPointerDown={(e) => e.button === 0 && startSnippetDrag(sn, e.nativeEvent)} title={`${sn.name}（${sn.hint}）`}>
-                    <span>{sn.name}</span>
-                    <small>{sn.hint}</small>
-                  </button>
-                ))}
-              </div>
-            </div>
-          );
-        })}
-        <p className={s.addNote} style={{ marginTop: 14 }}>画像ファイルをキャンバスへ直接ドラッグする・コピーして貼り付ける（Ctrl + V）ことでも追加できます。画像の上に落とすと差し替え、Shift を押しながら落とすと背景になります。</p>
-      </div>
-    </>
-  );
-}
-
 function PagesPanel() {
   const project = useStudio((st) => st.project)!;
   const page = useStudio((st) => st.page);
@@ -88,28 +58,28 @@ function PagesPanel() {
   return (
     <div className={s.panelBody}>
       {pages.map((p, n) => (
-        <div key={p} className={s.listItem} role="button" tabIndex={0} aria-selected={p === page} onClick={() => useStudio.getState().setPage(p)} onKeyDown={(e) => e.key === 'Enter' && useStudio.getState().setPage(p)} onDoubleClick={() => renamePage(p)}>
+        <div key={p} className={`${s.listItem} ${s.pageRow}`} role="button" tabIndex={0} aria-selected={p === page} onClick={() => useStudio.getState().setPage(p)} onKeyDown={(e) => e.key === 'Enter' && useStudio.getState().setPage(p)} onDoubleClick={() => renamePage(p)}>
           <Icon path={ICONS.pages} size={14} />
-          <span>
+          <span className={s.pageText}>
             {pageLabel(project, p)}
             {n === 0 && <span className={s.hint}>（最初のページ）</span>}
+            <span className={s.sub}>{p}</span>
           </span>
           <span className={s.rowActions}>
-            <button type="button" className={s.miniBtn} onClick={(e) => { e.stopPropagation(); duplicatePage(p); }} title="複製">
+            <button type="button" className={s.miniBtn} onClick={(e) => { e.stopPropagation(); duplicatePage(p); }} title="複製：このページと同じページを、もう1つ作ります">
               複製
             </button>
             {p !== 'index.html' && (
-              <button type="button" className={s.miniBtn} onClick={(e) => { e.stopPropagation(); renamePage(p); }} title="ファイル名を変える">
-                名前
+              <button type="button" className={s.miniBtn} onClick={(e) => { e.stopPropagation(); renamePage(p); }} title="ファイル名：ページのファイル名（about.html など）を変えます。このページへのリンクも、合わせて直します">
+                ファイル名
               </button>
             )}
             {pages.length > 1 && (
-              <button type="button" className={s.miniBtn} onClick={(e) => { e.stopPropagation(); deletePage(p); }} title="削除">
+              <button type="button" className={s.miniBtn} onClick={(e) => { e.stopPropagation(); deletePage(p); }} title="削除：このページを消します。消す前に確かめます">
                 削除
               </button>
             )}
           </span>
-          <span className={s.sub}>{p}</span>
         </div>
       ))}
       <button type="button" className={s.btn} style={{ margin: '10px 4px', width: 'calc(100% - 8px)', justifyContent: 'center' }} onClick={() => void addPage()}>
@@ -123,7 +93,7 @@ function LayersPanel() {
   const [q, setQ] = useState('');
   return (
     <>
-      <SearchBox value={q} onChange={setQ} placeholder="検索（要素名・クラス名・文字）" />
+      <SearchBox value={q} onChange={setQ} placeholder="名前や文字で探す" />
       <div className={s.panelBody}>
         <LayerTree query={q} />
       </div>
@@ -131,7 +101,7 @@ function LayersPanel() {
   );
 }
 
-// 素材トレイを開いて、その素材の詳しい情報を見せる
+// 画像置き場を開いて、その画像の詳しい情報を見せる
 function showAsset(asset: string) {
   const st = useStudio.getState();
   st.set({ trayAsset: asset });
@@ -168,9 +138,9 @@ function FilesPanel() {
       })}
       {Object.keys(project.assets).length > 0 && (
         <>
-          <div className={s.groupTitle}>素材</div>
+          <div className={s.groupTitle}>{TERM.tray}の画像</div>
           {Object.keys(project.assets).sort().map((f) => (
-            <div key={f} className={s.listItem} role="button" tabIndex={0} title="素材トレイで、使っている場所などを見る" onClick={() => showAsset(f)} onKeyDown={(e) => e.key === 'Enter' && showAsset(f)}>
+            <div key={f} className={s.listItem} role="button" tabIndex={0} title={`${TERM.tray}で、使っている場所などを見る`} onClick={() => showAsset(f)} onKeyDown={(e) => e.key === 'Enter' && showAsset(f)}>
               <Icon path={ICONS.image} size={13} />
               <span className={s.mono}>{f}</span>
             </div>
@@ -209,21 +179,20 @@ function ThemePanel() {
   };
   return (
     <div className={s.panelBody}>
-      <p className={s.addNote}>テーマの色（:root の変数）です。変えると、その色を使っている所がまとめて変わります。</p>
       {vars.map((v) => (
         <div key={`${v.file}${v.name}`} className={s.swatchRow}>
-          <label className={s.swatch} style={{ background: v.value }} title="色を選ぶ">
+          <label className={s.swatch} style={{ background: v.value }} title={`${colorName(v.name)}：押すと、色を選べます`}>
             <input type="color" value={/^#[0-9a-f]{6}$/i.test(v.value) ? v.value : '#000000'} onChange={(e) => setVar(v.file, v.name, e.target.value, `theme:${v.name}`)} />
           </label>
           <div>
-            <div className={s.mono}>{v.name}</div>
-            <div className={s.hint}>
-              {v.value} · {v.file}
+            <div>{colorName(v.name)}</div>
+            <div className={`${s.hint} ${s.mono}`}>
+              {v.name} · {v.value}
             </div>
           </div>
         </div>
       ))}
-      {!vars.length && <p className={s.empty}>このページの CSS には、色の変数がありません。</p>}
+      {!vars.length && <p className={s.empty}>このページには、まとめて変えられる色がまだありません。下の「＋ 色を追加」で足せます。</p>}
       <button type="button" className={s.btn} style={{ margin: '10px 4px', width: 'calc(100% - 8px)', justifyContent: 'center' }} onClick={addVar}>
         ＋ 色を追加
       </button>

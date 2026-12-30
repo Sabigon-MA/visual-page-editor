@@ -26,11 +26,11 @@ export function savePointBlocked(): string | null {
   const s = st();
   const h = hv();
   if (!s.project) return '制作物が開かれていません';
-  if (!hashAvailable()) return 'このブラウザー（または開き方）では、保存地点を使えません。https で開くか、デスクトップ版を使ってください';
+  if (!hashAvailable()) return 'このブラウザー（または開き方）では、記録を使えません。https で開くか、デスクトップ版を使ってください';
   if (h.status === 'future' || h.status === 'broken' || h.status === 'error' || h.status === 'unavailable') return h.reason;
-  if (h.saving) return '地点を保存しています。終わるまでお待ちください';
+  if (h.saving) return '状態を記録しています。終わるまでお待ちください';
   if (h.stale !== null) return STALE_MESSAGE;
-  if (s.saveState === 'error') return `自動保存に失敗しているため、地点を保存できません。${s.saveError?.message ?? ''}`;
+  if (s.saveState === 'error') return `自動保存に失敗しているため、状態を記録できません。${s.saveError?.message ?? ''}`;
   return null;
 }
 
@@ -39,7 +39,7 @@ export async function openSaveDialog() {
   if (!p) return;
   await hv().load(p.id);
   const why = savePointBlocked();
-  if (why) return void toast(why);
+  if (why) return void toast.warn(why);
   hv().set({ dialog: true });
 }
 
@@ -53,11 +53,11 @@ export async function savePoint(draft: PointDraft): Promise<string | null> {
   hv().set({ saving: true });
   try {
     // 最新の変更まで保存する（保存できないときは地点を作らない）
-    if (!(await projectSaves.flush(session))) return `自動保存に失敗しているため、地点を保存できませんでした。${st().saveError?.message ?? ''}`;
-    if (st().saveSession !== session || st().project?.id !== projectId) return '制作物が変わったため、地点を保存しませんでした';
+    if (!(await projectSaves.flush(session))) return `自動保存に失敗しているため、状態を記録できませんでした。${st().saveError?.message ?? ''}`;
+    if (st().saveSession !== session || st().project?.id !== projectId) return '制作物が変わったため、状態を記録しませんでした';
     const p = st().project!; // 保存済みの中身（このあと編集しても、地点はこの時点のもの）
     const prepared = await prepareSnapshot(p);
-    if (st().saveSession !== session) return '制作物が変わったため、地点を保存しませんでした';
+    if (st().saveSession !== session) return '制作物が変わったため、状態を記録しませんでした';
     const head = await projectSaves.serialize(projectId, () =>
       // 書く直前の保存の印で確かめる（この画面の自動保存のあとなら同じ。ほかのタブが保存していれば違う）
       writePoint({ projectId, stamp: projectSaves.context(session)?.stamp, expectRev, prepared, draft, pointId: newPointId(), now: Date.now() }),
@@ -66,7 +66,7 @@ export async function savePoint(draft: PointDraft): Promise<string | null> {
       const added = head.points[head.points.length - 1];
       hv().set({ head, status: 'ready', sel: added.id });
     }
-    toast(expectRev === null ? `最初の地点「${draft.name}」を保存しました。この制作物の履歴が始まりました` : `地点「${draft.name}」を保存しました`);
+    toast.ok(expectRev === null ? `最初の記録「${draft.name}」を保存しました。この制作物の履歴が始まりました` : `記録「${draft.name}」を保存しました`);
     return null;
   } catch (e) {
     if (e instanceof HistoryError) {
@@ -75,8 +75,8 @@ export async function savePoint(draft: PointDraft): Promise<string | null> {
     }
     const c = classifySaveError(e);
     return c.kind === 'quota'
-      ? '保存先（このブラウザ）の容量が足りないため、地点を保存できませんでした。何も変わっていません。いまの作業は自動保存で守られています。使っていない制作物や大きな素材を削除してから、もう一度保存してください'
-      : `地点を保存できませんでした。何も変わっていません（${c.detail}）`;
+      ? '保存先（このブラウザ）の容量が足りないため、状態を記録できませんでした。何も変わっていません。いまの作業は自動保存で守られています。使っていない制作物や大きな画像を削除してから、もう一度保存してください'
+      : `状態を記録できませんでした。何も変わっていません（${c.detail}）`;
   } finally {
     hv().set({ saving: false });
   }

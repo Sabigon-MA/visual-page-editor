@@ -21,7 +21,7 @@ export function SavePointDialog() {
   const pages = pageList(project);
   const count = head ? pointsOf(head, head.editingPlanId).length : 0;
   const [planName, setPlanName] = useState(DEFAULT_PLAN_NAME);
-  const [name, setName] = useState(first ? '最初の地点' : `地点 ${count + 1}`);
+  const [name, setName] = useState(first ? '最初の記録' : `記録 ${count + 1}`);
   const [memo, setMemo] = useState('');
   const [page, setPage] = useState(project.files[editorPage] !== undefined ? editorPage : pages[0] ?? 'index.html');
   const [error, setError] = useState('');
@@ -43,7 +43,7 @@ export function SavePointDialog() {
     return () => document.removeEventListener('keydown', onKey, true);
   }, []);
   const submit = async () => {
-    if (!name.trim()) return setError('保存地点の名前を入れてください');
+    if (!name.trim()) return setError('記録の名前を入れてください');
     if (first && !planName.trim()) return setError('案の名前を入れてください');
     setError('');
     const err = await savePoint({ name: name.trim(), memo, page, ...(first ? { planName: planName.trim() } : {}) });
@@ -59,13 +59,13 @@ export function SavePointDialog() {
         className={h.dialog}
         role="dialog"
         aria-modal="true"
-        aria-label={first ? '最初の地点を保存' : '地点を保存'}
+        aria-label={first ? '最初の記録を残す' : '今の状態を記録'}
         onSubmit={(e) => {
           e.preventDefault();
           void submit();
         }}
       >
-        <h2>{first ? '最初の地点を保存' : '地点を保存'}</h2>
+        <h2>{first ? '最初の記録を残す' : '今の状態を記録'}</h2>
         <p className={h.dialogLead}>{first ? 'この制作物の履歴を始めます。いまの作業を、名前を付けて残します。' : 'いまの作業を、名前を付けて残します。あとで確認できます。'}</p>
         {first && (
           <div className={h.first}>
@@ -74,7 +74,7 @@ export function SavePointDialog() {
         )}
         {drafts > 0 && (
           <div className={h.draftNote} role="note">
-            ページのつながりに、まだ HTML に書き込んでいない href の変更が {drafts} 件あります。この下書きは地点に入りません（入れるときは、先にページのつながりで「適用」してください）。下書きは消えません。
+            ページのつながりに、まだ HTML に書き込んでいない href の変更が {drafts} 件あります。この下書きは記録に入りません（入れるときは、先にページのつながりで「適用」してください）。下書きは消えません。
           </div>
         )}
         {first && (
@@ -84,7 +84,7 @@ export function SavePointDialog() {
           </label>
         )}
         <label className={m.field}>
-          <b style={{ color: 'var(--s-text)' }}>保存地点の名前</b>
+          <b style={{ color: 'var(--s-text)' }}>記録の名前</b>
           <input ref={nameRef} value={name} onChange={(e) => setName(e.target.value)} maxLength={80} data-autofocus />
         </label>
         <label className={m.field}>
@@ -96,8 +96,8 @@ export function SavePointDialog() {
             <WorkThumb page={page} />
           </div>
           <dl className={m.stats} style={{ flex: 1 }}>
-            <dt>保存日時</dt>
-            <dd>{longDate(now)}（保存したときの日時）</dd>
+            <dt>記録した日時</dt>
+            <dd>{longDate(now)}（記録する日時）</dd>
             <dt>制作案</dt>
             <dd>{first ? planName.trim() || DEFAULT_PLAN_NAME : editingPlan(head).name}</dd>
             <dt>代表ページ</dt>
@@ -112,7 +112,7 @@ export function SavePointDialog() {
             </dd>
             <dt>残すもの</dt>
             <dd>
-              {pages.length} ページ・CSS {css} 件・素材 {assets} 件・制作物の設定・サイト構成の情報
+              {pages.length} ページ・CSS {css} 件・画像 {assets} 件・制作物の設定・「サイト全体」の情報
             </dd>
           </dl>
         </div>
@@ -124,7 +124,7 @@ export function SavePointDialog() {
             <b>元に戻す</b>この案の直前の操作を戻します
           </div>
           <div>
-            <b>地点を保存</b>名前を付けて、あとで確認できる印を残します
+            <b>今の状態を記録</b>名前を付けて、あとで確認できる印を残します
           </div>
         </div>
         {error && (
@@ -145,7 +145,7 @@ export function SavePointDialog() {
             やめる
           </button>
           <button type="submit" className={`${s.btn} ${s.primary}`} disabled={saving} data-primary>
-            <Icon path={HICON.flag} size={13} /> {saving ? '保存しています…' : '保存する'}
+            <Icon path={HICON.flag} size={13} /> {saving ? '記録しています…' : '記録する'}
           </button>
         </div>
       </form>

@@ -223,7 +223,7 @@ describe('分かれ目の記録（偽りの分かれ目を見せない）', () =
     const b = await fork();
     expect(b).toMatchObject({ fromPointId: null, basePointId: null, fromPlanId: head().mainPlanId });
     expect(head().points.length).toBe(1);
-    expect(originText(head(), b)).toBe('「メインの案」の作業から（保存地点なし）');
+    expect(originText(head(), b)).toBe('「メインの案」の作業から（記録なし）');
   });
 
   it('「最初の案」と出すのは、本当に最初の案だけ', async () => {
@@ -237,7 +237,7 @@ describe('分かれ目の記録（偽りの分かれ目を見せない）', () =
     const b = await fork();
     const aid = head().mainPlanId;
     expect(await savePlanText(aid, { name: '最初のデザイン', memo: '' }, { name: 'デザイン案 1', memo: '' })).toBeNull();
-    expect(originText(head(), plan(b.id))).toBe('「最初のデザイン」の作業から（保存地点なし）');
+    expect(originText(head(), plan(b.id))).toBe('「最初のデザイン」の作業から（記録なし）');
     // 元の案を消すには、メインを移す（メインと編集中の案は消せない）
     askMain(b.id);
     expect(await makeMain(hv().mainAsk!)).toBeNull();
@@ -245,7 +245,7 @@ describe('分かれ目の記録（偽りの分かれ目を見せない）', () =
     expect('error' in imp ? imp.error : imp.blocked).toBeNull();
     expect(await runDelete({ kind: 'plan', id: aid }, imp as never)).toEqual({ ok: true });
     expect(head().plans.map((p) => p.id)).toEqual([b.id]);
-    expect(originText(head(), plan(b.id))).toBe('分かれ元の案は削除されています（保存地点なしで分かれた案）');
+    expect(originText(head(), plan(b.id))).toBe('分かれ元の案は削除されています（記録なしで分かれた案）');
     expect(readHead(rows('histories')[0]).kind).toBe('ok');
     // 消した案の作業はなくなり、素材はいまの案が使うので残る
     expect(rows('works')).toEqual([]);

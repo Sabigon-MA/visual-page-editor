@@ -22,6 +22,9 @@ import { clearHashCache } from '../../history/hash';
 import { setStudioGuard, setStudioTitle } from './engine';
 import { leaveForOldEditor, protectWork, studioWindowTitle } from './saveUi';
 import { requestPersist } from './persist';
+import { TipLayer } from './Guide/TipLayer';
+import { Tour } from './Guide/Tour';
+import { TERM } from './words';
 
 // 元に戻した／やり直した操作を知らせる。別の画面で行った操作を戻したときは、どちらの画面の何かを伝える。
 // 自動整列を元に戻したときは、整列の前の表示位置と倍率も戻す
@@ -31,8 +34,8 @@ function useHistoryNotice() {
     if (!note) return;
     const ws = useStudio.getState().workspace;
     const verb = note.dir === 'undo' ? '元に戻しました' : 'やり直しました';
-    if (note.ws && note.ws !== ws) toast(`${note.ws === 'map' ? 'サイト構成' : 'デザイン編集'}で行った「${note.label ?? '変更'}」を${verb}`);
-    else if (ws === 'map') toast(`${verb}：${note.label ?? '変更'}`);
+    if (note.ws && note.ws !== ws) toast.ok(`${note.ws === 'map' ? '「サイト全体」' : '「ページを作る」'}で行った「${note.label ?? '変更'}」を${verb}`);
+    else if (ws === 'map') toast.ok(`${verb}：${note.label ?? '変更'}`);
     if (note.dir === 'undo' && note.view) useMapView.getState().patch({ view: note.view });
   }, [note]);
 }
@@ -62,7 +65,7 @@ export default function StudioRoot() {
     void requestPersist().then((r) => {
       if (r === 'denied' && !persistNoted) {
         persistNoted = true;
-        toast('このブラウザは、容量が足りないときに保存した制作物を消すことがあります。大切な制作物は「編集用バックアップ（ZIP）」で手元に残してください');
+        toast.warn(`このブラウザは、容量が足りないときに保存した制作物を消すことがあります。大切な制作物は、制作物の名前のメニューの「${TERM.backupZip}を保存」で手元に残してください`);
       }
     });
   }, [projectId]);
@@ -87,6 +90,7 @@ export default function StudioRoot() {
           </div>
           {workspace === 'map' && <MapWorkspace />}
           {workspace === 'history' && <HistoryWorkspace />}
+          {workspace === 'editor' && <Tour />}
           {dialog && projectId && <SavePointDialog />}
           {branchFrom && projectId && <BranchDialog />}
           {exportOpen && projectId && <ExportDialog />}
@@ -106,8 +110,12 @@ export default function StudioRoot() {
           )}
         </>
       )}
-      <ConfirmDialog />
-      <Toast />
+      {/* 確認の画面のボタンも、ほかの画面と同じ紺色にする（UX-03。以前のエディターの確認はそのまま） */}
+      <div className={s.dialogTone}>
+        <ConfirmDialog />
+      </div>
+      <Toast kinds />
+      {screen !== 'home' && <TipLayer />}
     </>
   );
 }

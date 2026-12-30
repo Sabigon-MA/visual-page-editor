@@ -49,9 +49,9 @@ interface Session {
 }
 
 const CONFLICT_MESSAGE = {
-  changed: 'ほかのタブ（または画面）でこの制作物が保存されたため、古い内容で上書きしないよう保存を止めました。今の編集内容はこの画面に残っています。控えを zip で書き出してから、制作物を開き直してください',
-  planSwitched: 'ほかのタブ（または画面）で、この制作物の編集中の案が切り替わったため、古い内容で上書きしないよう保存を止めました。今の編集内容はこの画面に残っています。控えを zip で書き出してから、最新を開き直してください',
-  deleted: 'この制作物は、ほかのタブ（または画面）で削除されています。復活させないよう保存を止めました。今の編集内容を残すときは、控えを zip で書き出してください',
+  changed: 'ほかのタブ（または画面）でこの制作物が保存されたため、古い内容で上書きしないよう保存を止めました。今の編集内容はこの画面に残っています。バックアップ（続きを編集するためのZIP）を保存してから、制作物を開き直してください',
+  planSwitched: 'ほかのタブ（または画面）で、この制作物の編集中の案が切り替わったため、古い内容で上書きしないよう保存を止めました。今の編集内容はこの画面に残っています。バックアップ（続きを編集するためのZIP）を保存してから、最新を開き直してください',
+  deleted: 'この制作物は、ほかのタブ（または画面）で削除されています。復活させないよう保存を止めました。今の編集内容を残すときは、バックアップ（続きを編集するためのZIP）を保存してください',
 };
 
 export function conflictError(why: keyof typeof CONFLICT_MESSAGE): Error {
@@ -65,7 +65,7 @@ export function classifySaveError(e: unknown): SaveError {
   const detail = e instanceof Error ? `${e.name}: ${e.message}` : String(e);
   const name = (e as { name?: string } | null)?.name ?? '';
   if (name === 'QuotaExceededError' || name === 'NS_ERROR_DOM_QUOTA_REACHED' || /quota|容量/i.test(detail)) {
-    return { kind: 'quota', message: '保存先（このブラウザ）の容量が足りないため保存できません。使っていない制作物や大きな素材を削除するか、控えを ZIP で書き出してください', detail };
+    return { kind: 'quota', message: '保存先（このブラウザ）の容量が足りないため保存できません。使っていない制作物や大きな画像を削除するか、バックアップを ZIP で書き出してください', detail };
   }
   if (name === 'SaveConflictError') return { kind: 'conflict', message: (e as Error).message, detail };
   if (name === 'InvalidProjectError') return { kind: 'invalid', message: (e as Error).message, detail };

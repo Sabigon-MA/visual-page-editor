@@ -47,7 +47,7 @@ export function FreeOverlay({ doc, zoom, sz, selected }: { doc: Document | null;
   const warns: { box: Box; text: string; area: Element; split?: string[] }[] = [];
   for (const a of areas) {
     const over = overflowOf(a);
-    for (const o of over) warns.push({ box: rectBox(o.el), text: o.side === 'bottom' ? 'エリアの下にはみ出しています' : o.side === 'top' ? 'エリアの上にはみ出しています' : `エリアの${o.side === 'left' ? '左' : '右'}にはみ出しています`, area: a });
+    for (const o of over) warns.push({ box: rectBox(o.el), text: o.side === 'bottom' ? 'セクションの下にはみ出しています' : o.side === 'top' ? 'セクションの上にはみ出しています' : `セクションの${o.side === 'left' ? '左' : '右'}にはみ出しています`, area: a });
     if (d === 'sp' && !isGridAreaEl(a)) {
       const kids = [...a.children].filter((c) => c.hasAttribute('data-pe') && kindOf(c.tagName.toLowerCase(), !!c.textContent?.trim()) === 'text');
       for (let i = 0; i < kids.length; i++) {
@@ -64,7 +64,7 @@ export function FreeOverlay({ doc, zoom, sz, selected }: { doc: Document | null;
     <>
       {areas.map((a) => (
         <div key={a.getAttribute('data-pe')} className={f.area} style={sz(rectBox(a))} data-sp={d === 'sp' || undefined}>
-          <span className={f.areaTag}>{d === 'sp' ? '自由配置（スマホでは自動で縦に並びます）' : '自由配置'}</span>
+          <span className={f.areaTag}>{d === 'sp' ? '自由に置く（スマホでは自動で縦に並びます）' : '自由に置く'}</span>
         </div>
       ))}
       {warns.map((w, i) => (
@@ -72,12 +72,12 @@ export function FreeOverlay({ doc, zoom, sz, selected }: { doc: Document | null;
           <span className={f.warnTag}>
             ⚠ {w.text}
             {w.split && (
-              <button type="button" onMouseDown={(e) => e.preventDefault()} onClick={() => splitOnPhone(w.split!)} title="スマホでは、重なっている要素を縦に並べる（PC とタブレットの配置は変わりません）">
+              <button type="button" onMouseDown={(e) => e.preventDefault()} onClick={() => splitOnPhone(w.split!)} title="スマホでは、重なっているものを縦に並べる（PC とタブレットの配置は変わりません）">
                 ばらして縦に並べる
               </button>
             )}
             {!w.split && w.text.includes('下') && d !== 'sp' && (
-              <button type="button" onMouseDown={(e) => e.preventDefault()} onClick={() => setAreaHeight(w.area.getAttribute('data-pe')!, 'fit')} title="エリアの高さを、中身のいちばん下まで伸ばす">
+              <button type="button" onMouseDown={(e) => e.preventDefault()} onClick={() => setAreaHeight(w.area.getAttribute('data-pe')!, 'fit')} title="セクションの高さを、中身のいちばん下まで伸ばす">
                 高さを合わせる
               </button>
             )}
@@ -273,7 +273,7 @@ export function AreaHandle({ el, zoom, sz }: { el: HTMLElement; zoom: number; sz
   };
   return (
     <>
-      <span className={f.areaHandle} style={{ left: r.left + r.width / 2, top: r.top + r.height }} onPointerDown={onDown} title="ドラッグでエリアの高さを変える（今の画面幅）" aria-label="エリアの高さを変える" />
+      <span className={f.areaHandle} style={{ left: r.left + r.width / 2, top: r.top + r.height }} onPointerDown={onDown} title="ドラッグでセクションの高さを変える（今の画面幅）" aria-label="セクションの高さを変える" />
       {h !== null && (
         <span className={f.sizeLabel} style={{ left: r.left + r.width / 2 + 16, top: r.top + r.height - 10 }}>
           高さ {h}px

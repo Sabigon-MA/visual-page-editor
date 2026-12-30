@@ -88,7 +88,7 @@ export function pointView(projectId: string, info: PointInfo): Promise<PointView
   const key = `${info.id}\n${info.fp}`;
   let p = views.get(key);
   if (!p) {
-    p = read(projectId, info).catch((e: unknown) => ({ ok: false as const, reason: `地点を読み込めませんでした（${e instanceof Error ? e.message : String(e)}）` }));
+    p = read(projectId, info).catch((e: unknown) => ({ ok: false as const, reason: `記録を読み込めませんでした（${e instanceof Error ? e.message : String(e)}）` }));
     views.set(key, p);
     // 失敗したものは覚えない（もう一度開いたら読み直す）
     void p.then((v) => {

@@ -12,13 +12,13 @@ vi.mock('../../store/docStorage', async (orig) => ({
 const toasts: string[] = [];
 // 通知のボタン（選び直す など）。あとで押せるように取っておく
 const actions: { label: string; run(): void }[] = [];
-vi.mock('../common/Toast', () => ({
-  toast: (m: string, a?: { label: string; run(): void }) => {
+vi.mock('../common/Toast', () => {
+  const say = (m: string, a?: { label: string; run(): void }) => {
     toasts.push(m);
     if (a) actions.push(a);
-  },
-  useToast: { getState: () => ({ hide: () => {}, checkAction: () => {} }) },
-}));
+  };
+  return { toast: Object.assign(say, { ok: say, warn: say, info: say }), useToast: { getState: () => ({ hide: () => {}, checkAction: () => {} }) } };
+});
 
 const { useStudio, docOf } = await import('../../store/studio');
 const { importImages, insertImages, replaceImage, setBackground } = await import('./imageOps');
@@ -194,7 +194,7 @@ describe('同じ制作物の中でページを切り替えたとき', () => {
     await job;
     expect(st().project!.files).toEqual(project('A').files);
     expect(Object.keys(st().project!.assets).sort()).toEqual(['images/a.png', 'images/new.png']);
-    expect(toasts.some((m) => m.includes('素材トレイに入れました'))).toBe(true);
+    expect(toasts.some((m) => m.includes('画像置き場に入れました'))).toBe(true);
   });
 
   it('挿入：切り替えた先のページに足さない', async () => {

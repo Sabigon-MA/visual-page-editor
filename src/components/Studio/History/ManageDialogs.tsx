@@ -76,18 +76,18 @@ function DeleteForm({ head, kind, id }: { head: HistoryHead; kind: 'point' | 'pl
       setChanged(true);
     }
   };
-  const title = kind === 'point' ? `地点「${name}」を削除する` : `案「${name}」を削除する`;
+  const title = kind === 'point' ? `記録「${name}」を削除する` : `案「${name}」を削除する`;
   return (
     <Shell title={title} onClose={close} busy={busy}>
       {kind === 'plan' && plan && (
         <div className={h.okBox}>
-          <b>しまう（おすすめ）</b>：一覧と履歴マップから隠すだけで、地点は消えません。あとで「再表示」で戻せます。
+          <b>しまう（おすすめ）</b>：一覧と履歴マップから隠すだけで、記録は消えません。あとで「再表示」で戻せます。
           <div style={{ marginTop: 6 }}>
             <button
               type="button"
               className={`${s.btn} ${s.primary}`}
               disabled={busy || plan.archived || plan.id === head.mainPlanId || plan.id === head.editingPlanId}
-              onClick={() => void setPlanArchived(plan.id, true).then((e) => (e ? toast(e) : close()))}
+              onClick={() => void setPlanArchived(plan.id, true).then((e) => (e ? toast.warn(e) : close()))}
               title={plan.archived ? 'すでにしまってあります' : undefined}
             >
               しまう（おすすめ）
@@ -101,7 +101,7 @@ function DeleteForm({ head, kind, id }: { head: HistoryHead; kind: 'point' | 'pl
             <PointThumb projectId={head.projectId} info={point} />
           </div>
           <dl className={h.info} style={{ flex: 1, margin: 0 }}>
-            <dt>地点</dt>
+            <dt>記録</dt>
             <dd>
               {point.name}（{longDate(point.createdAt)}）
             </dd>
@@ -126,12 +126,12 @@ function DeleteForm({ head, kind, id }: { head: HistoryHead; kind: 'point' | 'pl
           <dl className={h.info}>
             <dt>消えるもの</dt>
             <dd>
-              {kind === 'point' ? 'この地点 1 件' : `この案と、その地点 ${impact.points.length} 件・案のいまの作業`}
+              {kind === 'point' ? 'この記録 1 件' : `この案と、その記録 ${impact.points.length} 件・案のいまの作業`}
               {impact.points.length > 1 && kind === 'point' ? '' : ''}
             </dd>
             {kind === 'plan' && impact.points.length > 0 && (
               <>
-                <dt>消える地点</dt>
+                <dt>消える記録</dt>
                 <dd>
                   {impact.points
                     .slice(0, 4)
@@ -142,11 +142,11 @@ function DeleteForm({ head, kind, id }: { head: HistoryHead; kind: 'point' | 'pl
               </>
             )}
             <dt>空く容量</dt>
-            <dd>{impact.unknown ? '読めない・確かめられない地点や案の作業があるため、画像のデータは消しません（地点の中身の分だけ空きます）' : `約 ${formatBytes(impact.freedBytes)}（ほかの地点・案・いまの作業で使っている画像は残します。消える画像 ${impact.freed.length} 件）`}</dd>
+            <dd>{impact.unknown ? '読めない・確かめられない記録や案の作業があるため、画像のデータは消しません（記録の中身の分だけ空きます）' : `約 ${formatBytes(impact.freedBytes)}（ほかの記録・案・いまの作業で使っている画像は残します。消える画像 ${impact.freed.length} 件）`}</dd>
             {kind === 'point' && (
               <>
                 <dt>つなぎ直し</dt>
-                <dd>{impact.relink ? `このあとの地点 ${impact.relink} 件は、この地点の 1 つ前の地点につなぎ直します` : 'つなぎ直す地点はありません'}</dd>
+                <dd>{impact.relink ? `このあとの記録 ${impact.relink} 件は、この記録の 1 つ前の記録につなぎ直します` : 'つなぎ直す記録はありません'}</dd>
               </>
             )}
             <dt>元に戻す</dt>
@@ -207,9 +207,9 @@ function CapacityForm({ projectId }: { projectId: string }) {
         <div className={h.error}>{u.error}</div>
       ) : (
         <dl className={h.info}>
-          <dt>保存地点</dt>
+          <dt>記録</dt>
           <dd>
-            {ok!.points + ok!.backups} 件（ふつうの地点 {ok!.points}・復元前の退避 {ok!.backups}）
+            {ok!.points + ok!.backups} 件（ふつうの記録 {ok!.points}・戻す前の記録 {ok!.backups}）
           </dd>
           <dt>制作案</dt>
           <dd>
@@ -219,8 +219,8 @@ function CapacityForm({ projectId }: { projectId: string }) {
           <dd>
             {ok!.blobs} 件・約 {formatBytes(ok!.blobBytes)}（重ねて数えていません）
           </dd>
-          <dt>地点と案の中身</dt>
-          <dd>約 {formatBytes(ok!.pointBytes + ok!.workBytes)}（ページ・CSS・サイト構成の情報を縮めたもの）</dd>
+          <dt>記録と案の中身</dt>
+          <dd>約 {formatBytes(ok!.pointBytes + ok!.workBytes)}（ページ・CSS・「サイト全体」の情報を縮めたもの）</dd>
           <dt>履歴の合計</dt>
           <dd>
             <b>約 {formatBytes(ok!.blobBytes + ok!.pointBytes + ok!.workBytes)}</b>
@@ -231,10 +231,10 @@ function CapacityForm({ projectId }: { projectId: string }) {
       )}
       <div className={low ? h.error : h.explain}>
         <b>空きを作るには</b>
-        <br />・使わない地点を削除する（地点の ⋯ → 削除。消える量を確かめてから消せます）
+        <br />・使わない記録を削除する（記録の ⋯ → 削除。消える量を確かめてから消せます）
         <br />・使わない案を削除する（しまうだけでは容量は減りません）
-        <br />・大きな画像を小さくする・使っていない画像を消す（素材トレイ）
-        <br />・ホームで、使っていない制作物を削除する（先に控えを書き出すと安心です）
+        <br />・大きな画像を小さくする・使っていない画像を消す（画像置き場）
+        <br />・ホームで、使っていない制作物を削除する（先にバックアップを保存しておくと安心です）
       </div>
       <div className={h.dialogFoot}>
         <button type="button" className={s.btn} onClick={close}>
@@ -289,7 +289,7 @@ export function RepairDialog({ hash, name, onClose }: { hash: AssetHash; name: s
                     <Icon path={HICON.restore} size={13} /> {fromFile ? '別のファイルを選び直す…' : '画像ファイルを選んで直す…'}
                   </button>
                   <div className={h.muted} style={{ marginTop: 4 }}>
-                    PageEdit に取り込む前の元の画像か、PageEdit で書き出した zip・控えから取り出した画像を選んでください。ファイルの名前は違っていてもかまいません
+                    PageEdit に取り込む前の元の画像か、PageEdit で書き出した zip・バックアップから取り出した画像を選んでください。ファイルの名前は違っていてもかまいません
                   </div>
                 </div>
               )}
@@ -299,12 +299,12 @@ export function RepairDialog({ hash, name, onClose }: { hash: AssetHash; name: s
                 </div>
               )}
             </dd>
-            <dt>使っている地点</dt>
+            <dt>使っている記録</dt>
             <dd>{pts.length ? pts.slice(0, 5).map((p) => `「${p!.name}」`).join('・') + (pts.length > 5 ? ` ほか ${pts.length - 5} 件` : '') : 'なし'}</dd>
             <dt>使っている案</dt>
             <dd>{plans.length ? plans.map((n) => `「${n}」`).join('・') : 'なし（編集中ではない案の作業）'}</dd>
             <dt>変わるもの</dt>
-            <dd>この画像のデータだけ。地点のファイル・サイト構成の情報・指紋・日時は変わりません</dd>
+            <dd>この画像のデータだけ。記録のファイル・「サイト全体」の情報・指紋・日時は変わりません</dd>
           </dl>
         </>
       )}
@@ -328,7 +328,7 @@ export function RepairDialog({ hash, name, onClose }: { hash: AssetHash; name: s
             setBusy(false);
             if (err) setError(err);
             else {
-              toast(`画像「${name}」のデータを直しました。使っている地点 ${pts.length} 件で、正しく表示されます`);
+              toast.ok(`画像「${name}」のデータを直しました。使っている記録 ${pts.length} 件で、正しく表示されます`);
               onClose(true);
             }
           }}

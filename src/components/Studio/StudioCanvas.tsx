@@ -20,9 +20,11 @@ import { toast } from '../common/Toast';
 import { useFrame } from './bridge';
 import { computeFocus, type FocusResult } from './codeFocus';
 import css from './Canvas.module.css';
+import { PlaceHint } from './Add/PlaceHint';
+import { friendly } from './words';
 import { freeMouseDown } from './Free/freeGestures';
 import { areaPathOf, boxIn, dropFresh, innerOf, insertFreeSection, insertImageAt, isAreaEl, isFreeEl, isFreshText, isWrapperEl, overflowOf, setAreaHeight, useFree } from './Free/freeOps';
-import { gridSettle } from './Free/gridOps';
+import { gridFitButton, gridSettle, isGridPath, lineCount } from './Free/gridOps';
 import { AreaHandle, FreeHandles, FreeOverlay, useFreeCursor } from './Free/FreeOverlay';
 import { insertFreeSnippet, insertSnippetAuto } from './Free/freeSnippets';
 
@@ -81,7 +83,7 @@ async function dropImages(t: FileDrop, files: ImageSource) {
     const parent = pageDoc(useStudio.getState())?.byPath.get(t.drop.parent);
     if (parent) await insertImages({ parent, index: t.drop.index }, files);
   } else if (t.kind === 'replace') {
-    if (typeof files !== 'string' && files.length > 1) toast('置き換えには1枚目の画像を使いました');
+    if (typeof files !== 'string' && files.length > 1) toast.info('置き換えには1枚目の画像を使いました');
     await replaceImage(t.path, one);
   } else {
     await setBackground(t.path, one);
@@ -146,6 +148,8 @@ function dropAt(doc: Document, x: number, y: number, dragging: Element | null): 
 
 // 上部固定ツールバーから文字の編集を始める・終える（UX-02.3-02）。キャンバスが開いている間だけ使える
 let textEdit: ((path: string) => void) | null = null;
+// 文字の書き換えを始めたとき 1 行だったボタン（書き換えで折り返したら広げる。UX-03）
+let oneLineButton: string | null = null;
 export function startTextEditAt(path: string) {
   textEdit?.(path);
 }
@@ -160,9 +164,10 @@ let composing = false;
 export const isComposing = () => composing;
 
 // 「要素追加」からのドラッグ（パネルからキャンバスへ）
-let externalDrag: ((sn: Snippet, e: PointerEvent) => void) | null = null;
-export function startSnippetDrag(sn: Snippet, e: PointerEvent) {
-  externalDrag?.(sn, e);
+let externalDrag: ((sn: Snippet, e: PointerEvent, onTap?: () => void) => void) | null = null;
+// onTap：動かさずに押したときの動き（なければ、選んでいるものの後ろに足す）
+export function startSnippetDrag(sn: Snippet, e: PointerEvent, onTap?: () => void) {
+  externalDrag?.(sn, e, onTap);
 }
 
 export function StudioCanvas() {
@@ -173,6 +178,7 @@ export function StudioCanvas() {
   const selected = useStudio((s) => s.selected);
   const hover = useStudio((s) => s.hover);
   const viewWidth = useStudio((s) => s.viewWidth);
+  const tool = useFree((f) => f.tool);
   const zoomSetting = useStudio((s) => s.zoom);
   const editingText = useStudio((s) => s.editingText);
   const cursor = useStudio((s) => s.cursor);
@@ -189,6 +195,7 @@ export function StudioCanvas() {
   const [fileDrop, setFileDrop] = useState<FileDrop | null>(null);
   const cropping = useStudio((s) => s.cropping);
   const [tick, setTick] = useState(0); // 表示が変わったら枠を測り直す
+  const [fine, setFine] = useState(false); // 幅を数字で決める操作を出しているか
   const shown = useRef<{ structure: string; page: string } | null>(null);
   const files = useMemo(() => (project ? renderFiles({ ...useStudio.getState(), project, errors, good }) : {}), [project, errors, good]);
   const assetUrl = useMemo(() => assetUrlFor(project?.assets ?? {}, editScope(project?.id ?? '')), [project?.assets, project?.id]);
@@ -248,9 +255,12 @@ export function StudioCanvas() {
         useFree.getState().set({ fresh: null });
         if (isFreeEl(el)) {
           // 文字が増えてエリアの下にはみ出したら、同じ 1 回の操作としてエリアを伸ばす
+          // 1 行だったボタンが折り返したら、同じ 1 回の操作として 1 行で入る幅に広げる（UX-03）
           const key = `text:${path}:${Date.now()}`;
-          commitText(path, el.innerHTML, key);
-          useFree.getState().set({ autoFit: { area: areaPathOf(path), key } });
+          const area = areaPathOf(path);
+          const widen = oneLineButton === path && isGridPath(area);
+          oneLineButton = null;
+          if (commitText(path, el.innerHTML, key)) useFree.getState().set({ autoFit: { area, key }, widen: widen ? { area, path, key } : null });
         } else commitText(path, el.innerHTML);
       }
     };
@@ -332,7 +342,7 @@ export function StudioCanvas() {
       const t = fileTargetAt(d, e.clientX, e.clientY, e.shiftKey);
       setFileDrop(null);
       const files = imageFilesOf(e.dataTransfer);
-      if (!files.length) return toast('画像のファイルではないため、追加しませんでした（PNG・JPEG・GIF・WebP・SVG・AVIF が使えます）');
+      if (!files.length) return toast.warn('画像のファイルではないため、追加しませんでした（PNG・JPEG・GIF・WebP・SVG・AVIF が使えます）');
       if (t) void dropImages(t, files);
     });
     d.addEventListener('paste', (e) => {
@@ -340,7 +350,7 @@ export function StudioCanvas() {
         // 文字の編集中は、画像は貼り付けない（文字だけ）
         if (imageFilesOf(e.clipboardData).length) {
           e.preventDefault();
-          toast('文字の編集中は画像を貼り付けられません。編集を終えてから貼り付けてください');
+          toast.warn('文字の編集中は画像を貼り付けられません。編集を終えてから貼り付けてください');
         }
         return;
       }
@@ -432,7 +442,14 @@ export function StudioCanvas() {
       fr.set({ editAfter: null });
       if (el) startTextEdit(el);
     }
-    if (fr.autoFit) {
+    // ボタンを広げたら、エリアの高さは広げたあとの描き直しで確かめる
+    let widened = false;
+    if (fr.widen) {
+      const job = fr.widen;
+      fr.set({ widen: null });
+      widened = gridFitButton(job.area, job.path, job.key);
+    }
+    if (fr.autoFit && !widened) {
       const a = d.querySelector(`[data-pe="${fr.autoFit.area}"]`);
       const job = fr.autoFit;
       fr.set({ autoFit: null });
@@ -463,6 +480,8 @@ export function StudioCanvas() {
   // 文字の直接編集を始める
   const startTextEdit = (el: Element) => {
     const path = el.getAttribute('data-pe')!;
+    // 書き換える前に 1 行のボタンだったか（もともと 2 行以上のボタンは、幅を変えない）
+    oneLineButton = isFreeEl(el) && /^(A|BUTTON)$/.test(el.tagName) && lineCount(el) === 1 ? path : null;
     useStudio.getState().select([path]);
     useStudio.getState().set({ editingText: path });
     el.setAttribute('contenteditable', 'true');
@@ -488,7 +507,7 @@ export function StudioCanvas() {
 
   // パネルからのドラッグ
   useEffect(() => {
-    externalDrag = (sn, e) => {
+    externalDrag = (sn, e, onTap) => {
       const f = frameRef.current;
       const d = f?.contentDocument;
       if (!f || !d) return;
@@ -528,7 +547,7 @@ export function StudioCanvas() {
         setDrop(null);
         const fa = freeTarget;
         if (moved && fa) return insertFreeSnippet(sn, fa.area, fa.at);
-        if (!moved) insertSnippetAuto(sn);
+        if (!moved) (onTap ?? (() => insertSnippetAuto(sn)))();
         else if (last) {
           const doc = pageDoc(useStudio.getState());
           const parent = doc?.byPath.get(last.parent);
@@ -630,9 +649,11 @@ export function StudioCanvas() {
     return () => cancelAnimationFrame(id);
   }, [cropping, cropActive, cropRatio, viewWidth, zoom, docH]);
 
+  // 選んだものの札：ふだんは見て分かる名前（大見出し・ボタン・画像）。コードを開いているときは、h1.title のような名前と文字の大きさ
   const label = (el: Element) => {
     const path = el.getAttribute('data-pe')!;
     const n = doc?.byPath.get(path);
+    if (!codeOpen) return n ? friendly(n) : el.tagName.toLowerCase();
     const fs = el.ownerDocument.defaultView?.getComputedStyle(el).fontSize;
     return `${n ? nodeName(n) : el.tagName.toLowerCase()}${n?.hasText && fs ? ` ${Math.round(parseFloat(fs))}px` : ''}`;
   };
@@ -644,40 +665,52 @@ export function StudioCanvas() {
   const cropEl = cropping && oneImg?.getAttribute('data-pe') === cropping ? oneImg : null;
   // 自由配置（UX-02）：エリアの中の要素・エリア・複数選択
   const freeOne = one && isFreeEl(one) ? (one as HTMLElement) : null;
+  const placing = tool !== 'select';
   const areaOne = one && isAreaEl(one) ? (one as HTMLElement) : null;
 
   return (
     <div className={css.wrap}>
       {/* キャンバスの上の帯：表示の操作（ページ・端末・表示幅・倍率）。UX-02.3-02 で 2 段目から移した */}
+      {/* 置くものを選んでいる間は、同じ帯に置く案内を出す（ページの上に重ねない。キャンバスの位置も動かさない。UX-03） */}
+      {placing ? (
+        <PlaceHint />
+      ) : (
       <div className={css.head}>
-        <select className={css.pageSelect} value={page} onChange={(e) => useStudio.getState().setPage(e.target.value)} aria-label="編集するページ">
+        <select className={css.pageSelect} value={page} onChange={(e) => useStudio.getState().setPage(e.target.value)} aria-label="編集するページ" title={`編集するページ：${project ? pageLabel(project, page) : ''}（${page}）。ページを切り替えます`}>
           {project &&
             pageList(project).map((p) => (
               <option key={p} value={p}>
-                {pageLabel(project, p)}（{p}）
+                {pageLabel(project, p)}
               </option>
             ))}
         </select>
         <span className={css.headSep} />
+        <span className={`${css.unit} ${css.viewWord}`}>見る画面</span>
         {(['pc', 'tablet', 'sp'] as Device[]).map((d) => (
-          <button key={d} type="button" className={css.chip} aria-pressed={device === d} onClick={() => setW(DEVICE_WIDTH[d])} title={`${DEVICE_LABEL[d]}の幅で表示・編集する`}>
+          <button key={d} type="button" className={css.chip} aria-label={DEVICE_LABEL[d]} aria-pressed={device === d} onClick={() => setW(DEVICE_WIDTH[d])} title={`${DEVICE_LABEL[d]}：${DEVICE_LABEL[d]}での見え方にします。${d === 'pc' ? 'ここで変えた見た目は、すべての画面に効きます' : 'ここで見た目を変えると、この画面の大きさにだけ効きます'}`}>
             <Icon path={d === 'pc' ? ICONS.desktop : d === 'tablet' ? ICONS.tablet : ICONS.mobile} size={14} />
-            {DEVICE_LABEL[d]}
+            <span className={css.chipText}>{DEVICE_LABEL[d]}</span>
           </button>
         ))}
-        <span className={css.unit} style={{ marginLeft: 6 }}>
-          表示幅
-        </span>
-        <input type="range" className={css.range} min={320} max={1920} value={viewWidth} onChange={(e) => setW(Number(e.target.value))} aria-label="表示の幅" />
-        <input type="number" className={css.num} min={320} max={1920} value={viewWidth} onChange={(e) => setW(Number(e.target.value))} aria-label="表示の幅（px）" />
-        <span className={css.unit}>px</span>
-        {errors[page] && <span className={css.warn}>コードにエラーがあるため、最後に正しかった表示のままです</span>}
-        <span className={css.zoom} title="倍率は、表示幅と画面の広さに合わせて自動で決まります">
+        <button type="button" className={css.chip} aria-expanded={fine} onClick={() => setFine(!fine)} title="幅を数字で決める：PC・タブレット・スマホ以外の幅でも、見え方を確かめられます">
+          幅 {viewWidth}px {fine ? '▴' : '▾'}
+        </button>
+        {fine && (
+          <>
+            <input type="range" className={css.range} min={320} max={1920} value={viewWidth} onChange={(e) => setW(Number(e.target.value))} aria-label="表示の幅" />
+            <input type="number" className={css.num} min={320} max={1920} value={viewWidth} onChange={(e) => setW(Number(e.target.value))} aria-label="表示の幅（px）" />
+            <span className={css.unit}>px</span>
+          </>
+        )}
+        {errors[page] && <span className={css.warn} title="コードの誤り：コードに直す所があるため、最後に正しかった表示のままです。下の帯から、その行を開けます">コードに直す所があります</span>}
+        <span className={css.zoom} title="縮小表示：画面に入るように、自動で縮めて見せています。サイトの大きさは変わりません">
+          <span className={css.zoomWord}>縮小表示 </span>
           {Math.round(zoom * 100)}%
         </span>
       </div>
+      )}
       <div className={css.scroll} ref={scrollRef} onScroll={() => setTick((t) => t + 1)}>
-        <div ref={stageRef} className={css.stage} style={{ width: viewWidth * zoom, height: docH * zoom }}>
+        <div ref={stageRef} className={css.stage} style={{ width: viewWidth * zoom, height: docH * zoom }} data-tip-page>
           <iframe ref={frameRef} className={css.frame} title="キャンバス" style={{ width: viewWidth, transform: `scale(${zoom})` }} />
           <div className={css.overlay}>
             {hoverEl && <div className={css.hover} style={sz(rectOf(hoverEl))} />}
@@ -691,7 +724,7 @@ export function StudioCanvas() {
               </div>
             ))}
             {selEls.map((el, i) => (
-              <div key={`s${i}`} className={css.sel} style={sz(rectOf(el))}>
+              <div key={`s${i}`} className={css.sel} style={sz(rectOf(el))} data-tip-avoid>
                 {(selEls.length === 1 || i === 0) && <span className={css.selLabel} data-inside={rectOf(el).y * zoom < 20 || undefined}>{selEls.length > 1 ? `${selEls.length}個を選択中` : label(el)}</span>}
               </div>
             ))}

@@ -20,8 +20,8 @@ export async function saveNow(): Promise<boolean> {
   const s = st();
   if (!s.project) return true;
   const ok = await projectSaves.flush(s.saveSession);
-  if (ok) toast('ブラウザの中に保存しました');
-  else toast(`${st().saveError?.message ?? '保存できませんでした'}。入力した内容はこの画面に残っています`);
+  if (ok) toast.ok('ブラウザの中に保存しました');
+  else toast.warn(`${st().saveError?.message ?? '保存できませんでした'}。入力した内容はこの画面に残っています`);
   return ok;
 }
 
@@ -34,18 +34,22 @@ export async function backupWithNotice(kind: 'backup' | 'rescue' = 'rescue') {
   const all = Object.keys(p.assets);
   const bad = Object.keys(brokenAssets(p.assets));
   const assets = bad.length
-    ? `素材は ${all.length} 件のうち ${all.length - bad.length} 件が入ります。データが壊れている次の ${bad.length} 件は入りません：\n${bad.slice(0, 8).map((a) => `・${a}`).join('\n')}${bad.length > 8 ? `\n・ほか ${bad.length - 8} 件` : ''}`
-    : all.length ? `素材（${all.length} 件）もすべてそのまま入ります。` : '';
+    ? `画像は ${all.length} 件のうち ${all.length - bad.length} 件が入ります。データが壊れている次の ${bad.length} 件は入りません：\n${bad.slice(0, 8).map((a) => `・${a}`).join('\n')}${bad.length > 8 ? `\n・ほか ${bad.length - 8} 件` : ''}`
+    : all.length ? `画像（${all.length} 件）` : '';
   const drafts = pendingDrafts().length;
+  // 最初は、入るもの・入らないもの・開き方だけ。細かい説明は「詳しく見る」（壊れた画像・未確定の下書きの注意は隠さない）
   const ok = await confirmDialog({
-    title: kind === 'backup' ? '編集用バックアップ（ZIP）を書き出します' : '控えを zip で書き出します',
+    title: kind === 'backup' ? '続きを編集するためのZIPを保存します' : 'バックアップを保存します',
     message:
-      `今の編集内容のファイル（HTML・CSS・JS）が入ります。保存できていない最新の変更も入ります。${assets}\n` +
-      'サイト構成の作業情報（カードの配置・グループ・親子・メモ・構想ページ）・ページの並び順・素材の改名前の名前は、復旧用の情報として「_pageedit-recovery」フォルダに入ります。\n' +
-      'ホームの「バックアップから開く」で読み込むと、新しい制作物として続きを編集できます。\n\n' +
-      `入らないもの：保存地点（デザイン案・履歴の過去の地点）・ほかの制作案・元に戻す／やり直すの履歴・パネルの配置やカーソルの位置・ページのつながりの未確定の下書き${drafts ? `（いま ${drafts} 件あります）` : ''}。\n` +
-      'サイトとして公開するときは、「書き出し（サイト一式 zip）」を使ってください。',
-    ok: '書き出す',
+      `入るもの：今のページとCSS${bad.length ? '' : assets ? `・${assets}` : ''}。まだ保存できていない最新の変更も入ります。\n` +
+      (bad.length ? `⚠ ${assets}\n` : '') +
+      `入らないもの：記録・ほかの案・「元に戻す」の履歴${drafts ? `・ページのつながりの未確定の下書き（いま ${drafts} 件あります）` : ''}。\n` +
+      '開き方：ホームの「バックアップから開く」で、新しい制作物として続きを編集できます。',
+    details:
+      '「サイト全体」の作業情報（カードの配置・グループ・親子・メモ・構想ページ）・ページの並び順・画像の改名前の名前は、復旧用の情報として「_pageedit-recovery」フォルダーに入ります。\n' +
+      `入らないものは、ほかに、パネルの配置やカーソルの位置${drafts ? '' : '・ページのつながりの未確定の下書き'}です。\n` +
+      'サイトとして公開するときは、「サイトを書き出す」を使ってください。',
+    ok: '保存する',
   });
   if (ok) exportBackup(kind);
 }
@@ -71,7 +75,7 @@ const LEAVE_WORDS: Record<LeavePurpose, { stay: string; go: string; sureTitle: s
 function busyReason(): string | null {
   const hold = st().hold;
   if (hold) return `${hold}終わるまでお待ちください`;
-  if (useHistoryView.getState().saving) return '保存地点を保存しています…終わるまでお待ちください';
+  if (useHistoryView.getState().saving) return '状態を記録しています…終わるまでお待ちください';
   return null;
 }
 
@@ -101,13 +105,13 @@ async function guardWork(purpose: LeavePurpose, accepted: Set<FlowDraft>): Promi
     for (let round = 0; ; round++) {
       // 確かめているあいだに、ほかの操作で制作物が閉じた・切り替わった：何もせずにやめる
       if (st().project?.id !== projectId || st().saveSession !== session) {
-        toast(`編集中の制作物が変わったため、${w.stay}`);
+        toast.warn(`編集中の制作物が変わったため、${w.stay}`);
         return false;
       }
       // 案の切り替え・復元などの途中は、終わるまで進まない
       const busy = busyReason();
       if (busy) {
-        toast(round ? `${w.stay}。${busy}` : busy);
+        toast.info(round ? `${w.stay}。${busy}` : busy);
         return false;
       }
       // Page Flow の href の下書き（まだ HTML に書き込んでいない入力）は保存されないので、先に聞く。待っているあいだに増えたものも聞く
@@ -115,7 +119,7 @@ async function guardWork(purpose: LeavePurpose, accepted: Set<FlowDraft>): Promi
       if (drafts.some((d) => !accepted.has(d))) {
         const ok = await confirmDialog({
           title: '未確定の href の変更があります',
-          message: `ページのつながりのコード欄に、まだ HTML に書き込んでいない変更が ${drafts.length} 件あります（${drafts.map((d) => `「${d.base.text}」→ ${d.value}`).slice(0, 3).join('、')}）。\n${w.go}と、この下書きは消えます。残すときは「編集に戻る」を押し、サイト構成の「ページのつながり」で「適用」してください。`,
+          message: `ページのつながりのコード欄に、まだ HTML に書き込んでいない変更が ${drafts.length} 件あります（${drafts.map((d) => `「${d.base.text}」→ ${d.value}`).slice(0, 3).join('、')}）。\n${w.go}と、この下書きは消えます。残すときは「編集に戻る」を押し、「サイト全体」の「ページのつながり」で「適用」してください。`,
           ok: purpose === 'home' ? '下書きを捨てて離れる' : `下書きを捨てて${w.go}`,
           cancel: '編集に戻る',
           danger: true,
@@ -126,11 +130,11 @@ async function guardWork(purpose: LeavePurpose, accepted: Set<FlowDraft>): Promi
         continue;
       }
       if (saved && (discard || !projectSaves.dirty(session))) {
-        if (retried && !discard) toast('保存しました');
+        if (retried && !discard) toast.ok('保存しました');
         return true;
       }
       if (saved && ++resaves > 20) {
-        toast(`編集が続いているため、${w.stay}。少し待ってから、もう一度お試しください`);
+        toast.warn(`編集が続いているため、${w.stay}。少し待ってから、もう一度お試しください`);
         return false;
       }
       // 最新の変更まで保存する（保存中なら、それが終わるのを待つ）。終わったら、状態をもう一度確かめる
@@ -162,7 +166,7 @@ async function askAfterFailure(w: (typeof LEAVE_WORDS)[LeavePurpose]): Promise<'
       title: `保存できなかったため、${w.stay}`,
       message: `${err?.message ?? '保存できませんでした'}\n\n編集した内容はこの画面に残っています。${err?.detail ? `\n（詳しい理由：${err.detail}）` : ''}`,
       ok: '再試行',
-      alt: '控えを zip で書き出す',
+      alt: 'バックアップ（ZIP）を保存する',
       cancel: '編集に戻る',
       extra: `保存せずに${w.go}…`,
     });
@@ -175,7 +179,7 @@ async function askAfterFailure(w: (typeof LEAVE_WORDS)[LeavePurpose]): Promise<'
       // 取り返しがつかないので、もう一度はっきり確かめる
       const sure = await confirmDialog({
         title: w.sureTitle,
-        message: `保存できていない変更は失われ、元に戻せません。\n残しておきたいときは「やめる」を押し、控えを zip で書き出してから${w.before}ください。`,
+        message: `保存できていない変更は失われ、元に戻せません。\n残しておきたいときは「やめる」を押し、バックアップ（続きを編集するためのZIP）を保存してから${w.before}ください。`,
         ok: w.discard,
         cancel: 'やめる',
         danger: true,
@@ -238,7 +242,7 @@ export async function reopenLatest(): Promise<boolean> {
     let seen = await read();
     for (;;) {
       if (seen === null) {
-        toast('保存されている内容を読めませんでした。この画面の編集はそのまま残っています。少し待ってから、もう一度お試しください');
+        toast.warn('保存されている内容を読めませんでした。この画面の編集はそのまま残っています。少し待ってから、もう一度お試しください');
         return false;
       }
       if (!same()) return false;
@@ -250,8 +254,8 @@ export async function reopenLatest(): Promise<boolean> {
           (exists
             ? 'ほかのタブ（または画面）で、この制作物が保存されました。開き直すと、その最新の内容で編集を続けられます。'
             : 'ほかのタブ（または画面）で、この制作物は削除されました。この画面の内容は、もう保存できません。') +
-          (dirty ? '\n\nこの画面の、保存できていない変更は消えます。残しておきたいときは、先に控えを zip で書き出してください。' : ''),
-        ok: '控えを zip で書き出す',
+          (dirty ? '\n\nこの画面の、保存できていない変更は消えます。残しておきたいときは、先にバックアップ（続きを編集するためのZIP）を保存してください。' : ''),
+        ok: 'バックアップ（ZIP）を保存する',
         cancel: '編集に戻る',
         extra: exists ? (dirty ? '変更を捨てて開き直す…' : '開き直す') : dirty ? '変更を捨ててホームへ…' : 'ホームへ戻る',
       });
@@ -266,7 +270,7 @@ export async function reopenLatest(): Promise<boolean> {
         // 取り返しがつかないので、もう一度はっきり確かめる
         const sure = await confirmDialog({
           title: '保存していない変更を捨てますか',
-          message: 'この画面の保存できていない変更は失われ、元に戻せません。\n残しておきたいときは「やめる」を押し、控えを zip で書き出してください。',
+          message: 'この画面の保存できていない変更は失われ、元に戻せません。\n残しておきたいときは「やめる」を押し、バックアップ（続きを編集するためのZIP）を保存してください。',
           ok: '変更を捨てる',
           cancel: 'やめる',
           danger: true,
@@ -281,12 +285,12 @@ export async function reopenLatest(): Promise<boolean> {
       const latest = await read();
       if (!same()) return false;
       if (latest === null) {
-        toast('保存されている内容を読めませんでした。この画面の編集はそのまま残っています。少し待ってから、もう一度お試しください');
+        toast.warn('保存されている内容を読めませんでした。この画面の編集はそのまま残っています。少し待ってから、もう一度お試しください');
         return false;
       }
       if (exists !== (latest !== false)) {
         // 確かめているあいだに削除された（または状態が変わった）：古い内容は開かず、改めて聞く
-        toast(latest === false ? '確かめているあいだに、ほかの画面でこの制作物が削除されました。この画面の編集はそのまま残っています' : '確かめているあいだに、保存されている内容が変わりました。もう一度確かめてください');
+        toast.warn(latest === false ? '確かめているあいだに、ほかの画面でこの制作物が削除されました。この画面の編集はそのまま残っています' : '確かめているあいだに、保存されている内容が変わりました。もう一度確かめてください');
         seen = latest;
         continue;
       }
@@ -298,7 +302,7 @@ export async function reopenLatest(): Promise<boolean> {
         // 同じ制作物を開き直したので、History の表示（古い案の記録）も読み直す
         resetHistoryView();
         void useHistoryView.getState().load(projectId);
-        toast('最新の内容を開き直しました');
+        toast.ok('最新の内容を開き直しました');
       }
       return true;
     }

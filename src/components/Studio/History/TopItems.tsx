@@ -29,8 +29,8 @@ export function HistoryTopItems() {
     <>
       {usable && <PlanSwitcher />}
       {!saveFailed && (
-        <button type="button" className={`${s.btn} ${s.primary}`} onClick={() => void openSaveDialog()} disabled={saving || !!hold || (status !== 'ready' && status !== 'loading' && status !== 'idle')} title={usable ? '名前を付けて、いまの作業を保存地点として残します' : useHistoryView.getState().reason || '履歴を読み込み中です'}>
-          <Icon path={HICON.flag} size={13} /> 地点を保存
+        <button type="button" className={s.btn} onClick={() => void openSaveDialog()} disabled={saving || !!hold || (status !== 'ready' && status !== 'loading' && status !== 'idle')} title={usable ? '名前を付けて、いまの作業を記録として残します' : useHistoryView.getState().reason || '履歴を読み込み中です'}>
+          <Icon path={HICON.flag} size={13} /> 今の状態を記録
         </button>
       )}
     </>
@@ -82,7 +82,7 @@ function PlanSwitcher() {
             <Icon path={HICON.star} size={10} /> メイン
           </span>
         ) : (
-          <span className={`${h.tag} ${h.notMain}`}>メインではない</span>
+          <span className={`${h.tag} ${h.notMain}`} title="試す案：メインの案とは別に、試しに作っている案です。メインの案はそのまま残っています">試す案</span>
         )}
         <span className={h.chev} aria-hidden>
           ▾
@@ -128,9 +128,9 @@ function PlanSwitcher() {
               );
             })
           ) : (
-            <span className={h.planDropNote}>まだ案は 1 つです。「＋ 別案を試す」で、いまの作業を写した案をすぐ作れます（保存地点がなくても使えます）。</span>
+            <span className={h.planDropNote}>まだ案は 1 つです。「＋ 別案を試す」で、いまの作業を写した案をすぐ作れます（記録がなくても使えます）。</span>
           )}
-          {head && plans.length === 1 && <span className={h.planDropNote}>「＋ 別案を試す」で、いまの作業を写した案をすぐ作れます。保存地点から作るときは、デザイン案・履歴で地点を選び「この地点から別案を作る」を使います。</span>}
+          {head && plans.length === 1 && <span className={h.planDropNote}>「＋ 別案を試す」で、いまの作業を写した案をすぐ作れます。記録から作るときは、別案と履歴で記録を選び「この記録から別案を作る」を使います。</span>}
           <button
             type="button"
             role="menuitem"
@@ -153,7 +153,7 @@ function PlanSwitcher() {
               openHistory();
             }}
           >
-            デザイン案・履歴で案を管理する…
+            別案と履歴で案を管理する…
           </button>
         </div>
       )}

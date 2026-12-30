@@ -11,14 +11,14 @@ import { checkBody, dataBytes, type BodyCheck, type Prepared } from './snapshot'
 import { HISTORY_VERSION, UNBOUND, type AssetBlob, type PlanBind, type AssetHash, type HistoryHead, type PointBody, type PointInfo, type PointState, type WorkBody } from './types';
 
 const MESSAGES = {
-  deleted: 'この制作物は、ほかのタブ（または画面）で削除されています。地点は保存していません',
-  changed: 'ほかのタブ（または画面）でこの制作物が保存されたため、地点を保存しませんでした（古い状態を地点にしないため）。今の編集内容はこの画面に残っています。控えを書き出してから、制作物を開き直してください',
-  initialized: 'ほかのタブ（または画面）で、この制作物の履歴が先に作られました。最新の履歴を読み直したので、もう一度「地点を保存」を押してください',
+  deleted: 'この制作物は、ほかのタブ（または画面）で削除されています。状態を記録していません',
+  changed: 'ほかのタブ（または画面）でこの制作物が保存されたため、状態を記録しませんでした（古い状態を記録しないため）。今の編集内容はこの画面に残っています。バックアップを保存してから、制作物を開き直してください',
+  initialized: 'ほかのタブ（または画面）で、この制作物の履歴が先に作られました。最新の履歴を読み直したので、もう一度「今の状態を記録」を押してください',
   headChanged: 'ほかのタブ（または画面）で履歴が変わりました。最新の履歴を読み直したので、もう一度保存してください',
   unreadable: '履歴が読めない状態のため、書き換えていません',
-  noPoint: 'この保存地点が見つかりません（ほかの画面で変わった可能性があります）',
-  textChanged: 'ほかのタブ（または画面）で、この地点の名前かメモが変わったため、変えていません。入力した内容はそのまま残っています。下に出ている最新の内容を確かめ、必要なら入力を直してから、もう一度「変える」を押してください',
-  damagedBlob: '以前の保存地点に入っている画像のデータが壊れているため、この地点は保存していません。今の編集内容と、ほかの保存地点はそのままです。',
+  noPoint: 'この記録が見つかりません（ほかの画面で変わった可能性があります）',
+  textChanged: 'ほかのタブ（または画面）で、この記録の名前かメモが変わったため、変えていません。入力した内容はそのまま残っています。下に出ている最新の内容を確かめ、必要なら入力を直してから、もう一度「変える」を押してください',
+  damagedBlob: '以前の記録に入っている画像のデータが壊れているため、この状態を記録していません。今の編集内容と、ほかの記録はそのままです。',
   noPlan: 'この制作案が見つかりません（ほかの画面で変わった可能性があります）',
   planChanged: 'ほかのタブ（または画面）で、編集中の案が切り替わったか、履歴が変わったため、切り替えていません。最新の履歴を読み直したので、もう一度お試しください',
   workChanged: '切り替える先の案の作業が、準備のあいだに変わったため、切り替えていません。もう一度お試しください',
@@ -28,7 +28,7 @@ const MESSAGES = {
   planTextChanged: 'ほかのタブ（または画面）で、この案の名前かメモが変わったため、変えていません。入力した内容はそのまま残っています。下に出ている最新の内容を確かめてから、もう一度「変える」を押してください',
   adoptChanged: '確かめた中身のあとで、この案の作業が変わったため、メインにしていません（確かめたものより新しい中身を採用しないため）。もう一度確かめてください',
   deleteChanged: '確認を開いたあとで、ほかのタブ（または画面）で制作物か履歴が変わったため、削除していません。最新の内容で、もう一度確かめてください',
-  baseChanged: '確かめたあとで、いまの作業の元になった地点が変わったため、復元していません',
+  baseChanged: '確かめたあとで、いまの作業の元になった記録が変わったため、復元していません',
   repairChanged: '確認のあとで、この画像のデータが変わったため、直していません。もう一度お試しください',
 };
 export type HistoryProblem = keyof typeof MESSAGES;
@@ -152,7 +152,7 @@ export async function writePoint(a: { projectId: string; stamp: number | undefin
 function damagedNames(assets: Record<string, AssetHash>, damaged: AssetHash[]): string {
   const names = Object.keys(assets).filter((n) => damaged.includes(assets[n]));
   const shown = names.slice(0, 3).join('、') + (names.length > 3 ? ` ほか ${names.length - 3} 件` : '');
-  return `壊れている画像：${shown}（同じ画像を使う以前の地点を確かめると、壊れていることが分かります）`;
+  return `壊れている画像：${shown}（同じ画像を使う以前の記録を確かめると、壊れていることが分かります）`;
 }
 
 // 地点の名前とメモを変える（head だけ。地点の本体・指紋・素材は変えない）。
@@ -192,7 +192,7 @@ export async function loadWork(projectId: string, planId: string): Promise<{ ok:
 export async function checkWork(raw: WorkBody | undefined): Promise<{ ok: true; state: PointState; body: WorkBody } | { ok: false; reason: string }> {
   if (!raw) return { ok: false, reason: 'この案のいまの作業が見つかりません' };
   const r = await checkBody(raw, raw.fp);
-  return r.ok ? { ok: true, state: r.state, body: raw } : { ok: false, reason: r.reason.replace('地点', '案の作業') };
+  return r.ok ? { ok: true, state: r.state, body: raw } : { ok: false, reason: r.reason.replace('記録', '案の作業') };
 }
 
 // head の中で確かめる共通の部分

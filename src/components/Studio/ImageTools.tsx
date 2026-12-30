@@ -81,7 +81,7 @@ export function startCrop(path: string) {
   const el = elOf(path);
   if (!el || el.tagName !== 'IMG') return;
   if (!el.naturalWidth) {
-    toast('画像を読み込めていないため、切り抜けません');
+    toast.warn('画像を読み込めていないため、切り抜けません');
     return;
   }
   const cs = el.ownerDocument.defaultView!.getComputedStyle(el);
@@ -149,7 +149,7 @@ function switchDevice(d: Device) {
   if (had) commitCrop();
   else restore();
   useStudio.getState().set({ cropping: path });
-  if (had) toast(`${DEVICE_LABEL[from]}の調整を確定して、${DEVICE_LABEL[d]}に切り替えました`);
+  if (had) toast.ok(`${DEVICE_LABEL[from]}の調整を確定して、${DEVICE_LABEL[d]}に切り替えました`);
   useStudio.getState().setLayout({ viewWidth: DEVICE_WIDTH[d] });
   restartCrop(path, 0);
 }
@@ -162,7 +162,7 @@ function restartCrop(path: string, tries: number) {
     if (el && el.complete && el.naturalWidth) return startCrop(path);
     if (tries < 40) return restartCrop(path, tries + 1);
     useStudio.getState().set({ cropping: null });
-    toast('画像を読み込めなかったため、切り抜きを終えました');
+    toast.warn('画像を読み込めなかったため、切り抜きを終えました');
   }));
 }
 
@@ -244,7 +244,10 @@ export function CropOverlay({ el, rect, zoom }: { el: HTMLImageElement; rect: Re
   );
 }
 
-// 切り抜きの操作（上部固定ツールバーに出す。UX-02.3-02）：比率・見せる位置・書く幅・消す・キャンセル・完了
+// 切り抜きが効く画面の大きさ（タブレットの設定は、スマホにも効く。UX-03）
+const EFFECT: Record<Device, string> = { pc: 'すべての画面', tablet: 'タブレットとスマホ', sp: 'スマホだけ' };
+
+// 切り抜きの操作（上部固定ツールバーに出す。UX-02.3-02）：比率・見せる位置・効く画面・消す・キャンセル・完了
 export function useCropItems(path: string | null): CtxItem[] {
   const ratio = useCrop((c) => c.ratio);
   const pos = useCrop((c) => c.pos);
@@ -264,23 +267,29 @@ export function useCropItems(path: string | null): CtxItem[] {
     preview();
   };
   const canReset = CROP_PROPS.some((p) => resettable(path, p));
-  const where = device === 'pc' ? 'PC の設定はタブレット・スマホにも使われます（それぞれで上書きできます）' : `${DEVICE_LABEL[device]}（${DEVICE_RANGE[device]}）だけに書きます。PC の見え方と元の画像は変わりません`;
-  const ratioLabel = RATIOS.find((r) => r.id === current)?.label ?? (ratio ? ratio.replace(/\s/g, '') : 'なし');
+  const where = device === 'pc' ? 'PC で決めた切り抜きは、タブレット・スマホにも効きます（それぞれの画面で決め直せます）' : `${EFFECT[device]}（${device === 'tablet' ? '〜1023px' : DEVICE_RANGE[device]}）にだけ効きます。PC の見え方と元の画像は変わりません`;
+  // 数字だけの比率（自由配置の画像の枠の形など）は、言葉で見せる（UX-03）
+  const img = elOf(path);
+  const natural = img && img.naturalWidth && img.naturalHeight ? img.naturalWidth / img.naturalHeight : null;
+  const n = ratioNumber(ratio);
+  const ratioLabel =
+    RATIOS.find((r) => r.id === current)?.label ??
+    (!n ? '元の比率' : natural && Math.abs(n / natural - 1) < 0.02 ? '元の比率' : `いまの枠の形（${n > 1.05 ? '横長' : n < 0.95 ? '縦長' : '正方形に近い'}）`);
   const ratioMenu = (close: () => void) => (
     <>
-      <h5>比率（表示枠の縦横。はみ出す分を隠す）</h5>
+      <h5>縦横比（表示枠の縦横。はみ出す分を隠す）</h5>
       {RATIOS.map((r) => (
         <MenuItem key={r.id} label={r.label} pressed={current === r.id} note={r.value ? undefined : '切り抜かない'} onClick={() => { close(); setRatio(r.value); }} />
       ))}
       <hr />
-      <MenuItem label="見せる位置を中央に戻す" off={ratio ? null : '比率を選ぶと動かせます'} onClick={() => { close(); center(); }} />
+      <MenuItem label="見せる位置を中央に戻す" off={ratio ? null : '縦横比を選ぶと動かせます'} onClick={() => { close(); center(); }} />
     </>
   );
   const devMenu = (close: () => void) => (
     <>
-      <h5>書く幅（{where}）</h5>
+      <h5>効く画面（{where}）</h5>
       {(['pc', 'tablet', 'sp'] as Device[]).map((d) => (
-        <MenuItem key={d} label={`${DEVICE_LABEL[d]}に書く`} pressed={device === d} note={ov[d] ? 'この幅だけの調整あり' : DEVICE_RANGE[d]} onClick={() => { close(); switchDevice(d); }} />
+        <MenuItem key={d} label={`${EFFECT[d]}に効かせる`} pressed={device === d} note={`${DEVICE_LABEL[d]}の見え方で調整${ov[d] ? '・この画面だけの調整あり' : ''}`} onClick={() => { close(); switchDevice(d); }} />
       ))}
     </>
   );
@@ -290,10 +299,10 @@ export function useCropItems(path: string | null): CtxItem[] {
     resetStyles(path, CROP_PROPS);
   };
   return [
-    { key: 'ratio', pr: 1, el: <TbMenu id="crop-ratio" icon={TB_ICON.ratio} label={`比率 ${ratioLabel}`} title="表示枠の縦横の比率（はみ出す分を隠す）">{ratioMenu}</TbMenu>, more: ratioMenu },
-    { key: 'dev', pr: 2, el: <TbMenu id="crop-dev" icon={TB_ICON.device} label={`${DEVICE_LABEL[device]}に書く`} title={where}>{devMenu}</TbMenu>, more: devMenu },
-    ...(canReset ? [{ key: 'reset', pr: 3, el: <TbBtn icon={TB_ICON.crop} label={resetLabel} title="この幅で書いた切り抜きの設定を消します" onClick={reset} />, more: (close: () => void) => <MenuItem label={resetLabel} onClick={() => { close(); reset(); }} /> }] : []),
-    { key: 'note', pr: 0, shrink: true, el: <span className={tb.note}>{ratio ? `見せる位置：横 ${Math.round(pos[0])}%・縦 ${Math.round(pos[1])}%（ドラッグで動かす）` : '比率を選ぶと、見せる位置を動かせます'}</span> },
+    { key: 'ratio', pr: 1, el: <TbMenu id="crop-ratio" icon={TB_ICON.ratio} label={`縦横比：${ratioLabel}`} title="縦横比：表示枠の縦横の比率です（はみ出す分を隠します）">{ratioMenu}</TbMenu>, more: ratioMenu },
+    { key: 'dev', pr: 2, el: <TbMenu id="crop-dev" icon={TB_ICON.device} label={`効く画面：${EFFECT[device]}`} title={`効く画面：${where}`}>{devMenu}</TbMenu>, more: devMenu },
+    ...(canReset ? [{ key: 'reset', pr: 3, el: <TbBtn icon={TB_ICON.crop} label={resetLabel} title="この画面で決めた切り抜きの設定を消します" onClick={reset} />, more: (close: () => void) => <MenuItem label={resetLabel} onClick={() => { close(); reset(); }} /> }] : []),
+    { key: 'note', pr: 0, shrink: true, el: <span className={tb.note}>{ratio ? `見せる位置：横 ${Math.round(pos[0])}%・縦 ${Math.round(pos[1])}%（ドラッグで動かす）` : '縦横比を選ぶと、見せる位置を動かせます'}</span> },
     { key: 'cancel', pr: 0, el: <TbBtn icon={TB_ICON.cancel} label="キャンセル" title="調整前に戻す（Esc）" onClick={cancelCrop} /> },
     { key: 'done', pr: 0, el: <TbBtn icon={TB_ICON.done} label="完了" title="確定する（Enter）" primary onClick={commitCrop} /> },
   ];

@@ -32,10 +32,10 @@ export interface ArrangeState {
 }
 
 export const REASON = {
-  editing: '文字の編集を終えると使えます',
+  editing: '文字の書き換えを終えると使えます',
   cropping: '切り抜きを終えると使えます',
-  none: '要素を選ぶと使えます',
-  free: '自由配置のエリアの中の要素で使えます',
+  none: 'ページの中のものを選ぶと使えます',
+  free: '自由に置けるセクションの中のもので使えます',
   three: '3 つ以上選ぶと使えます（Shift + クリックで足す）',
 };
 
@@ -61,7 +61,7 @@ export function editState(kind: BarKind, hasClip: boolean): { dup: string | null
   return {
     dup: busy ?? none,
     copy: busy ?? none,
-    paste: busy ?? (hasClip ? null : 'コピーした要素がありません'),
+    paste: busy ?? (hasClip ? null : 'まだ何もコピーしていません'),
     del: busy ?? none,
   };
 }

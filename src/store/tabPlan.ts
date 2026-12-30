@@ -18,7 +18,7 @@ export function tabPlanOf(head: HistoryHead, bind: PlanBind = useStudio.getState
   return { planId: bind.planId, fresh: head.editingPlanId === bind.planId && head.workEpoch === bind.epoch };
 }
 
-export const STALE_MESSAGE = 'ほかのタブ（または画面）で、この制作物の編集中の案が切り替わりました。この画面の内容は古いため、通常の書き出し・案の切り替え・地点の保存はできません。今の編集内容はこの画面に残っています。控えを zip で書き出してから、最新を開き直してください';
+export const STALE_MESSAGE = 'ほかのタブ（または画面）で、この制作物の編集中の案が切り替わりました。この画面の内容は古いため、通常の書き出し・案の切り替え・状態の記録はできません。今の編集内容はこの画面に残っています。バックアップ（続きを編集するためのZIP）を保存してから、最新を開き直してください';
 
 // 最新の履歴を読んだときに通す。このタブの中身と合わなければ保存を止め（古い内容で上書きしない）、
 // 画面に出す履歴の「編集中の案」を、このタブの中身の案にそろえる（案の名前と中身を食い違わせない）。

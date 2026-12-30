@@ -1,6 +1,7 @@
 // 上部固定ツールバーの部品：ボタン（アイコンの下に名前）・開くメニュー・入りきらない操作を「その他」に回す並び
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { create } from 'zustand';
+import { toast } from '../../common/Toast';
 import { fitItems } from './toolbarModel';
 import t from './Toolbar.module.css';
 
@@ -54,6 +55,9 @@ export interface TbProps {
   id?: string;
 }
 
+// 使えないときも隠さず、押せる形のまま灰色にする（UX-03）。マウスを乗せる・キーで選ぶと理由が出て、押すと理由を知らせる
+const offClick = (label: string, off: string) => toast.info(`「${label}」：${off}`);
+
 // アイコンの下に名前のボタン。押してもフォーカスを取らない（文字の選択・編集を保つ）
 export function TbBtn({ icon, label, onClick, off, pressed, title, iconOnly, primary, danger, id }: TbProps) {
   return (
@@ -61,12 +65,13 @@ export function TbBtn({ icon, label, onClick, off, pressed, title, iconOnly, pri
       type="button"
       id={id}
       className={`${t.tb} ${iconOnly ? t.icon : ''} ${primary ? t.primary : ''} ${danger ? t.danger : ''}`}
-      disabled={!!off}
+      aria-disabled={!!off || undefined}
+      data-off={off ?? undefined}
       aria-pressed={pressed}
       aria-label={label}
-      title={off ? `${label}：${off}` : title ?? label}
+      title={title ?? label}
       onMouseDown={(e) => e.preventDefault()}
-      onClick={onClick}
+      onClick={off ? () => offClick(label, off) : onClick}
     >
       <Svg d={icon} />
       {!iconOnly && <span>{label}</span>}
@@ -126,13 +131,14 @@ export function TbMenu({ id, icon, label, title, off, pressed, children, wide, b
         ref={btn}
         type="button"
         className={bare ? t.bare : t.tb}
-        disabled={!!off}
+        aria-disabled={!!off || undefined}
+        data-off={off ?? undefined}
         aria-expanded={open}
         aria-pressed={pressed}
         aria-label={label}
-        title={off ? `${label}：${off}` : title ?? label}
+        title={title ?? label}
         onMouseDown={(e) => e.preventDefault()}
-        onClick={() => set(open ? null : id)}
+        onClick={() => (off ? offClick(label, off) : set(open ? null : id))}
       >
         {!bare && <Svg d={icon} />}
         {extra}
@@ -155,7 +161,7 @@ export function TbMenu({ id, icon, label, title, off, pressed, children, wide, b
 // メニューの 1 行
 export function MenuItem({ label, onClick, off, note, pressed }: { label: string; onClick(): void; off?: string | null; note?: string; pressed?: boolean }) {
   return (
-    <button type="button" role="menuitem" className={t.item} disabled={!!off} title={off ?? undefined} aria-pressed={pressed} onClick={onClick}>
+    <button type="button" role="menuitem" className={t.item} aria-disabled={!!off || undefined} data-off={off ?? undefined} aria-pressed={pressed} onClick={off ? () => offClick(label, off) : onClick}>
       <span>{label}</span>
       {(note || off) && <small>{off ?? note}</small>}
     </button>

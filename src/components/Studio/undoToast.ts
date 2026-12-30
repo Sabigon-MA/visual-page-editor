@@ -18,8 +18,8 @@ export function undoAction(): ToastAction {
     alive,
     run: () => {
       const s = st();
-      if (!s.project || s.saveSession !== saveSession) return toast('別の制作物や案に移ったため、元に戻せません');
-      if (!alive()) return toast('このあとに別の編集をしたため、この知らせからは戻せません（上の「元に戻す」で順に戻せます）');
+      if (!s.project || s.saveSession !== saveSession) return toast.warn('別の制作物や案に移ったため、元に戻せません');
+      if (!alive()) return toast.warn('このあとに別の編集をしたため、この知らせからは戻せません（上の「元に戻す」で順に戻せます）');
       s.undo();
     },
   };
@@ -35,6 +35,6 @@ export function useHistoryTip(dir: 'undo' | 'redo'): string {
   const e = useStudio((s) => (dir === 'undo' ? s.past[s.past.length - 1] : s.future[0]));
   const head = dir === 'undo' ? '元に戻す（Ctrl + Z）' : 'やり直す（Ctrl + Y）';
   if (!e) return `${head}：${dir === 'undo' ? '戻せる操作はありません' : 'やり直せる操作はありません'}`;
-  const where = e.ws === 'map' ? 'サイト構成の操作' : 'デザイン編集の操作';
-  return `${head}：${e.label ?? '編集'}（${where}）。デザイン編集とサイト構成で共通の履歴です`;
+  const where = e.ws === 'map' ? '「サイト全体」の操作' : '「ページを作る」の操作';
+  return `${head}：${e.label ?? '編集'}（${where}）。「ページを作る」と「サイト全体」で共通の履歴です`;
 }

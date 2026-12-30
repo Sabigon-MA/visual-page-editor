@@ -11,7 +11,7 @@ vi.mock('../../../store/docStorage', async (orig) => ({
   putProject: vi.fn(async () => {}),
   logActivity: vi.fn(),
 }));
-vi.mock('../../common/Toast', () => ({ toast: vi.fn(), useToast: Object.assign(() => null, { getState: () => ({ hide: vi.fn(), checkAction: vi.fn() }) }) }));
+vi.mock('../../common/Toast', () => ({ toast: Object.assign(vi.fn(), { ok: vi.fn(), warn: vi.fn(), info: vi.fn() }), useToast: Object.assign(() => null, { getState: () => ({ hide: vi.fn(), checkAction: vi.fn() }) }) }));
 
 const { useStudio } = await import('../../../store/studio');
 const { useMapView } = await import('../../../store/mapView');

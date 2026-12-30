@@ -53,6 +53,7 @@ export interface GPrev {
   // ないときは、作った並び（order）の順
   htmlOrder?: string[] | null;
   legacyPhone?: boolean; // 前の版の書き方（スマホの行を要素ごとの読む順で置く）。それで書いたファイルを読み直すときだけ
+  oldPhoto?: boolean; // UX-03 の仕上げより前の書き方（スマホで、上に文字のある写真の高さを決めていない）。それで書いたファイルを読み直すときだけ
 }
 
 export interface GRule {
@@ -95,6 +96,24 @@ export function region(e: { x: number; w: number }): 'full' | 'content' | 'left'
 
 export const overlapBox = (a: { x: number; y: number; w: number; h: number }, b: { x: number; y: number; w: number; h: number }, t = 0.5) =>
   a.x < b.x + b.w - t && b.x < a.x + a.w - t && a.y < b.y + b.h - t && b.y < a.y + a.h - t;
+
+// ボタンの文字を 1 行に入れる幅 w にするときの、位置と幅（縮めない。セクションの左右の端は超えない）。
+// 1) 右へ広げる 2) 右に入りきらない・ほかのものに新しく重なるときは、左へも広げる（右に寄せられるだけ寄せる）
+// 3) それでも新しく重なるときは広げない（null：今までどおり折り返す）。もともと重なっているもの（下の写真など）は数えない
+export function widenButton(e: GEl, w: number, others: GEl[]): { x: number; w: number } | null {
+  const nw = Math.round(w * 10) / 10;
+  if (nw <= e.w + 0.5 || nw > REF_W + 0.05) return null;
+  const hits = others.filter((o) => o.id !== e.id && !overlapBox(e, o));
+  const free = (x: number) => !hits.some((o) => overlapBox({ x, y: e.y, w: nw, h: e.h }, o));
+  // 置ける左の位置：今のボタンを覆うまま（right ≥ 今の右端）、セクションの中
+  const hi = Math.min(e.x, REF_W - nw);
+  const lo = Math.max(0, e.x + e.w - nw);
+  if (hi === e.x && free(e.x)) return { x: e.x, w: nw };
+  // 右に寄せられるだけ寄せる：右端か、ぶつかるものの左端に合わせる位置を、右から順に試す
+  const at = [hi, ...hits.map((o) => o.x - nw)].map((x) => Math.floor(x * 10) / 10).filter((x) => x >= lo - 0.05 && x <= hi + 0.05).sort((p, q) => q - p);
+  for (const x of at) if (free(x)) return { x: Math.max(0, x), w: nw };
+  return null;
+}
 
 // 上に何かが重なっている写真・四角形（背景として、重なる行と一緒に伸ばす）
 function backgrounds(els: GEl[]): Set<string> {
@@ -344,14 +363,14 @@ export function generateGrid(area: string, page: GPage, prev: GPrev | null, newK
     order = order.filter((x) => typeof x !== 'string' || !els.find((e) => e.id === x)!.user);
     for (const [e, i] of users) order.splice(Math.min(i, order.length), 0, e.id);
   }
-  R.push(...phoneRules(area, boxes, bgs, wrappers, prev?.legacyPhone ? null : (prev?.htmlOrder ?? orderIds(order))));
+  R.push(...phoneRules(area, boxes, bgs, wrappers, prev?.legacyPhone ? null : (prev?.htmlOrder ?? orderIds(order)), !!prev?.oldPhoto));
   const wrapOf = new Map<string, string>();
   for (const w of wrappers) for (const m of w.members) wrapOf.set(m.id, w.key);
   return { rules: [...BASE_RULES, ...R], order, wrappers: wrappers.map((w) => ({ key: w.key, ids: w.members.map((m) => m.id), t: w.t, E: w.rows!.E })), wrapOf, bandOf, rowsE: rows ? rows.E : [0, H], colsX: cols.X, H };
 }
 
 // スマホ（767px 以下）：1 列に並べる。写真の上の文字は、写真を何行にもまたがらせて、文字を 1 行ずつ置く
-function phoneRules(area: string, boxes: Box2[], bgs: Set<string>, wrappers: Wrap[], flat: string[] | null): GRule[] {
+function phoneRules(area: string, boxes: Box2[], bgs: Set<string>, wrappers: Wrap[], flat: string[] | null, oldPhoto: boolean): GRule[] {
   const R: GRule[] = [];
   R.push({ media: SP, sel: `.${area}`, decls: [['grid-template-columns', '[full-start] 16px [content-start] minmax(0, 1fr) [content-end] 16px [full-end]'], ['grid-template-rows', 'none'], ['row-gap', '16px'], ['padding-block', '24px']] });
   for (const w of wrappers) R.push({ media: SP, sel: `.${w.key}`, decls: [['display', 'contents']] });
@@ -380,7 +399,11 @@ function phoneRules(area: string, boxes: Box2[], bgs: Set<string>, wrappers: Wra
     const full = region(e) === 'full';
     if (u.items.length) {
       const n = u.items.length;
-      R.push({ media: SP, sel: `.${e.id}`, decls: [['grid-row', `${k} / ${k + n + 2}`], ['grid-column', 'full']] });
+      const d: [string, string][] = [['grid-row', `${k} / ${k + n + 2}`], ['grid-column', 'full']];
+      // 写真（背景の四角形）の高さ：PC の「大きさを中身で決めない（contain: size）」を外し、PC と同じ縦横の比にする。
+      // 文字が多くて比の高さに入りきらないときは、文字に合わせて伸びる（align-self: stretch は PC のルールのまま）
+      if (!oldPhoto) d.push(['contain', 'none'], ['height', 'auto'], ['aspect-ratio', `${Math.round(e.w)} / ${Math.round(e.h)}`]);
+      R.push({ media: SP, sel: `.${e.id}`, decls: d });
       u.items.forEach((it, i) => R.push({ media: SP, sel: `.${it.id}`, decls: phoneItem(it.e!, k + 1 + i, false) }));
       k += n + 2;
     } else {
@@ -893,12 +916,12 @@ export function parseGridArea(area: HNode, areaCls: string, layout: string, src:
   const ar = R.get(`.${areaCls}`);
   const cols = ar?.get('grid-template-columns');
   if (!ar || !cols) {
-    problems.push('エリアの配置のルールがありません');
+    problems.push('セクションの配置のルールがありません');
     return out;
   }
   const X = lineMapCols(cols);
   if (!X) {
-    problems.push('エリアの列の指定が、PageEdit の書く形ではありません');
+    problems.push('セクションの列の指定が、PageEdit の書く形ではありません');
     return out;
   }
   const placed = (n: HNode) => classList(n).find((c) => ID5.test(c) && R.get(`.${c}`)?.get('grid-row') === `${c}-t / ${c}-b`) ?? null;
@@ -907,10 +930,10 @@ export function parseGridArea(area: HNode, areaCls: string, layout: string, src:
     if (parent.closeStart === null) return;
     let at = parent.tagEnd;
     for (const k of kids) {
-      if (src.slice(at, k.start).trim()) frozen.push('エリアの中に、要素のほかの文字やコメントがあります');
+      if (src.slice(at, k.start).trim()) frozen.push('セクションの中に、置いたもののほかに文字やコメントがあります');
       at = k.end;
     }
-    if (src.slice(at, parent.closeStart).trim()) frozen.push('エリアの中に、要素のほかの文字やコメントがあります');
+    if (src.slice(at, parent.closeStart).trim()) frozen.push('セクションの中に、置いたもののほかに文字やコメントがあります');
   };
   gaps(area);
   const items: { id: string; n: HNode; wrap: string | null }[] = [];
@@ -971,7 +994,7 @@ export function parseGridArea(area: HNode, areaCls: string, layout: string, src:
   for (const [key, rr] of wrapRows) {
     const top = Y.get(`${key}-t`);
     if (top === undefined) {
-      problems.push('入れ物の位置が、エリアの行にありません');
+      problems.push('入れ物の位置が、セクションの行にありません');
       continue;
     }
     for (const [k, v] of rr.map) Y.set(k, top + v);
@@ -995,7 +1018,7 @@ export function parseGridArea(area: HNode, areaCls: string, layout: string, src:
     const kind = gridKindOf(it.n);
     const e = elOf(it.id, kind);
     if (!e) {
-      problems.push(`「.${it.id}」の線がエリアにありません`);
+      problems.push(`「.${it.id}」の線がセクションにありません`);
       continue;
     }
     if (!looksGenerated(it.n)) e.user = true;

@@ -3,6 +3,7 @@ import { create } from 'zustand';
 export interface ConfirmOptions {
   title: string;
   message?: string;
+  details?: string; // 「詳しく見る」を開くと読める説明（最初は閉じておく）
   ok?: string;
   alt?: string; // 3つ目のボタン（例：「保存しない」）
   cancel?: string; // キャンセルのボタンの文字（なければ「キャンセル」）

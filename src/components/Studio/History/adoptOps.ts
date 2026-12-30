@@ -26,7 +26,7 @@ export function mainBlocked(planId: string): string | null {
 // メインにする確認を開く。いま見せている中身の印を覚える（確かめた中身より新しいものを採用しないため）
 export function askMain(planId: string) {
   const why = mainBlocked(planId);
-  if (why) return void toast(why);
+  if (why) return void toast.warn(why);
   const head = hv().head!;
   const plan = head.plans.find((p) => p.id === planId)!;
   hv().set({ mainAsk: planId === head.editingPlanId ? { planId, stamp: st().project?.meta.updatedAt } : { planId, workUpdatedAt: plan.workUpdatedAt } });
@@ -56,7 +56,7 @@ export async function makeMain(ask: MainAsk): Promise<string | null> {
   try {
     const next = await projectSaves.serialize(projectId, () => writeMain({ projectId, planId: plan.id, expectRev: head.rev, stamp, workUpdatedAt: plan.id === head.editingPlanId ? undefined : ask.workUpdatedAt }));
     if (hv().projectId === projectId) hv().setHead(next);
-    toast(`「${plan.name}」をメインの案にしました。編集中の案は変わっていません。通常の書き出しでは、はじめにこの案が選ばれます`, {
+    toast.ok(`「${plan.name}」をメインの案にしました。編集中の案は変わっていません。通常の書き出しでは、はじめにこの案が選ばれます`, {
       label: '元のメインに戻す',
       run: () => void revertMain(prev, prevName, next.rev),
       alive: () => st().project?.id === projectId && hv().head?.mainPlanId === plan.id && hv().head?.rev === next.rev,
@@ -78,9 +78,9 @@ export async function revertMain(planId: string, name: string, rev: number) {
   try {
     const next = await projectSaves.serialize(projectId, () => writeMain({ projectId, planId, expectRev: rev }));
     if (hv().projectId === projectId) hv().setHead(next);
-    toast(`メインの案を「${name}」に戻しました`);
+    toast.ok(`メインの案を「${name}」に戻しました`);
   } catch (e) {
     void hv().load(projectId, true);
-    toast(e instanceof HistoryError ? (e.why === 'headChanged' ? 'ほかのタブ（または画面）で履歴が変わったため、メインを戻していません。左の案のメニューから選び直してください' : e.message) : `メインを戻せませんでした（${classifySaveError(e).detail}）`);
+    toast.warn(e instanceof HistoryError ? (e.why === 'headChanged' ? 'ほかのタブ（または画面）で履歴が変わったため、メインを戻していません。左の案のメニューから選び直してください' : e.message) : `メインを戻せませんでした（${classifySaveError(e).detail}）`);
   }
 }

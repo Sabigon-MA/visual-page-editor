@@ -46,7 +46,7 @@ describe('上部固定ツールバー：揃える・等間隔・重なり（隠�
 
 describe('上部固定ツールバー：複製・コピー・貼り付け・削除', () => {
   it('選んでいれば使える。貼り付けはコピーしたものがあるとき', () => {
-    expect(editState('free', false)).toEqual({ dup: null, copy: null, paste: 'コピーした要素がありません', del: null });
+    expect(editState('free', false)).toEqual({ dup: null, copy: null, paste: 'まだ何もコピーしていません', del: null });
     expect(editState('element', true).paste).toBeNull();
   });
   it('未選択・ページ全体・文字の編集中は使えない', () => {

@@ -8,14 +8,14 @@ import { cmpSpec, indentAt, indentUnit, parseCss, specificity, splitSelectors } 
 import { FREE_CLASS, newPeClass, reorderZ, takenPeClasses, upsertRule, type Box, type ZAction } from '../../../doc/free';
 import {
   areaInnerHtml, BASE_RULES, editedRule, emptyAreaRules, generateGrid, gridDiff, inferBands, isWrapNode, LAYOUT_FILE, orderIds, overlapBox, parseGridArea, patchGridCss,
-  REF_W, structureOf, TEXT_KINDS, WRAP_CLASS, type GEl, type GKind, type GOut, type GPage, type GPrev, type GRule, type ParsedArea,
+  REF_W, structureOf, TEXT_KINDS, widenButton, WRAP_CLASS, type GEl, type GKind, type GOut, type GPage, type GPrev, type GRule, type ParsedArea,
 } from '../../../doc/freeGrid';
 import { classList, insertNode, removeNode, type HNode } from '../../../doc/html';
 import { docOf, useStudio } from '../../../store/studio';
 import { isHtml } from '../../../doc/types';
 import { toast } from '../../common/Toast';
 import { canEditPage, mainSheet } from '../actions';
-import { boxIn, elOf, innerOf, marginOf, useFree } from './freeOps';
+import { boxIn, device, elOf, innerOf, marginOf, useFree } from './freeOps';
 
 const st = () => useStudio.getState();
 const r1 = (v: number) => Math.round(v * 10) / 10;
@@ -154,7 +154,7 @@ function handConflict(areaEl: Element, els: Element[], writes: Map<Element, stri
   const d = areaEl.ownerDocument;
   const strong = (r: StyleRuleLike, el: Element) => splitSelectors(r.selectorText).some((p) => safeMatch(el, p) && cmpSpec(specificity(p), ONE_CLASS) >= 0);
   for (const r of handRules(d)) {
-    if (strong(r, areaEl)) for (const p of AREA_PROTECT) if (r.style.getPropertyValue(p)) return `手書きの CSS「${r.selectorText}」が、エリアの ${p} を指定しています`;
+    if (strong(r, areaEl)) for (const p of AREA_PROTECT) if (r.style.getPropertyValue(p)) return `手書きの CSS「${r.selectorText}」が、セクションの ${p} を指定しています`;
     for (const el of els) {
       if (!strong(r, el)) continue;
       for (const p of new Set([...PROTECT, ...(writes.get(el) ?? [])])) if (r.style.getPropertyValue(p) && p !== 'margin') return `手書きの CSS「${r.selectorText}」が ${p} を指定しています（PageEdit も配置に使うため）`;
@@ -171,7 +171,7 @@ function handConflict(areaEl: Element, els: Element[], writes: Map<Element, stri
     return probe.style;
   };
   const ast = inline(areaEl);
-  if (ast) for (const p of AREA_PROTECT) if (ast.getPropertyValue(p)) return `エリアの style 属性が ${p} を指定しています`;
+  if (ast) for (const p of AREA_PROTECT) if (ast.getPropertyValue(p)) return `セクションの style 属性が ${p} を指定しています`;
   for (const el of els) {
     const st0 = inline(el);
     if (!st0) continue;
@@ -266,7 +266,7 @@ export function gridCommit(areaPath: string, mutate: (c: GridCtx) => void, o: Co
   const src = o.html ?? files[s.page];
   const layout = files[LAYOUT_FILE];
   const stop = (why: string) => {
-    toast(`${o.label}を中止しました。${why}`);
+    toast.warn(`${o.label}を中止しました。${why}`);
     return null;
   };
   if (layout === undefined) return stop('配置専用の CSS（css/pageedit-layout.css）がありません');
@@ -275,9 +275,9 @@ export function gridCommit(areaPath: string, mutate: (c: GridCtx) => void, o: Co
   const area = doc.byPath.get(areaPath);
   const areaCls = gridAreaClass(area, files);
   const areaEl = elOf(areaPath);
-  if (!area || !areaCls || !areaEl) return stop('自由配置のエリアが見つかりません');
+  if (!area || !areaCls || !areaEl) return stop('自由に置けるセクションが見つかりません');
   const parsed = parseGridArea(area, areaCls, layout, src);
-  if (parsed.problems.length) return stop(`このエリアの配置を CSS から読み取れません（${parsed.problems[0]}）。表示はファイルのままです`);
+  if (parsed.problems.length) return stop(`このセクションの配置を CSS から読み取れません（${parsed.problems[0]}）。表示はファイルのままです`);
   // 同じ配置用のクラスを、ほかのページやこのエリアの外でも使っている（コードで HTML を写したなど）：書き換えると、操作していない所まで動く
   const shared = sharedUse([areaCls, ...parsed.page.els.map((e) => e.id), ...parsed.wrapNode.keys()], files, s.page, src, area);
   if (shared) return stop(`${shared}。操作していない所の配置が変わらないよう、書き換えません`);
@@ -321,11 +321,16 @@ export function gridCommit(areaPath: string, mutate: (c: GridCtx) => void, o: Co
       before = generateGrid(areaCls, page, prevUsed, newKey);
     }
   }
-  // 開発中の前の版で書いたファイル（スマホの行を要素ごとの読む順で置いていた）：そのときの書き方で読み直す
+  // 前の版で書いたファイル（スマホの行を要素ごとの読む順で置いていた・スマホの写真の高さを決めていなかった）：そのときの書き方で読み直す。
+  // 変えたあとは今の書き方で書くので、触ったセクションだけが今の書き方になる
   const allIds = page.els.map((e) => e.id);
   if (editedRule(layout, before.rules, allIds)) {
-    const legacy = generateGrid(areaCls, page, { ...prevUsed, legacyPhone: true }, newKey);
-    if (!editedRule(layout, legacy.rules, allIds)) before = legacy;
+    for (const old of [{ oldPhoto: true }, { legacyPhone: true }, { legacyPhone: true, oldPhoto: true }]) {
+      const g = generateGrid(areaCls, page, { ...prevUsed, ...old }, newKey);
+      if (editedRule(layout, g.rules, allIds)) continue;
+      before = g;
+      break;
+    }
   }
   // 表示の線と、設計の線
   const vm = viewMap(areaEl, before);
@@ -365,7 +370,7 @@ export function gridCommit(areaPath: string, mutate: (c: GridCtx) => void, o: Co
     why: null,
   };
   // 配置のルールがない子（コードで書いた要素など）：配置に加えない。クラスも足さない。HTML の並びと親も変えない（エリアの HTML は今の並びのまま）
-  if (parsed.unplaced.length) parsed.frozen.push('エリアの中に、配置の決まっていない手書きの要素があります');
+  if (parsed.unplaced.length) parsed.frozen.push('セクションの中に、配置の決まっていない、コードで書いたものがあります');
   // 手書きの CSS（style.css など）が、動かす要素の配置を上書きしていたら止める
   if (o.layout) {
     const els: HTMLElement[] = [];
@@ -469,7 +474,7 @@ function sharedUse(ids: string[], files: Record<string, string>, page: string, s
     if (m) return `ほかのページ（${f}）も、同じ配置用のクラス「.${m[1]}」を使っています`;
   }
   const m = re.exec(src.slice(0, area.start) + src.slice(area.end));
-  if (m) return `このページの、このエリアの外でも、同じ配置用のクラス「.${m[1]}」を使っています`;
+  if (m) return `このページの、このセクションの外でも、同じ配置用のクラス「.${m[1]}」を使っています`;
   return null;
 }
 
@@ -506,7 +511,7 @@ export function gridMove(areaPath: string, moves: { path: string; box: Box }[], 
     for (const m of moves) {
       const e = c.byPath(m.path);
       if (!e) {
-        if (c.parsed.unplaced.some((n) => n.path === m.path)) c.why = '配置の決まっていない手書きの要素は、動かせません（HTML とクラスはそのままです）';
+        if (c.parsed.unplaced.some((n) => n.path === m.path)) c.why = '配置の決まっていない、コードで書いたものは、動かせません（HTML とクラスはそのままです）';
         continue;
       }
       const el = elOf(m.path);
@@ -536,7 +541,7 @@ export function gridResize(areaPath: string, path: string, box: Box, how: { kind
   return gridCommit(areaPath, (c) => {
     const e = c.byPath(path);
     if (!e) {
-      if (c.parsed.unplaced.some((n) => n.path === path)) c.why = '配置の決まっていない手書きの要素は、大きさを変えられません（HTML とクラスはそのままです）';
+      if (c.parsed.unplaced.some((n) => n.path === path)) c.why = '配置の決まっていない、コードで書いたものは、大きさを変えられません（HTML とクラスはそのままです）';
       return;
     }
     const el = elOf(path);
@@ -560,6 +565,50 @@ export function gridResize(areaPath: string, path: string, box: Box, how: { kind
     }
     if (e.kind === 'image' || e.kind === 'rect' || how.vertical) c.want(e.id, box.y);
   }, { key, label: '大きさの変更', select: 'keep', layout: true, paths: [path] });
+}
+
+// 文字の行の数（表示の行の上端を数える。<br> や <strong> の中も含む）
+export function lineCount(el: Element): number {
+  const r = el.ownerDocument.createRange();
+  r.selectNodeContents(el);
+  const tops = [...r.getClientRects()].filter((b) => b.width > 0.5 && b.height > 0.5).map((b) => b.top).sort((a, b) => a - b);
+  let n = tops.length ? 1 : 0;
+  for (let i = 1; i < tops.length; i++) if (tops[i] - tops[i - 1] > 4) n++;
+  return Math.max(1, n);
+}
+
+// 文字の書き換えで、1 行だったボタンが折り返したとき：1 行で入る幅に広げる（UX-03）
+// - ドラッグで幅を変えたときと同じく、配置の幅の数字だけを変える（新しい CSS の書き方は足さない）
+// - 右へ広げる。右に入りきらない・ほかのものに新しく重なるときは左へも広げる。それでも新しく重なるときは広げない（セクションの左右の端は超えない）
+// - 縮めない。改行を入れて 2 行にしたとき・セクションの幅に入りきらないときは広げない（今までどおり折り返す）
+// - PC の幅のときだけ（スマホ・タブレットの幅の配置は自動）
+// - key は文字の書き換えと同じにする（1 回の「元に戻す」で一緒に戻る）
+export function gridFitButton(areaPath: string, path: string, key: string): boolean {
+  const el = elOf(path);
+  if (!el || device() !== 'pc' || lineCount(el) < 2) return false;
+  // 1 行のときの幅を測る（表示に仮に入れて測る。すぐに外す）
+  const tmp = el.cloneNode(true) as HTMLElement;
+  tmp.removeAttribute('data-pe');
+  for (const [k, v] of [['position', 'absolute'], ['left', '0'], ['top', '0'], ['visibility', 'hidden'], ['width', 'max-content'], ['max-width', 'none'], ['translate', 'none']]) tmp.style.setProperty(k, v, 'important');
+  el.parentElement!.appendChild(tmp);
+  const need = Math.ceil(tmp.getBoundingClientRect().width) + 2;
+  const one = lineCount(tmp) === 1;
+  tmp.remove();
+  if (!one) return false;
+  let done = false;
+  gridCommit(areaPath, (c) => {
+    const e = c.byPath(path);
+    if (!e || e.kind !== 'button') return;
+    const cur = boxIn(el, innerOf(c.areaEl));
+    const x = c.vm.x(cur.x);
+    const next = widenButton(e, c.vm.x(cur.x + need) - x, c.page.els);
+    if (!next) return;
+    // 変えるのは位置と幅だけ（文字の確定と同じ「元に戻す」の 1 回にまとまる）
+    e.x = next.x;
+    e.w = next.w;
+    done = true;
+  }, { key, label: '大きさの変更', select: 'keep', layout: true, paths: [path] });
+  return done;
 }
 
 export function gridZ(areaPath: string, selPaths: string[], action: ZAction) {
@@ -588,17 +637,19 @@ export function gridAreaHeight(areaPath: string, h: number | 'fit', key: string)
   return gridCommit(areaPath, (c) => {
     if (h === 'fit') c.page.minH = 0;
     else c.page.minH = r1(Math.max(40, c.vm.y(h)));
-  }, { key, label: 'エリアの高さの変更', select: 'keep' });
+  }, { key, label: 'セクションの高さの変更', select: 'keep' });
 }
 
 // 文字の要素の、置いたときの大きさ（表示に仮に入れて測る。すぐに外す）
-function measureText(areaEl: HTMLElement, raw: string, w: number | null): { w: number; h: number } {
+// look：置いたあとに当たる見た目（ボタンの内側の余白など）。測るときにも当てないと、ボタンが細くなる
+function measureText(areaEl: HTMLElement, raw: string, w: number | null, look?: [string, string][]): { w: number; h: number } {
   const d = areaEl.ownerDocument;
   const tmp = d.createElement('div');
   tmp.innerHTML = raw;
   const el = tmp.firstElementChild as HTMLElement | null;
   if (!el) return { w: w ?? 200, h: 40 };
   Object.assign(el.style, { position: 'absolute', left: '0', top: '0', margin: '0', visibility: 'hidden', width: w ? `${w}px` : 'max-content', maxWidth: `${areaEl.clientWidth}px` });
+  for (const [k, v] of look ?? []) el.style.setProperty(k, v);
   areaEl.appendChild(el);
   const r = el.getBoundingClientRect();
   el.remove();
@@ -623,12 +674,12 @@ export function gridInsert(areaPath: string, kind: 'text' | 'heading' | 'button'
       const defW = kind === 'heading' ? 480 : kind === 'text' ? 420 : 0;
       const vw = box.w > 8 ? box.w : null;
       if (kind === 'button' && !vw) {
-        const m = measureText(c.areaEl, text, null);
+        const m = measureText(c.areaEl, text, null, look);
         w = Math.ceil(m.w) + 2;
         h = m.h;
       } else {
         w = vw ? c.vm.scaleX(vx, vw) : Math.min(defW, REF_W - x);
-        const m = measureText(c.areaEl, text, w);
+        const m = measureText(c.areaEl, text, w, look);
         h = Math.max(m.h, box.h > 30 ? box.h : 0);
       }
     }
@@ -636,7 +687,7 @@ export function gridInsert(areaPath: string, kind: 'text' | 'heading' | 'button'
     c.add({ id, kind: gk, x: r1(clampX(x, w)), y: r1(Math.max(0, y)), w: r1(Math.min(REF_W, w)), h: r1(h), z: Math.max(0, ...c.page.els.map((e) => e.z)) + 1 }, text);
     c.want(id, box.y);
     made = id;
-  }, { key, label: '要素の追加', select: [], extraFiles });
+  }, { key, label: '部品の追加', select: [], extraFiles });
   if (!r || !made) return null;
   const path = docOf(r.files[st().page] ?? st().project!.files[st().page]).byPath.get(areaPath);
   const n = path ? findIn(path, made) : null;

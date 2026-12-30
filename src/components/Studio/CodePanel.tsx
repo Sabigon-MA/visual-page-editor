@@ -120,16 +120,19 @@ export function CodePanel() {
     ed.focus();
   }, [activeFile, ready]);
 
-  // 指定した位置を見せる（Style Trace の「コードへ」・レイヤーなどから）
+  // 指定した位置を見せる（Style Trace の「コードへ」・レイヤーなどから）。
+  // 見せ終えた指示は覚えておき、あとでほかのファイルのタブに切り替えたときに、古い指示で前のファイルへ引き戻さない
+  const shown = useRef(0);
   useEffect(() => {
     const ed = editorRef.current;
-    if (!ed || !reveal || !ready) return;
+    if (!ed || !reveal || !ready || reveal.seq === shown.current) return;
     if (reveal.file !== st().activeFile) {
       st().openFile(reveal.file);
       return; // タブが切り替わってから、もう一度ここに来る
     }
     const m = ed.getModel();
     if (!m) return;
+    shown.current = reveal.seq;
     const pos = m.getPositionAt(reveal.offset);
     ed.setPosition(pos);
     ed.revealLineInCenterIfOutsideViewport(pos.lineNumber);
@@ -364,13 +367,13 @@ export function CodePanel() {
         <span className={c.crumb} title={crumb.join(' › ')}>
           {crumb.join(' › ')}
         </span>
-        <button type="button" className={s.btn} aria-pressed={quickOpen} onClick={() => st().set({ quickOpen: !quickOpen })} title="ファイルとレイヤーを名前で探す（Ctrl + P）">
-          ファイル／レイヤー
+        <button type="button" className={s.btn} aria-pressed={quickOpen} onClick={() => st().set({ quickOpen: !quickOpen })} title="ファイルと中身の一覧を名前で探す（Ctrl + P）">
+          ファイル／中身の一覧
         </button>
-        <button type="button" className={s.iconBtn} aria-pressed={pin === 'bottom'} onClick={() => st().setLayout({ pin: pin === 'bottom' ? 'none' : 'bottom' })} title="レイヤーをコードの下にピン留め" aria-label="レイヤーを下にピン留め">
+        <button type="button" className={s.iconBtn} aria-pressed={pin === 'bottom'} onClick={() => st().setLayout({ pin: pin === 'bottom' ? 'none' : 'bottom' })} title="中身の一覧をコードの下にピン留め" aria-label="中身の一覧を下にピン留め">
           <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5"><rect x="2" y="2.5" width="12" height="11" rx="1.5" /><path d="M2 9.5h12" /></svg>
         </button>
-        <button type="button" className={s.iconBtn} aria-pressed={pin === 'side'} onClick={() => st().setLayout({ pin: pin === 'side' ? 'none' : 'side' })} title="ファイルとレイヤーをコードの横にピン留め（広い画面向け）" aria-label="一覧を横にピン留め">
+        <button type="button" className={s.iconBtn} aria-pressed={pin === 'side'} onClick={() => st().setLayout({ pin: pin === 'side' ? 'none' : 'side' })} title="ファイルと中身の一覧をコードの横にピン留め（広い画面向け）" aria-label="一覧を横にピン留め">
           <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5"><rect x="2" y="2.5" width="12" height="11" rx="1.5" /><path d="M10 2.5v11" /></svg>
         </button>
         {lay.auto && (
@@ -412,7 +415,7 @@ export function CodePanel() {
           {pin === 'bottom' && (
             <div className={c.pinBottom}>
               <div className={c.pinHead}>
-                <b>レイヤー</b> <span className={c.muted}>下にピン留め中</span>
+                <b>中身の一覧</b> <span className={c.muted}>下にピン留め中</span>
                 <button type="button" className={c.link} onClick={() => st().setLayout({ pin: 'none' })}>
                   ピン留めを外す
                 </button>
@@ -440,7 +443,7 @@ export function CodePanel() {
               ))}
             </div>
             <div className={c.pinHead}>
-              <b>レイヤー</b>
+              <b>中身の一覧</b>
             </div>
             <div className={c.pinBody}>
               <LayerTree />

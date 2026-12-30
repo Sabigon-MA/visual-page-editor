@@ -696,12 +696,12 @@
   align-items: center;
   justify-content: center;
   z-index: 200;
-  padding: 16px;
+  padding: 16px 16px 88px; /* 下はお知らせ（トースト）の場所。ボタンが隠れないように空ける */
 }
 .dialog {
   width: 560px;
   max-width: 100%;
-  max-height: calc(100vh - 32px);
+  max-height: calc(100vh - 104px);
   overflow: auto;
   background: var(--s-panel);
   border-radius: 14px;
@@ -770,6 +770,13 @@
   display: flex;
   justify-content: flex-end;
   gap: 8px;
+  /* 中身が長くて画面に入らないときも、ボタンはいつも下に見えるようにする */
+  position: sticky;
+  bottom: -18px;
+  margin: 0 -20px -18px;
+  padding: 10px 20px 18px;
+  background: var(--s-panel);
+  border-radius: 0 0 14px 14px;
 }
 .error {
   padding: 8px 10px;
@@ -1881,6 +1888,25 @@
   flex-wrap: wrap;
   gap: 4px;
   align-items: center;
+}
+/* 「詳しく見る」（最初は閉じておく説明。UX-03） */
+.more {
+  border-top: 1px solid var(--s-line);
+  padding-top: 8px;
+}
+.more > summary {
+  width: max-content;
+  cursor: pointer;
+  color: var(--s-accent);
+  font-size: 12px;
+  font-weight: 600;
+  padding: 2px 0;
+}
+.more[open] > summary {
+  margin-bottom: 8px;
+}
+.more > .checks {
+  margin-top: 8px;
 }
 .warnText {
   color: var(--s-warn);

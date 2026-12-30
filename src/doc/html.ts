@@ -183,12 +183,12 @@ export function classList(n: HNode): string[] {
   return (n.attrs.class ?? '').trim().split(/\s+/).filter(Boolean);
 }
 
-// タグの意味（ノンプログラマー向けの説明）
+// タグの意味（ノンプログラマー向けの説明）。新しい編集基盤の名前（Studio/words.ts の NAME）とそろえる（UX-03）
 export const TAG_LABEL: Record<string, string> = {
-  body: 'ページ全体', header: 'ヘッダー', footer: 'フッター', nav: 'メニュー', main: 'メイン', section: 'セクション', article: '記事', aside: '補足',
-  div: 'ボックス', span: '文字の一部', h1: '見出し1', h2: '見出し2', h3: '見出し3', h4: '見出し4', h5: '見出し5', h6: '見出し6',
-  p: '段落', a: 'リンク', button: 'ボタン', img: '画像', figure: '図', figcaption: '図の説明', ul: 'リスト', ol: '番号付きリスト', li: 'リストの項目',
-  form: 'フォーム', input: '入力欄', textarea: '入力欄（複数行）', select: '選択肢', label: '項目名', table: '表', tr: '表の行', td: '表のセル', th: '表の見出しセル',
+  body: 'ページ全体', header: 'ヘッダー', footer: 'フッター', nav: 'メニュー', main: '本文', section: 'セクション', article: 'カード', aside: '補足',
+  div: 'ボックス', span: '文字の一部', h1: '大見出し', h2: '見出し', h3: '小見出し', h4: '小見出し（もっと小さい）', h5: '小見出し（さらに小さい）', h6: '小見出し（いちばん小さい）',
+  p: '文章', a: 'リンク', button: 'ボタン', img: '画像', figure: '図', figcaption: '図の説明', ul: '箇条書き', ol: '番号付きの一覧', li: '一覧の項目',
+  form: 'フォーム', input: '入力欄', textarea: '長い入力欄', select: '選ぶ欄', label: '項目名', table: '表', tr: '表の行', td: '表のセル', th: '表の見出しセル',
   hr: '区切り線', br: '改行', strong: '強調', em: '強調（斜体）', small: '小さい文字', video: '動画', picture: '画像（切り替え）',
 };
 

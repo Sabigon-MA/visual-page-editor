@@ -61,7 +61,7 @@ describe('バックアップから開く', () => {
     expect(p.meta.retiredAssets).toEqual({ 'old.png': 'a.png' });
     expect(st().project?.id).toBe(p.id);
     expect(st().screen).toBe('editor');
-    expect(answers.messages[0]).toContain('保存地点');
+    expect(answers.messages[0]).toContain('記録（別案と履歴の過去の記録）');
     expect(answers.messages[0]).toContain('ほかの制作案');
     expect(answers.messages[0]).toContain('いまある制作物は変わりません');
   });

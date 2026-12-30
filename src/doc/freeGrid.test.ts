@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  areaInnerHtml, editedRule, generateGrid, gridCssText, gridDiff, gridRulesOf, inferBands, LAYOUT_FALLBACK, LAYOUT_HEAD, looksGenerated, orderIds, parseGridArea, patchGridCss, structureOf,
+  areaInnerHtml, editedRule, generateGrid, gridCssText, gridDiff, gridRulesOf, inferBands, LAYOUT_FALLBACK, LAYOUT_HEAD, looksGenerated, orderIds, parseGridArea, patchGridCss, structureOf, widenButton,
   type GEl, type GPage, type GOut,
 } from './freeGrid';
 import { parseHtml } from './html';
@@ -32,6 +32,10 @@ const twoCols = (): GPage => ({
   els: [el('pe-lh001', 'heading', 100, 60, 480, 40), el('pe-lp001', 'text', 100, 120, 480, 110), el('pe-lb001', 'button', 100, 260, 160, 51), el('pe-ri001', 'image', 660, 60, 520, 340)],
 });
 const overText = (): GPage => ({ minH: 0, els: [el('pe-bg001', 'image', 0, 0, 1280, 560, 1), el('pe-ov001', 'heading', 160, 200, 600, 60, 2), el('pe-ov002', 'text', 160, 280, 520, 60, 3)] });
+// 背景に使った四角形の上の、見出しとボタン
+const overRect = (): GPage => ({ minH: 0, els: [el('pe-rc001', 'rect', 380, 80, 520, 260, 1), el('pe-rh001', 'heading', 420, 120, 440, 50, 2), el('pe-rb001', 'button', 420, 220, 160, 51, 3)] });
+// 写真の上に文字が 1 つ
+const overOne = (): GPage => ({ minH: 0, els: [el('pe-ph001', 'image', 400, 60, 480, 300, 1), el('pe-pt001', 'heading', 440, 180, 400, 50, 2)] });
 
 describe('案D-3 改善版：配置の CSS', () => {
   it('問題①：大きな画像は名前付きの線で置き、縦横比を保つ（固定の幅や translate を使わない）', () => {
@@ -90,7 +94,7 @@ describe('案D-3 改善版：配置の CSS', () => {
 });
 
 describe('案D-3 改善版：HTML と CSS だけから開き直す', () => {
-  const cases: [string, () => GPage][] = [['bigImage', bigImage], ['crossHead', crossHead], ['twoCols', twoCols], ['overText', overText]];
+  const cases: [string, () => GPage][] = [['bigImage', bigImage], ['crossHead', crossHead], ['twoCols', twoCols], ['overText', overText], ['overRect', overRect], ['overOne', overOne]];
   for (const [name, make] of cases) {
     it(`${name}：開き直すと同じモデル・同じ CSS・同じ入れ物になる`, () => {
       const page = make();
@@ -331,5 +335,139 @@ describe('UX-02.2-B.1：手で書いた文字とコメントを変えない', ()
     const r = patchGridCss(css, g.rules, generateGrid(AREA, p2, null, newKey).rules);
     expect(r.conflict).toBe(`|.${AREA}`);
     expect((r as { why?: string }).why).toBe('comment');
+  });
+});
+
+describe('仕上げ修正：スマホで、上に文字のある写真（背景の四角形）の高さ', () => {
+  const sp = (g: GOut, id: string) => new Map(g.rules.find((r) => r.media && r.sel === `.${id}`)!.decls);
+  const pc = (g: GOut) => g.rules.filter((r) => !r.media);
+
+  it('スマホのルールで、大きさを中身で決めない指定を外し、PC と同じ縦横の比にする（写真・四角形）', () => {
+    for (const [page, id, ratio] of [[overText(), 'pe-bg001', '1280 / 560'], [overRect(), 'pe-rc001', '520 / 260'], [overOne(), 'pe-ph001', '480 / 300']] as const) {
+      const d = sp(generateGrid(AREA, page, null, newKey), id);
+      expect(d.get('contain')).toBe('none');
+      expect(d.get('height')).toBe('auto');
+      expect(d.get('aspect-ratio')).toBe(ratio);
+      expect(d.get('grid-column')).toBe('full');
+    }
+  });
+
+  it('PC とタブレットのルール・HTML の並びは、前の書き方と同じ。変わるのはスマホの写真のルールだけ', () => {
+    for (const [page, id] of [[overText(), 'pe-bg001'], [overRect(), 'pe-rc001'], [overOne(), 'pe-ph001'], [twoCols(), ''], [bigImage(), '']] as const) {
+      // 入れ物の名前をそろえるため、名前の番号はそれぞれ 0 から
+      const keys = () => {
+        let n = 0;
+        return () => `pe-k${String(n++).padStart(4, '0')}`;
+      };
+      const now = generateGrid(AREA, page, null, keys());
+      const old = generateGrid(AREA, page, { oldPhoto: true }, keys());
+      expect(gridDiff(pc(now), pc(old)).rules).toBe(0);
+      expect(orderIds(now.order)).toEqual(orderIds(old.order));
+      expect(gridDiff(now.rules, old.rules).sels).toEqual(id ? [`(max-width: 767px)|.${id}`] : []);
+      // PC の背景のルールはそのまま（contain: size）
+      if (id) expect(new Map(now.rules.find((r) => !r.media && r.sel === `.${id}`)!.decls).get('contain')).toBe('size');
+    }
+  });
+
+  it('前の書き方のファイル：開いただけでは変わらない。触ったセクションでは、写真のルールが今の書き方になる', () => {
+    const page = overText();
+    const old = generateGrid(AREA, page, { oldPhoto: true }, newKey);
+    const f = filesOf(page, old);
+    const P = reopen(f.html, f.css);
+    expect(P.problems).toEqual([]);
+    const bands = inferBands(AREA, P.page, P.wrapOf, newKey);
+    const now = generateGrid(AREA, P.page, { wrapOf: P.wrapOf, bands }, newKey);
+    const ids = P.page.els.map((e) => e.id);
+    // 今の書き方と比べると違う。前の書き方で読み直すと、手で直したとはみなさない
+    expect(editedRule(f.css, now.rules, ids)).not.toBeNull();
+    const before = generateGrid(AREA, P.page, { wrapOf: P.wrapOf, bands, oldPhoto: true }, newKey);
+    expect(editedRule(f.css, before.rules, ids)).toBeNull();
+    // 開いただけ：同じルールを当てても、ファイルの文字は変わらない
+    expect(patchGridCss(f.css, before.rules, before.rules).text).toBe(f.css.endsWith('\n') ? f.css : `${f.css}\n`);
+    // 文字を 10px 動かす：写真のスマホのルールが今の書き方になる。PC の写真のルールは変わらない
+    const moved = { ...P.page, els: P.page.els.map((e) => (e.id === 'pe-ov002' ? { ...e, x: e.x + 10 } : e)) };
+    const after = generateGrid(AREA, moved, { wrapOf: P.wrapOf, bands }, newKey);
+    const r = patchGridCss(f.css, before.rules, after.rules);
+    expect(r.conflict).toBeUndefined();
+    const rules = gridRulesOf(r.text!);
+    const spBg = new Map(rules.find((x) => x.media && x.sel === '.pe-bg001')!.decls);
+    expect(spBg.get('aspect-ratio')).toBe('1280 / 560');
+    expect(spBg.get('contain')).toBe('none');
+    const pcBg = rules.find((x) => !x.media && x.sel === '.pe-bg001')!;
+    expect(pcBg.decls).toEqual(old.rules.find((x) => !x.media && x.sel === '.pe-bg001')!.decls);
+    // 書き換えたファイルを開き直しても、配置は同じ
+    const P2 = reopen(f.html, r.text!);
+    for (const e of moved.els) {
+      const q = P2.page.els.find((x) => x.id === e.id)!;
+      expect([q.x, q.y, q.w, q.h].map((v) => Math.round(v))).toEqual([e.x, e.y, e.w, e.h].map((v) => Math.round(v)));
+    }
+  });
+
+  it('写真のスマホのルールを手で直したファイルは、どちらの書き方とも違うので、手で直したとみなす', () => {
+    const page = overText();
+    const g = generateGrid(AREA, page, null, newKey);
+    const css = gridCssText(g.rules, LAYOUT_HEAD).replace(/(@media[^{]*\{[\s\S]*?\.pe-bg001 \{[^}]*?)aspect-ratio: 1280 \/ 560;/, '$1aspect-ratio: 4 / 3;');
+    expect(css).toContain('aspect-ratio: 4 / 3;');
+    const ids = page.els.map((e) => e.id);
+    expect(editedRule(css, g.rules, ids)).toContain('手で直されています');
+    expect(editedRule(css, generateGrid(AREA, page, { oldPhoto: true }, newKey).rules, ids)).toContain('手で直されています');
+  });
+});
+
+describe('仕上げ修正：1 行から折り返したボタンを広げる位置と幅', () => {
+  const btn = (x: number, w = 160) => el('pe-bt001', 'button', x, 300, w, 51, 2);
+  it('まん中：右へ広げる（位置は変えない）', () => {
+    expect(widenButton(btn(500), 240, [])).toEqual({ x: 500, w: 240 });
+  });
+  it('右端の近く：右へ広げられる分を使い、足りない分だけ左へ広げる（右端を超えない）', () => {
+    expect(widenButton(btn(1100), 240, [])).toEqual({ x: 1040, w: 240 });
+    expect(widenButton(btn(1120), 240, [])).toEqual({ x: 1040, w: 240 });
+  });
+  it('左端：右へ広げる。セクションの幅に入りきらないときは広げない', () => {
+    expect(widenButton(btn(0), 300, [])).toEqual({ x: 0, w: 300 });
+    expect(widenButton(btn(0), 1300, [])).toBeNull();
+  });
+  it('縮めない（今の幅以下なら変えない）', () => {
+    expect(widenButton(btn(500, 240), 200, [])).toBeNull();
+    expect(widenButton(btn(500, 240), 240.4, [])).toBeNull();
+  });
+  it('左へ広げると、となりのものに新しく重なるときは広げない', () => {
+    const left = el('pe-tx001', 'text', 900, 300, 180, 60, 1);
+    expect(widenButton(btn(1100), 240, [left])).toBeNull();
+    // となりが上下にずれていて重ならないときは広げる
+    const above = el('pe-tx002', 'text', 900, 200, 180, 60, 1);
+    expect(widenButton(btn(1100), 240, [above])).toEqual({ x: 1040, w: 240 });
+  });
+  it('もともと重なっているもの（下の写真など）は、新しい重なりとみなさない', () => {
+    const photo = el('pe-ph009', 'image', 800, 200, 480, 300, 1);
+    expect(widenButton(btn(1100), 240, [photo])).toEqual({ x: 1040, w: 240 });
+  });
+  it('右へ広げると右のものに新しく重なるときは、左へも広げて、重ならない所まで右に寄せる', () => {
+    const right = el('pe-tx003', 'text', 700, 300, 180, 60, 1);
+    // 右端を、右の文章の左端（700）に合わせる
+    expect(widenButton(btn(500), 240, [right])).toEqual({ x: 460, w: 240 });
+  });
+  it('右にも左にも新しく重なるときは、広げない（今までどおり折り返す）', () => {
+    const right = el('pe-tx003', 'text', 700, 300, 180, 60, 1);
+    const left = el('pe-tx004', 'text', 300, 300, 190, 60, 1);
+    expect(widenButton(btn(500), 240, [right, left])).toBeNull();
+    // すき間が足りれば、その間に入れる
+    const left2 = el('pe-tx005', 'text', 300, 300, 150, 60, 1);
+    expect(widenButton(btn(500), 240, [right, left2])).toEqual({ x: 460, w: 240 });
+  });
+  it('右に入りきらず、左へ広げると重なるときも、右端との間に寄せられなければ広げない', () => {
+    // 右端の近く：左の文章との間が足りない
+    const left = el('pe-tx006', 'text', 900, 300, 180, 60, 1);
+    expect(widenButton(btn(1100), 240, [left])).toBeNull();
+  });
+  it('右へ広げても、上下にずれていて重ならないものは数えない', () => {
+    const below = el('pe-tx007', 'text', 700, 380, 180, 60, 1);
+    expect(widenButton(btn(500), 240, [below])).toEqual({ x: 500, w: 240 });
+  });
+  it('写真の上のボタン：もともと重なっている写真は数えず、写真の上の別の文字には重ねない', () => {
+    const photo = el('pe-ph010', 'image', 400, 200, 600, 300, 1);
+    expect(widenButton(btn(500), 240, [photo])).toEqual({ x: 500, w: 240 });
+    const caption = el('pe-tx008', 'text', 720, 300, 200, 50, 3);
+    expect(widenButton(btn(500), 240, [photo, caption])).toEqual({ x: 480, w: 240 });
   });
 });

@@ -63,7 +63,7 @@ describe('ページの HTML の違い', () => {
   });
   it('消した部分は A にあり、B は点線', () => {
     const r = compareSides(side(BODY), side(BODY.replace('    <p>波の音で目覚める宿。</p>\n', '')), 'index.html');
-    expect(r.changes[0]).toMatchObject({ kind: 'removed', onlyIn: 'a', label: '段落' });
+    expect(r.changes[0]).toMatchObject({ kind: 'removed', onlyIn: 'a', label: '文章' });
     expect(r.changes[0].b?.kind).toBe('ghost');
   });
   it('いくつもの部分にまたがる違いは、デザインに結びつけず、コードだけで示す', () => {
@@ -139,5 +139,21 @@ describe('番号とコードの対応', () => {
     const style = r.changes.find((c) => c.kind === 'style')!;
     expect(codeFor(r, style.n, 'index.html')!.file).toBe('css/style.css');
     expect(codeFor(r, 1, 'css/style.css')!.file).toBe('index.html');
+  });
+});
+
+describe('自動で付けた名前のルールの呼び名（UX-03）', () => {
+  it('.pe-xxxx だけのルールは、クラス名ではなく、当たるものの呼び名で示す', () => {
+    const body = '  <h1 class="pe-ab12c">喫茶ひだまり</h1>\n  <a class="pe-zz9" href="#">お問い合わせ</a>';
+    const css = (h1: string, hover: string) => `.pe-ab12c {\n  color: ${h1};\n}\n.pe-zz9:hover {\n  background: ${hover};\n}\n.btn {\n  color: #fff;\n}`;
+    const r = compareSides(side(body, css('#111', '#222')), side(body, css('#e39b2d', '#333')), 'index.html');
+    const labels = r.changes.map((c) => c.label);
+    expect(labels).toContain('見出し「喫茶ひだまり」の見た目');
+    expect(labels.some((l) => l.includes('「お問い合わせ」（マウスを乗せたとき）の見た目'))).toBe(true);
+    expect(labels.some((l) => l.includes('pe-'))).toBe(false);
+  });
+  it('ほかのルールは、これまでどおりセレクターで示す', () => {
+    const r = compareSides(side(BODY), side(BODY, CSS.replace('border-radius: 4px', 'border-radius: 8px')), 'index.html');
+    expect(r.changes.map((c) => c.label)).toContain('「.btn」の見た目');
   });
 });

@@ -349,7 +349,7 @@ function htmlChanges(fd: FileDiff, srcA: string, srcB: string, docA: HDoc, docB:
       kind = 'text';
       desc = `「${short(tA)}」→「${short(tB)}」`;
     } else if (attrs.includes('src') && (nB.tag === 'img' || nB.tag === 'source' || nB.tag === 'video')) desc = `${short(nA.attrs.src ?? 'なし', 30)} → ${short(nB.attrs.src ?? 'なし', 30)}`;
-    else if (attrs.includes('href')) desc = `リンク先 ${short(nA.attrs.href ?? 'なし', 30)} → ${short(nB.attrs.href ?? 'なし', 30)}`;
+    else if (attrs.includes('href')) desc = `移動先 ${short(nA.attrs.href ?? 'なし', 30)} → ${short(nB.attrs.href ?? 'なし', 30)}`;
     else if (attrs.length) desc = `${attrs.slice(0, 3).join('・')} を変更${tA !== tB ? '・文字も変更' : ''}`;
     else desc = '中身を変更';
     out.push({ ...base, key: `el:${nA.path}>${nB.path}`, kind, label, desc, a: { kind: 'paths', paths: [nA.path] }, b: { kind: 'paths', paths: [nB.path] }, mapped: true });
@@ -503,6 +503,21 @@ function assetPaths(doc: HDoc | null, page: string, name: string): string[] {
   return out;
 }
 
+// PageEdit が自動で付けた名前（.pe-xxxx）だけのルールは、クラス名ではなく、当たるものの呼び名で示す（例：見出し「喫茶ひだまり」）
+const STATE_NAME: Record<string, string> = { ':hover': 'マウスを乗せたとき', ':active': '押している間', ':focus': 'キーで選んだとき', ':focus-visible': 'キーで選んだとき' };
+function ruleName(selector: string, docs: (HDoc | null)[]): string {
+  const m = /^\.(pe-[a-z0-9]+)(:[a-z-]+)?$/.exec(selector.trim());
+  if (m && (!m[2] || STATE_NAME[m[2]])) {
+    for (const d of docs) {
+      const n = d?.all.find((x) => (x.attrs.class ?? '').split(/\s+/).includes(m[1]));
+      if (!n) continue;
+      const t = short(textOf(d!.src, n), 16);
+      return `${partName(n)}${t ? `「${t}」` : ''}${m[2] ? `（${STATE_NAME[m[2]]}）` : ''}`;
+    }
+  }
+  return `「${short(selector, 28)}」`;
+}
+
 // 2 つの中身の違いを、ページについて調べる。diffs：ファイルごとの違い（使い回すとき）
 export function compareSides(A: Side3, B: Side3, page: string, diffs?: FileDiff[]): CompareResult {
   const names = [...new Set([...Object.keys(A.files), ...Object.keys(B.files)])];
@@ -534,7 +549,7 @@ export function compareSides(A: Side3, B: Side3, page: string, diffs?: FileDiff[
         for (const h of r.hunks) themeHunks.push({ file: f, h });
         continue;
       }
-      drafts.push({ key: `css:${f}:${r.key}`, kind: 'style', label: `「${short(r.selector, 28)}」の見た目`, desc: r.props.slice(0, 3).map((p) => `${p.label} ${p.before ?? 'なし'} → ${p.after ?? 'なし'}`).join('・') + (r.props.length > 3 ? ` ほか ${r.props.length - 3} 件` : '') + (r.media ? `（${short(r.media, 30)} のとき）` : ''), file: f, hunks: r.hunks, a: { kind: 'selector', selector: r.selector, media: r.media }, b: { kind: 'selector', selector: r.selector, media: r.media }, props: r.props, mapped: true, order: 1e9 + sheets.indexOf(f) * 1e7 + r.order });
+      drafts.push({ key: `css:${f}:${r.key}`, kind: 'style', label: `${ruleName(r.selector, [docB, docA])}の見た目`, desc: r.props.slice(0, 3).map((p) => `${p.label} ${p.before ?? 'なし'} → ${p.after ?? 'なし'}`).join('・') + (r.props.length > 3 ? ` ほか ${r.props.length - 3} 件` : '') + (r.media ? `（${short(r.media, 30)} のとき）` : ''), file: f, hunks: r.hunks, a: { kind: 'selector', selector: r.selector, media: r.media }, b: { kind: 'selector', selector: r.selector, media: r.media }, props: r.props, mapped: true, order: 1e9 + sheets.indexOf(f) * 1e7 + r.order });
     }
   }
   if (theme.length) {

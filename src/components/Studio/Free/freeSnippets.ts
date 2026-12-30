@@ -43,7 +43,7 @@ function sectionTarget(t: { parent: HNode; index: number } | null): { parent: HN
 // ドラッグで落としたとき・クリックで足したとき：エリアの at（エリアの内側の左上から）に置く
 export function insertFreeSnippet(sn: Snippet, areaPath: string, at: { x: number; y: number }) {
   if (!canEditPage()) return;
-  if (device() === 'sp') return toast('スマホの幅では、自由配置の要素は自動で並びます。PC かタブレットの幅で置いてください');
+  if (device() === 'sp') return toast.info('スマホの幅では、自由に置いたものは自動で並びます。PC かタブレットの幅で置いてください');
   const s = st();
   const area = pageDoc(s)?.byPath.get(areaPath);
   if (!area) return;
@@ -75,7 +75,7 @@ export function insertFreeSnippet(sn: Snippet, areaPath: string, at: { x: number
     const w0 = sn.group === 'layout' && a0 ? innerOf(a0).w * 0.4 : 0;
     addLook();
     const path = gridInsert(areaPath, kind, { x: Math.max(0, at.x), y: Math.max(0, at.y), w: w0, h: 0 }, withCls, undefined, `insert:${Date.now()}`, files);
-    if (path) toast(`${sn.name}を置きました`);
+    if (path) toast.ok(`${sn.name}を置きました`);
     return;
   }
   const cls = newPeClass(takenPeClasses(s.project!.files));
@@ -98,7 +98,7 @@ export function insertFreeSnippet(sn: Snippet, areaPath: string, at: { x: number
   const w = layout ? inner.w * 0.4 : 0;
   const box = { x: Math.max(0, Math.min(at.x, inner.w - Math.max(w, 40))), y: Math.max(0, at.y), w, h: layout ? 120 : 40 };
   writeFree(areaPath, [{ path, box, width: w > 0 }], { html: r.html, files, select: [path], newBoxes: { [path]: box }, key: `insert:${cls}` });
-  toast(`${sn.name}を置きました`);
+  toast.ok(`${sn.name}を置きました`);
 }
 
 export { areaPathOf, FREE_CLASS };
