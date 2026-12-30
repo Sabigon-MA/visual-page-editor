@@ -82,7 +82,7 @@ function PlanSwitcher() {
             <Icon path={HICON.star} size={10} /> メイン
           </span>
         ) : (
-          <span className={`${h.tag} ${h.notMain}`}>メインではない</span>
+          <span className={`${h.tag} ${h.notMain}`} title="試す案：メインの案とは別に、試しに作っている案です。メインの案はそのまま残っています">試す案</span>
         )}
         <span className={h.chev} aria-hidden>
           ▾

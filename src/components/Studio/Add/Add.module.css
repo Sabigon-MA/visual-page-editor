@@ -71,6 +71,7 @@
 .placeHint {
   position: absolute;
   z-index: 6;
+  pointer-events: none; /* 下のページもそのままクリックして置けるように（「やめる」だけ押せる） */
   left: 50%;
   top: 48px;
   transform: translateX(-50%);
@@ -86,6 +87,7 @@
   box-shadow: 0 6px 18px rgba(67, 56, 202, 0.35);
 }
 .placeHint button {
+  pointer-events: auto;
   margin-left: 12px;
   border: 0;
   border-radius: 999px;

@@ -68,7 +68,7 @@ export const RAIL_WORD: Record<'add' | 'pages' | 'layers' | 'files' | 'theme' | 
 
 // 左のパネルの、見出しの下のひとこと
 export const PANEL_LEAD: Record<'pages' | 'layers' | 'files' | 'theme', string> = {
-  pages: 'ページを押すと切り替わります。ダブルクリックで名前を変えられます。',
+  pages: 'ページを押すと切り替わります。ページの名前は、何も選んでいないときの右の「このページの設定」で変えます。ダブルクリックでファイル名を変えます。',
   layers: 'ページに置いたものが、上から順に並んでいます。押すと選べます。',
   files: 'サイトを作っているファイルです。押すと、コードで開きます。',
   theme: '四角を押すと、色を変えられます。同じ色を使っている所が、まとめて変わります。',

@@ -122,7 +122,7 @@ function BranchForm({ head, p, main }: { head: HistoryHead; p: PointInfo; main: 
           </div>
           {main && (
             <div>
-              <b>今のメイン</b>「{curMain.name}」は、メインではない案として残ります
+              <b>今のメイン</b>「{curMain.name}」は、試す案として残ります
             </div>
           )}
           <div>

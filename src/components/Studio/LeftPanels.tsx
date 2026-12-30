@@ -58,19 +58,20 @@ function PagesPanel() {
   return (
     <div className={s.panelBody}>
       {pages.map((p, n) => (
-        <div key={p} className={s.listItem} role="button" tabIndex={0} aria-selected={p === page} onClick={() => useStudio.getState().setPage(p)} onKeyDown={(e) => e.key === 'Enter' && useStudio.getState().setPage(p)} onDoubleClick={() => renamePage(p)}>
+        <div key={p} className={`${s.listItem} ${s.pageRow}`} role="button" tabIndex={0} aria-selected={p === page} onClick={() => useStudio.getState().setPage(p)} onKeyDown={(e) => e.key === 'Enter' && useStudio.getState().setPage(p)} onDoubleClick={() => renamePage(p)}>
           <Icon path={ICONS.pages} size={14} />
-          <span>
+          <span className={s.pageText}>
             {pageLabel(project, p)}
             {n === 0 && <span className={s.hint}>（最初のページ）</span>}
+            <span className={s.sub}>{p}</span>
           </span>
           <span className={s.rowActions}>
             <button type="button" className={s.miniBtn} onClick={(e) => { e.stopPropagation(); duplicatePage(p); }} title="複製：このページと同じページを、もう1つ作ります">
               複製
             </button>
             {p !== 'index.html' && (
-              <button type="button" className={s.miniBtn} onClick={(e) => { e.stopPropagation(); renamePage(p); }} title="名前：ページのファイル名を変えます。このページへのリンクも、合わせて直します">
-                名前
+              <button type="button" className={s.miniBtn} onClick={(e) => { e.stopPropagation(); renamePage(p); }} title="ファイル名：ページのファイル名（about.html など）を変えます。このページへのリンクも、合わせて直します">
+                ファイル名
               </button>
             )}
             {pages.length > 1 && (
@@ -79,7 +80,6 @@ function PagesPanel() {
               </button>
             )}
           </span>
-          <span className={s.sub}>{p}</span>
         </div>
       ))}
       <button type="button" className={s.btn} style={{ margin: '10px 4px', width: 'calc(100% - 8px)', justifyContent: 'center' }} onClick={() => void addPage()}>

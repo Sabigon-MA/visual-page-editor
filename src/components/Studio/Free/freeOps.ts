@@ -511,7 +511,7 @@ export async function insertImageAt(areaPath: string, box: Box, source: ImageSou
     const ratio = await imageRatio(s.project!.assets[paths[0]]);
     if (!samePage(t)) return;
     gridInsertImage(areaPath, box, (c) => imgHtml(url, null).replace('<img ', `<img class="${c}" `), ratio, `insert:${Date.now()}`);
-    toast('画像を置きました。内容を伝える画像なら、右の「属性」で画像の説明を入れてください');
+    toast('画像を置きました。内容を伝える画像なら、右の「画像の説明」に、何が写っているかを書いてください');
     return;
   }
   const cls = newPeClass(takenPeClasses(s.project!.files));
@@ -524,7 +524,7 @@ export async function insertImageAt(areaPath: string, box: Box, source: ImageSou
   if (!r) return;
   const path = `${areaPath}.${at}`;
   writeFree(areaPath, [{ path, box: b, width: true, z: topZ(areaPath) + 1 }], { html: r.html, select: [path], newBoxes: { [path]: b }, key: `insert:${cls}` });
-  toast('画像を置きました。内容を伝える画像なら、右の「属性」で画像の説明を入れてください');
+  toast('画像を置きました。内容を伝える画像なら、右の「画像の説明」に、何が写っているかを書いてください');
 }
 
 // 画像の縦横比（高さ ÷ 幅）。読めなければ 2 / 3
@@ -712,7 +712,7 @@ export function insertFreeSection(target: { parent: HNode; index: number } | nul
     const g = newGridSection(layout, cls, NEW_AREA_HEIGHT);
     if (!g) return toast('自由に置けるセクションを足せませんでした。配置専用の CSS に、手で書いた同じ名前のルールがあります');
     s.applyFiles({ [s.page]: r.html, [LAYOUT_FILE]: g.css }, { origin: 'canvas', select: [path] });
-    toast('自由に置けるセクションを足しました。上の「テキスト」「画像」を選んで、置きたい場所をクリックしてください');
+    toast('自由に置けるセクションを足しました。左の「部品を足す」で「文章」や「画像」を押してから、置きたい場所をクリックしてください');
     return;
   }
   const files = { ...s.project!.files };
@@ -725,7 +725,7 @@ export function insertFreeSection(target: { parent: HNode; index: number } | nul
   const html = sh.html;
   const sel = docOf(html).all.find((n) => classList(n).includes(cls))?.path ?? path;
   s.applyFiles({ [s.page]: html, [sh.sheet]: css }, { origin: 'canvas', select: [sel] });
-  toast('自由に置けるセクションを足しました。上の「テキスト」「画像」を選んで、置きたい場所をクリックしてください');
+  toast('自由に置けるセクションを足しました。左の「部品を足す」で「文章」や「画像」を押してから、置きたい場所をクリックしてください');
 }
 
 // エリアの高さ（今の画面幅）。fit：中身に合わせる

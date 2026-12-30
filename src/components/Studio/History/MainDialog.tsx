@@ -73,7 +73,7 @@ function MainForm({ head, ask, plan }: { head: HistoryHead; ask: MainAsk; plan: 
         </div>
         <div className={h.boxes} style={{ gridTemplateColumns: 'repeat(2, 1fr)' }}>
           <div>
-            <b>元の案は消えません</b>「{main.name}」は、メインではない案として残ります
+            <b>元の案は消えません</b>「{main.name}」は、試す案として残ります
           </div>
           <div>
             <b>記録は変わりません</b>どの案の記録も、そのまま残ります

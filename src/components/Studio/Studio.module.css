@@ -66,7 +66,7 @@
 .projectBox {
   position: relative;
   min-width: 0;
-  flex: 0 1 auto;
+  flex: 0 0 auto; /* 制作物の名前は縮めない（長いときは下の max-width で省略し、全体はカードで出す） */
 }
 .undo {
   display: inline-flex;
@@ -775,6 +775,36 @@ button.saveState:hover {
   font-family: var(--s-mono);
   font-size: 11px;
   color: var(--s-text3);
+}
+/* ページの一覧：名前の下にファイル名。複製・名前・削除は、乗せたとき・キーで選んだときに右に重ねて出す（名前の幅を取らない） */
+.pageRow {
+  position: relative;
+  align-items: flex-start;
+}
+.pageText {
+  flex: 1;
+  min-width: 0;
+  line-height: 1.45;
+}
+.pageText .sub {
+  display: block;
+  margin-left: 0;
+}
+.pageRow .rowActions {
+  position: absolute;
+  right: 6px;
+  top: 6px;
+  padding-left: 6px;
+  border-radius: 6px;
+  background: var(--s-bg);
+  pointer-events: none;
+}
+.pageRow[aria-selected='true'] .rowActions {
+  background: var(--s-accent-bg);
+}
+.pageRow:hover .rowActions,
+.pageRow:focus-within .rowActions {
+  pointer-events: auto;
 }
 .groupTitle {
   padding: 12px 8px 6px;

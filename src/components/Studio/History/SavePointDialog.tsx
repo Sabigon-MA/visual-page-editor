@@ -145,7 +145,7 @@ export function SavePointDialog() {
             やめる
           </button>
           <button type="submit" className={`${s.btn} ${s.primary}`} disabled={saving} data-primary>
-            <Icon path={HICON.flag} size={13} /> {saving ? '保存しています…' : '保存する'}
+            <Icon path={HICON.flag} size={13} /> {saving ? '記録しています…' : '記録する'}
           </button>
         </div>
       </form>
