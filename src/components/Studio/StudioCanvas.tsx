@@ -178,6 +178,7 @@ export function StudioCanvas() {
   const selected = useStudio((s) => s.selected);
   const hover = useStudio((s) => s.hover);
   const viewWidth = useStudio((s) => s.viewWidth);
+  const tool = useFree((f) => f.tool);
   const zoomSetting = useStudio((s) => s.zoom);
   const editingText = useStudio((s) => s.editingText);
   const cursor = useStudio((s) => s.cursor);
@@ -664,11 +665,16 @@ export function StudioCanvas() {
   const cropEl = cropping && oneImg?.getAttribute('data-pe') === cropping ? oneImg : null;
   // 自由配置（UX-02）：エリアの中の要素・エリア・複数選択
   const freeOne = one && isFreeEl(one) ? (one as HTMLElement) : null;
+  const placing = tool !== 'select';
   const areaOne = one && isAreaEl(one) ? (one as HTMLElement) : null;
 
   return (
     <div className={css.wrap}>
       {/* キャンバスの上の帯：表示の操作（ページ・端末・表示幅・倍率）。UX-02.3-02 で 2 段目から移した */}
+      {/* 置くものを選んでいる間は、同じ帯に置く案内を出す（ページの上に重ねない。キャンバスの位置も動かさない。UX-03） */}
+      {placing ? (
+        <PlaceHint />
+      ) : (
       <div className={css.head}>
         <select className={css.pageSelect} value={page} onChange={(e) => useStudio.getState().setPage(e.target.value)} aria-label="編集するページ" title={`編集するページ：${project ? pageLabel(project, page) : ''}（${page}）。ページを切り替えます`}>
           {project &&
@@ -702,7 +708,7 @@ export function StudioCanvas() {
           {Math.round(zoom * 100)}%
         </span>
       </div>
-      <PlaceHint />
+      )}
       <div className={css.scroll} ref={scrollRef} onScroll={() => setTick((t) => t + 1)}>
         <div ref={stageRef} className={css.stage} style={{ width: viewWidth * zoom, height: docH * zoom }}>
           <iframe ref={frameRef} className={css.frame} title="キャンバス" style={{ width: viewWidth, transform: `scale(${zoom})` }} />
@@ -718,7 +724,7 @@ export function StudioCanvas() {
               </div>
             ))}
             {selEls.map((el, i) => (
-              <div key={`s${i}`} className={css.sel} style={sz(rectOf(el))}>
+              <div key={`s${i}`} className={css.sel} style={sz(rectOf(el))} data-tip-avoid>
                 {(selEls.length === 1 || i === 0) && <span className={css.selLabel} data-inside={rectOf(el).y * zoom < 20 || undefined}>{selEls.length > 1 ? `${selEls.length}個を選択中` : label(el)}</span>}
               </div>
             ))}

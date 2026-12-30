@@ -69,34 +69,41 @@
 
 /* 置く場所の案内（キャンバスの上） */
 .placeHint {
-  position: absolute;
-  z-index: 6;
-  pointer-events: none; /* 下のページもそのままクリックして置けるように（「やめる」だけ押せる） */
-  left: 50%;
-  top: 48px;
-  transform: translateX(-50%);
+  /* キャンバスの上の帯と同じ高さ（帯の中身と入れ替える。キャンバスは動かない） */
   display: flex;
   align-items: center;
   gap: 2px;
-  padding: 7px 8px 7px 16px;
-  border-radius: 999px;
-  background: var(--s-accent);
-  color: #fff;
-  font-size: 13.5px;
-  white-space: nowrap;
-  box-shadow: 0 6px 18px rgba(67, 56, 202, 0.35);
-}
-.placeHint button {
-  pointer-events: auto;
-  margin-left: 12px;
-  border: 0;
-  border-radius: 999px;
-  padding: 3px 12px;
-  background: #fff;
+  height: 36px;
+  padding: 0 6px 0 14px;
+  min-width: 0;
+  border-radius: 8px;
+  background: var(--s-accent-bg);
   color: var(--s-accent);
+  font-size: 13px;
+  white-space: nowrap;
+  overflow: hidden;
+}
+.placeHint > b {
+  font-weight: 700;
+}
+/* 「やめる」は帯の右の端。ページから離し、目立たない枠だけのボタンにする */
+.placeCancel {
+  margin-left: auto;
+  flex: none;
+  height: 26px;
+  border: 1px solid var(--s-line2);
+  border-radius: 7px;
+  padding: 0 12px;
+  background: #fff;
+  color: var(--s-text2);
+  font-size: 12px;
   cursor: pointer;
 }
-.placeHint button:focus-visible {
-  outline: 2px solid #ffc861;
+.placeCancel:hover {
+  border-color: var(--s-accent);
+  color: var(--s-accent);
+}
+.placeCancel:focus-visible {
+  outline: 2px solid var(--s-focus);
   outline-offset: 1px;
 }

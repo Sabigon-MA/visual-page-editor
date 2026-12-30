@@ -1,7 +1,10 @@
 // 説明カード（UX-03）：マウスを乗せたとき・キーボードで選んだときに、すぐに名前・説明・ショートカットを出す。
 // 使えない操作では、使えない理由と、使えるようにする方法も出す（data-off）。
 // 今ある title の文（「名前：説明（Ctrl + D）」）をそのまま使い、ブラウザの遅くて小さい表示の代わりにする
-import { useEffect, useRef, useState } from 'react';
+// 置いた直後・選び直した直後・ドラッグや大きさを変えている間は出さない。選んだものの上には重ねない（UX-03 仕上げ）
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useStudio } from '../../../store/studio';
+import { useFree } from '../Free/freeOps';
 import g from './Guide.module.css';
 
 interface TipData {
@@ -12,7 +15,17 @@ interface TipData {
   x: number;
   y: number;
   up: boolean;
+  top: number; // 説明する部品の上端・下端（重なるときに反対側へ移すため）
+  bottom: number;
+  flipped?: boolean;
 }
+
+// 重ねないもの：選んだものの枠（data-tip-avoid）
+const overlaps = (r: DOMRect) =>
+  [...document.querySelectorAll('[data-tip-avoid]')].some((el) => {
+    const b = el.getBoundingClientRect();
+    return b.width > 0 && r.left < b.right && r.right > b.left && r.top < b.bottom && r.bottom > b.top;
+  });
 
 export function parseTip(text: string, fallback = ''): { name: string; body: string; keys: string } {
   let t = text.trim();
@@ -44,6 +57,18 @@ function tipText(el: Element): string {
 export function TipLayer() {
   const [tip, setTip] = useState<TipData | null>(null);
   const timer = useRef(0);
+  const box = useRef<HTMLDivElement>(null);
+  // 選んだものに重なるときは、部品の反対側へ移す。それでも重なるときは出さない
+  useLayoutEffect(() => {
+    const el = box.current;
+    if (!tip || !el) return;
+    const r = el.getBoundingClientRect();
+    const out = r.top < 0 || r.bottom > window.innerHeight;
+    if (!overlaps(r) && !(tip.flipped && out)) return;
+    if (tip.flipped) return setTip(null);
+    const up = !tip.up;
+    setTip({ ...tip, up, y: up ? window.innerHeight - tip.top + 8 : tip.bottom + 8, flipped: true });
+  }, [tip]);
   useEffect(() => {
     let cur: Element | null = null;
     let quiet = 0; // 押した直後は出さない（押したあとの画面を隠さない）
@@ -52,6 +77,14 @@ export function TipLayer() {
       cur = null;
       setTip(null);
     };
+    // 置いた・選び直した・ドラッグを始めた：いま出ている説明を消し、少しの間は出さない
+    const settle = (ms: number) => {
+      hide();
+      quiet = Math.max(quiet, Date.now() + ms);
+    };
+    const offStudio = useStudio.subscribe((s, p) => s.selected !== p.selected && settle(1200));
+    const offFree = useFree.subscribe((s, p) => (s.tool !== p.tool || s.fresh !== p.fresh || (s.dragging && !p.dragging) || (!!s.draft && !p.draft)) && settle(1200));
+    const busy = () => useFree.getState().dragging || !!useFree.getState().draft || !!useFree.getState().marquee;
     const show = (el: Element, wait: number) => {
       const text = tipText(el);
       if (el === cur) return;
@@ -63,7 +96,8 @@ export function TipLayer() {
         const r = el.getBoundingClientRect();
         const p = parseTip(text, el.getAttribute('aria-label') ?? '');
         const up = r.bottom + 140 > window.innerHeight;
-        setTip({ ...p, off: el.getAttribute('data-off') ?? '', x: Math.max(8, Math.min(r.left, window.innerWidth - 296)), y: up ? window.innerHeight - r.top + 8 : r.bottom + 8, up });
+        if (busy()) return;
+        setTip({ ...p, off: el.getAttribute('data-off') ?? '', x: Math.max(8, Math.min(r.left, window.innerWidth - 296)), y: up ? window.innerHeight - r.top + 8 : r.bottom + 8, up, top: r.top, bottom: r.bottom });
       }, wait);
     };
     const target = (t: EventTarget | null) => {
@@ -73,7 +107,8 @@ export function TipLayer() {
     const over = (e: PointerEvent) => {
       const el = target(e.target);
       if (!el) return cur ? hide() : undefined;
-      if (Date.now() < quiet) {
+      // ボタンを押したまま動かしている（ドラッグ・大きさの変更）ときは出さない
+      if (e.buttons || busy() || Date.now() < quiet) {
         tipText(el);
         return;
       }
@@ -103,6 +138,8 @@ export function TipLayer() {
     document.addEventListener('pointerleave', hide);
     return () => {
       clearTimeout(timer.current);
+      offStudio();
+      offFree();
       window.removeEventListener('pointerover', over, true);
       window.removeEventListener('pointerdown', down, true);
       window.removeEventListener('focusin', focus, true);
@@ -115,7 +152,7 @@ export function TipLayer() {
   }, []);
   if (!tip) return null;
   return (
-    <div className={g.tip} role="tooltip" style={tip.up ? { left: tip.x, bottom: tip.y } : { left: tip.x, top: tip.y }}>
+    <div ref={box} className={g.tip} role="tooltip" style={tip.up ? { left: tip.x, bottom: tip.y } : { left: tip.x, top: tip.y }}>
       {tip.name && <b>{tip.name}</b>}
       {tip.body && <span>{tip.body}</span>}
       {tip.off && <em>{/(ません|ない|できず)/.test(tip.off) ? '' : 'まだ使えません。'}{tip.off}</em>}
