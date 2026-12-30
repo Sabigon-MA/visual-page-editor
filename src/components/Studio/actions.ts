@@ -553,7 +553,7 @@ export function exportBackup(kind: 'backup' | 'rescue' = 'rescue') {
   const { zip, skipped } = zipProject({ ...p.files, [recoveryPath(p)]: recoveryJson(p, plan) }, p.assets, Object.keys(p.assets));
   const d = new Date();
   const stamp = `${d.getFullYear()}${String(d.getMonth() + 1).padStart(2, '0')}${String(d.getDate()).padStart(2, '0')}-${String(d.getHours()).padStart(2, '0')}${String(d.getMinutes()).padStart(2, '0')}`;
-  saveAs(new Blob([zip as BlobPart], { type: 'application/zip' }), `${fileName(plan ? `${p.name}-${plan.name}` : p.name)}-${kind === 'backup' ? '編集用バックアップ' : '控え'}-${stamp}.zip`);
+  saveAs(new Blob([zip as BlobPart], { type: 'application/zip' }), `${fileName(plan ? `${p.name}-${plan.name}` : p.name)}-${kind === 'backup' ? '続きを編集用' : 'バックアップ'}-${stamp}.zip`);
   logActivity({ kind: 'export', projectId: p.id, name: p.name, detail: kind === 'backup' ? '編集用バックアップ（zip）' : '控え（zip）' });
   toast(skipped.length ? `バックアップを保存しました。壊れていて読めない画像 ${skipped.length} 件（${skipped.slice(0, 2).join('、')}${skipped.length > 2 ? ' など' : ''}）は入っていません` : kind === 'backup' ? '続きを編集するためのZIPを書き出しました。ホームの「バックアップから開く」で読み込めます' : 'バックアップを zip で書き出しました');
 }

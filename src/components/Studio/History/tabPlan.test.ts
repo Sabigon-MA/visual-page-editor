@@ -109,7 +109,7 @@ describe('再現①：ほかのタブが B 案に切り替えたあと、この�
     // 控え：A 案の中身と、A 案の名前・ID
     exportBackup();
     expect(saved.length).toBe(1);
-    expect(saved[0].name).toMatch(/^凪の庭-A案-控え-/);
+    expect(saved[0].name).toMatch(/^凪の庭-A案-バックアップ-/);
     const z = await zipOf(0);
     expect(text(z, 'index.html')).toContain('A案のページ');
     expect(JSON.parse(text(z, '_pageedit-recovery/recovery.json')).plan).toEqual({ id: A, name: 'A案' });
