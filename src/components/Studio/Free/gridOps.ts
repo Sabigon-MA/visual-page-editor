@@ -592,13 +592,15 @@ export function gridAreaHeight(areaPath: string, h: number | 'fit', key: string)
 }
 
 // 文字の要素の、置いたときの大きさ（表示に仮に入れて測る。すぐに外す）
-function measureText(areaEl: HTMLElement, raw: string, w: number | null): { w: number; h: number } {
+// look：置いたあとに当たる見た目（ボタンの内側の余白など）。測るときにも当てないと、ボタンが細くなる
+function measureText(areaEl: HTMLElement, raw: string, w: number | null, look?: [string, string][]): { w: number; h: number } {
   const d = areaEl.ownerDocument;
   const tmp = d.createElement('div');
   tmp.innerHTML = raw;
   const el = tmp.firstElementChild as HTMLElement | null;
   if (!el) return { w: w ?? 200, h: 40 };
   Object.assign(el.style, { position: 'absolute', left: '0', top: '0', margin: '0', visibility: 'hidden', width: w ? `${w}px` : 'max-content', maxWidth: `${areaEl.clientWidth}px` });
+  for (const [k, v] of look ?? []) el.style.setProperty(k, v);
   areaEl.appendChild(el);
   const r = el.getBoundingClientRect();
   el.remove();
@@ -623,12 +625,12 @@ export function gridInsert(areaPath: string, kind: 'text' | 'heading' | 'button'
       const defW = kind === 'heading' ? 480 : kind === 'text' ? 420 : 0;
       const vw = box.w > 8 ? box.w : null;
       if (kind === 'button' && !vw) {
-        const m = measureText(c.areaEl, text, null);
+        const m = measureText(c.areaEl, text, null, look);
         w = Math.ceil(m.w) + 2;
         h = m.h;
       } else {
         w = vw ? c.vm.scaleX(vx, vw) : Math.min(defW, REF_W - x);
-        const m = measureText(c.areaEl, text, w);
+        const m = measureText(c.areaEl, text, w, look);
         h = Math.max(m.h, box.h > 30 ? box.h : 0);
       }
     }
