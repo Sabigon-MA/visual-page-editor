@@ -119,7 +119,7 @@ export function AddPanel() {
           <div>
             <div className={a.groupHead}>
               <b>よく使う</b>
-              <small>押す → 置きたい場所をクリック</small>
+              <small>押す → 置く場所をクリック</small>
             </div>
             <div className={a.tiles}>
               {FIRST.map((id) => (

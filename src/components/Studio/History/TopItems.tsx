@@ -29,7 +29,7 @@ export function HistoryTopItems() {
     <>
       {usable && <PlanSwitcher />}
       {!saveFailed && (
-        <button type="button" className={`${s.btn} ${s.primary}`} onClick={() => void openSaveDialog()} disabled={saving || !!hold || (status !== 'ready' && status !== 'loading' && status !== 'idle')} title={usable ? '名前を付けて、いまの作業を記録として残します' : useHistoryView.getState().reason || '履歴を読み込み中です'}>
+        <button type="button" className={s.btn} onClick={() => void openSaveDialog()} disabled={saving || !!hold || (status !== 'ready' && status !== 'loading' && status !== 'idle')} title={usable ? '名前を付けて、いまの作業を記録として残します' : useHistoryView.getState().reason || '履歴を読み込み中です'}>
           <Icon path={HICON.flag} size={13} /> 今の状態を記録
         </button>
       )}
