@@ -349,7 +349,7 @@ function htmlChanges(fd: FileDiff, srcA: string, srcB: string, docA: HDoc, docB:
       kind = 'text';
       desc = `「${short(tA)}」→「${short(tB)}」`;
     } else if (attrs.includes('src') && (nB.tag === 'img' || nB.tag === 'source' || nB.tag === 'video')) desc = `${short(nA.attrs.src ?? 'なし', 30)} → ${short(nB.attrs.src ?? 'なし', 30)}`;
-    else if (attrs.includes('href')) desc = `リンク先 ${short(nA.attrs.href ?? 'なし', 30)} → ${short(nB.attrs.href ?? 'なし', 30)}`;
+    else if (attrs.includes('href')) desc = `移動先 ${short(nA.attrs.href ?? 'なし', 30)} → ${short(nB.attrs.href ?? 'なし', 30)}`;
     else if (attrs.length) desc = `${attrs.slice(0, 3).join('・')} を変更${tA !== tB ? '・文字も変更' : ''}`;
     else desc = '中身を変更';
     out.push({ ...base, key: `el:${nA.path}>${nB.path}`, kind, label, desc, a: { kind: 'paths', paths: [nA.path] }, b: { kind: 'paths', paths: [nB.path] }, mapped: true });

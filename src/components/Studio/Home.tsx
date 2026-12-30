@@ -450,7 +450,7 @@ export function Home() {
                       ) : (
                         <span className={h.muted}>{a.name}</span>
                       )}
-                      {a.detail && <span className={h.muted}>{a.detail}</span>}
+                      {a.detail && <span className={h.muted}>{activityWord(a.detail)}</span>}
                     </li>
                   );
                 })}
@@ -465,6 +465,15 @@ export function Home() {
 }
 
 // 背景の図形の色（UI 設計書 p.2：紫・橙・緑・桃・緑・橙）
+// 最近の活動の補足：保存されている言葉（前の呼び方）を、今の呼び方で見せる（記録の中身は変えない。UX-03）
+const ACTIVITY_WORD: [RegExp, string][] = [
+  [/^サイト一式（zip）/, '完成サイトのZIP'],
+  [/^編集用バックアップ（zip）/, '続きを編集するためのZIP'],
+  [/^控え（zip）/, 'バックアップ'],
+  [/^編集用バックアップから/, 'バックアップから'],
+];
+const activityWord = (detail: string) => ACTIVITY_WORD.reduce((t, [re, to]) => t.replace(re, to), detail);
+
 const SHAPES = ['#8b7cf6', '#f6ad55', '#68d391', '#f687b3', '#5fc4a0', '#f6ad55'];
 
 function Controls({ sort, setSort, layout, setLayout }: { sort: string; setSort(v: 'updated' | 'name' | 'created'): void; layout: string; setLayout(v: 'grid' | 'list'): void }) {

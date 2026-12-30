@@ -87,7 +87,7 @@ export function readBackup(bytes: Uint8Array): BackupRead {
     .map((name) => ({ name, m: RECOVERY_PATH.exec(name) }))
     .filter((x): x is { name: string; m: RegExpExecArray } => !!x.m)
     .sort((a, b) => Number(b.m[1] ?? 1) - Number(a.m[1] ?? 1));
-  if (!candidates.length) return fail('PageEdit の編集用バックアップではありません（復旧用の情報 _pageedit-recovery/recovery.json が入っていません）。ふつうのサイトの zip は読み込めません');
+  if (!candidates.length) return fail('PageEdit の「続きを編集するためのZIP」（バックアップ）ではありません（復旧用の情報 _pageedit-recovery/recovery.json が入っていません）。ふつうのサイトの zip は読み込めません');
 
   // 2 回目：展開する
   let unzipped: Record<string, Uint8Array>;

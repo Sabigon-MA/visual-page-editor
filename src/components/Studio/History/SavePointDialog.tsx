@@ -96,8 +96,8 @@ export function SavePointDialog() {
             <WorkThumb page={page} />
           </div>
           <dl className={m.stats} style={{ flex: 1 }}>
-            <dt>保存日時</dt>
-            <dd>{longDate(now)}（保存したときの日時）</dd>
+            <dt>記録した日時</dt>
+            <dd>{longDate(now)}（記録する日時）</dd>
             <dt>制作案</dt>
             <dd>{first ? planName.trim() || DEFAULT_PLAN_NAME : editingPlan(head).name}</dd>
             <dt>代表ページ</dt>

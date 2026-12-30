@@ -32,7 +32,7 @@ export interface ArrangeState {
 }
 
 export const REASON = {
-  editing: '文字の編集を終えると使えます',
+  editing: '文字の書き換えを終えると使えます',
   cropping: '切り抜きを終えると使えます',
   none: 'ページの中のものを選ぶと使えます',
   free: '自由に置けるセクションの中のもので使えます',

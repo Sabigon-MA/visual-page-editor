@@ -893,12 +893,12 @@ export function parseGridArea(area: HNode, areaCls: string, layout: string, src:
   const ar = R.get(`.${areaCls}`);
   const cols = ar?.get('grid-template-columns');
   if (!ar || !cols) {
-    problems.push('エリアの配置のルールがありません');
+    problems.push('セクションの配置のルールがありません');
     return out;
   }
   const X = lineMapCols(cols);
   if (!X) {
-    problems.push('エリアの列の指定が、PageEdit の書く形ではありません');
+    problems.push('セクションの列の指定が、PageEdit の書く形ではありません');
     return out;
   }
   const placed = (n: HNode) => classList(n).find((c) => ID5.test(c) && R.get(`.${c}`)?.get('grid-row') === `${c}-t / ${c}-b`) ?? null;
@@ -907,10 +907,10 @@ export function parseGridArea(area: HNode, areaCls: string, layout: string, src:
     if (parent.closeStart === null) return;
     let at = parent.tagEnd;
     for (const k of kids) {
-      if (src.slice(at, k.start).trim()) frozen.push('エリアの中に、要素のほかの文字やコメントがあります');
+      if (src.slice(at, k.start).trim()) frozen.push('セクションの中に、置いたもののほかに文字やコメントがあります');
       at = k.end;
     }
-    if (src.slice(at, parent.closeStart).trim()) frozen.push('エリアの中に、要素のほかの文字やコメントがあります');
+    if (src.slice(at, parent.closeStart).trim()) frozen.push('セクションの中に、置いたもののほかに文字やコメントがあります');
   };
   gaps(area);
   const items: { id: string; n: HNode; wrap: string | null }[] = [];
@@ -971,7 +971,7 @@ export function parseGridArea(area: HNode, areaCls: string, layout: string, src:
   for (const [key, rr] of wrapRows) {
     const top = Y.get(`${key}-t`);
     if (top === undefined) {
-      problems.push('入れ物の位置が、エリアの行にありません');
+      problems.push('入れ物の位置が、セクションの行にありません');
       continue;
     }
     for (const [k, v] of rr.map) Y.set(k, top + v);
@@ -995,7 +995,7 @@ export function parseGridArea(area: HNode, areaCls: string, layout: string, src:
     const kind = gridKindOf(it.n);
     const e = elOf(it.id, kind);
     if (!e) {
-      problems.push(`「.${it.id}」の線がエリアにありません`);
+      problems.push(`「.${it.id}」の線がセクションにありません`);
       continue;
     }
     if (!looksGenerated(it.n)) e.user = true;

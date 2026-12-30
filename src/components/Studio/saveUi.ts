@@ -166,7 +166,7 @@ async function askAfterFailure(w: (typeof LEAVE_WORDS)[LeavePurpose]): Promise<'
       title: `保存できなかったため、${w.stay}`,
       message: `${err?.message ?? '保存できませんでした'}\n\n編集した内容はこの画面に残っています。${err?.detail ? `\n（詳しい理由：${err.detail}）` : ''}`,
       ok: '再試行',
-      alt: 'バックアップを zip で書き出す',
+      alt: 'バックアップ（ZIP）を保存する',
       cancel: '編集に戻る',
       extra: `保存せずに${w.go}…`,
     });
@@ -255,7 +255,7 @@ export async function reopenLatest(): Promise<boolean> {
             ? 'ほかのタブ（または画面）で、この制作物が保存されました。開き直すと、その最新の内容で編集を続けられます。'
             : 'ほかのタブ（または画面）で、この制作物は削除されました。この画面の内容は、もう保存できません。') +
           (dirty ? '\n\nこの画面の、保存できていない変更は消えます。残しておきたいときは、先にバックアップ（続きを編集するためのZIP）を保存してください。' : ''),
-        ok: 'バックアップを zip で書き出す',
+        ok: 'バックアップ（ZIP）を保存する',
         cancel: '編集に戻る',
         extra: exists ? (dirty ? '変更を捨てて開き直す…' : '開き直す') : dirty ? '変更を捨ててホームへ…' : 'ホームへ戻る',
       });

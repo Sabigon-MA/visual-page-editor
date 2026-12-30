@@ -234,7 +234,7 @@ function CapacityForm({ projectId }: { projectId: string }) {
         <br />・使わない記録を削除する（記録の ⋯ → 削除。消える量を確かめてから消せます）
         <br />・使わない案を削除する（しまうだけでは容量は減りません）
         <br />・大きな画像を小さくする・使っていない画像を消す（画像置き場）
-        <br />・ホームで、使っていない制作物を削除する（先にバックアップを保存と安心です）
+        <br />・ホームで、使っていない制作物を削除する（先にバックアップを保存しておくと安心です）
       </div>
       <div className={h.dialogFoot}>
         <button type="button" className={s.btn} onClick={close}>

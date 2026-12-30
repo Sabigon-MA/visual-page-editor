@@ -52,7 +52,7 @@ export function Preview() {
       if (target && project.files[target] !== undefined) {
         setMsg('');
         go(target, hash);
-      } else setMsg(`リンク先のページ（${href}）が見つかりません`);
+      } else setMsg(`移動先のページ（${href}）が見つかりません`);
     });
     d.addEventListener('submit', (e) => {
       e.preventDefault();

@@ -365,7 +365,7 @@ export function gridCommit(areaPath: string, mutate: (c: GridCtx) => void, o: Co
     why: null,
   };
   // 配置のルールがない子（コードで書いた要素など）：配置に加えない。クラスも足さない。HTML の並びと親も変えない（エリアの HTML は今の並びのまま）
-  if (parsed.unplaced.length) parsed.frozen.push('セクションの中に、配置の決まっていない手書きの要素があります');
+  if (parsed.unplaced.length) parsed.frozen.push('セクションの中に、配置の決まっていない、コードで書いたものがあります');
   // 手書きの CSS（style.css など）が、動かす要素の配置を上書きしていたら止める
   if (o.layout) {
     const els: HTMLElement[] = [];
@@ -506,7 +506,7 @@ export function gridMove(areaPath: string, moves: { path: string; box: Box }[], 
     for (const m of moves) {
       const e = c.byPath(m.path);
       if (!e) {
-        if (c.parsed.unplaced.some((n) => n.path === m.path)) c.why = '配置の決まっていない手書きの要素は、動かせません（HTML とクラスはそのままです）';
+        if (c.parsed.unplaced.some((n) => n.path === m.path)) c.why = '配置の決まっていない、コードで書いたものは、動かせません（HTML とクラスはそのままです）';
         continue;
       }
       const el = elOf(m.path);
@@ -536,7 +536,7 @@ export function gridResize(areaPath: string, path: string, box: Box, how: { kind
   return gridCommit(areaPath, (c) => {
     const e = c.byPath(path);
     if (!e) {
-      if (c.parsed.unplaced.some((n) => n.path === path)) c.why = '配置の決まっていない手書きの要素は、大きさを変えられません（HTML とクラスはそのままです）';
+      if (c.parsed.unplaced.some((n) => n.path === path)) c.why = '配置の決まっていない、コードで書いたものは、大きさを変えられません（HTML とクラスはそのままです）';
       return;
     }
     const el = elOf(path);

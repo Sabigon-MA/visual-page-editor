@@ -703,7 +703,7 @@ function HistoryList({ projectId, head, same }: { projectId: string; head: Histo
             <th>代表ページ</th>
             <th>名前</th>
             <th>制作案</th>
-            <th>保存日時</th>
+            <th>記録した日時</th>
             <th>代表</th>
             <th>ページ・画像</th>
             <th>メモ</th>
@@ -1193,7 +1193,7 @@ function PointDetail({ head, p }: { head: HistoryHead; p: PointInfo }) {
           </>
         )}
         <dl className={m.stats}>
-          <dt>保存日時</dt>
+          <dt>記録した日時</dt>
           <dd>{longDate(p.createdAt)}</dd>
           <dt>制作案</dt>
           <dd style={{ display: 'flex', flexWrap: 'wrap', gap: 4, alignItems: 'center' }}>

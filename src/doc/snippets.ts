@@ -33,9 +33,9 @@ export const SNIPPETS: Snippet[] = [
     css: '.grid {\n  display: grid;\n  grid-template-columns: repeat(3, 1fr);\n  gap: 16px;\n}\n\n.box {\n  padding: 24px;\n  border-radius: 12px;\n  background: #f3f4f8;\n}\n\n@media (max-width: 767px) {\n  .grid {\n    grid-template-columns: 1fr;\n  }\n}',
   },
   // 自由配置のエリア（UX-02）。足すときは、エリアのクラスと CSS を作る（html は使わない）
-  { id: 'free-section', name: 'セクション（自由配置）', group: 'section', hint: '好きな場所に置ける', html: '' },
+  { id: 'free-section', name: 'セクション（自由に置く）', group: 'section', hint: '好きな場所に置ける', html: '' },
   {
-    id: 'section', name: 'セクション（自動配置）', group: 'section', hint: 'section', html: '<section class="section">\n  <h2>セクションの見出し</h2>\n  <p>セクションの説明文です。</p>\n</section>',
+    id: 'section', name: 'セクション（自動で並ぶ）', group: 'section', hint: 'section', html: '<section class="section">\n  <h2>セクションの見出し</h2>\n  <p>セクションの説明文です。</p>\n</section>',
     css: '.section {\n  max-width: 1080px;\n  margin: 0 auto;\n  padding: 64px 24px;\n}',
   },
   {
