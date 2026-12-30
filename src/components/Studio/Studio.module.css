@@ -25,7 +25,8 @@
   font-size: 12.5px;
 }
 
-.studio button {
+/* :where で弱くする（ボタンごとの色の指定が勝つように。紺のボタンの文字が黒くならないように） */
+:where(.studio) button {
   font: inherit;
   color: inherit;
 }

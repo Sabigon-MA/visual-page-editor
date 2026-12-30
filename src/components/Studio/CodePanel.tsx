@@ -120,16 +120,19 @@ export function CodePanel() {
     ed.focus();
   }, [activeFile, ready]);
 
-  // 指定した位置を見せる（Style Trace の「コードへ」・レイヤーなどから）
+  // 指定した位置を見せる（Style Trace の「コードへ」・レイヤーなどから）。
+  // 見せ終えた指示は覚えておき、あとでほかのファイルのタブに切り替えたときに、古い指示で前のファイルへ引き戻さない
+  const shown = useRef(0);
   useEffect(() => {
     const ed = editorRef.current;
-    if (!ed || !reveal || !ready) return;
+    if (!ed || !reveal || !ready || reveal.seq === shown.current) return;
     if (reveal.file !== st().activeFile) {
       st().openFile(reveal.file);
       return; // タブが切り替わってから、もう一度ここに来る
     }
     const m = ed.getModel();
     if (!m) return;
+    shown.current = reveal.seq;
     const pos = m.getPositionAt(reveal.offset);
     ed.setPosition(pos);
     ed.revealLineInCenterIfOutsideViewport(pos.lineNumber);
