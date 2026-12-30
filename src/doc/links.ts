@@ -96,6 +96,9 @@ function idsOf(src: string, docOf: (s: string) => HDoc): Set<string> {
 // onclick の中でページを移動していそうな書き方
 const jsNav = (s: string) => /location|\.href|window\.open|navigate/i.test(s);
 
+// #top は、id がなくてもページのいちばん上へ移る（HTML の決まり）
+const isTop = (id: string) => id.toLowerCase() === 'top';
+
 // href を読んで、行き先と状態を決める
 export function classify(file: string, href: string | null, files: Record<string, string>, docOf: (s: string) => HDoc = parseHtml, assets: Record<string, unknown> = {}): Pick<LinkItem, 'kind' | 'status' | 'to' | 'hash' | 'note'> {
   if (href === null) return { kind: 'none', status: 'none', to: null, hash: '', note: 'href がありません（行き先が決まっていません）' };
@@ -106,7 +109,7 @@ export function classify(file: string, href: string | null, files: Record<string
   if (h === '#') return { kind: 'anchor', status: 'check', to: file, hash: '', note: '「#」だけのリンクです（ページの先頭へ。仮の行き先かもしれません）' };
   if (h.startsWith('#')) {
     const id = decodeURIComponent(h.slice(1));
-    const ok = idsOf(files[file] ?? '', docOf).has(id);
+    const ok = idsOf(files[file] ?? '', docOf).has(id) || isTop(id);
     return { kind: 'anchor', status: ok ? 'ok' : 'broken', to: file, hash: id, note: ok ? `このページの #${id} へ` : `このページに #${id} の場所がありません` };
   }
   if (/^(mailto|tel):/i.test(h)) return { kind: 'mail', status: 'ok', to: null, hash: '', note: h.toLowerCase().startsWith('mailto') ? 'メールのリンク' : '電話のリンク' };
@@ -122,7 +125,7 @@ export function classify(file: string, href: string | null, files: Record<string
   if (files[to] === undefined && files[`${to}/index.html`] !== undefined) to = `${to}/index.html`;
   if (isHtml(to)) {
     if (files[to] === undefined) return { kind: 'page', status: 'broken', to, hash, note: `${to} が見つかりません` };
-    if (hash && !idsOf(files[to], docOf).has(hash)) return { kind: 'page', status: 'broken', to, hash, note: `${to} に #${hash} の場所がありません` };
+    if (hash && !idsOf(files[to], docOf).has(hash) && !isTop(hash)) return { kind: 'page', status: 'broken', to, hash, note: `${to} に #${hash} の場所がありません` };
     return { kind: 'page', status: 'ok', to, hash, note: hash ? `${to} の #${hash} へ` : `${to} へ` };
   }
   if (files[to] !== undefined || to in assets) return { kind: 'file', status: 'ok', to, hash, note: `ファイル（${to}）を開きます` };
