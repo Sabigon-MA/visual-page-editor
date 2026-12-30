@@ -84,7 +84,7 @@
   flex: none;
 }
 .unit {
-  color: #9a96ab;
+  color: #5f5b72; /* 後ろの灰色に対して、読める濃さ（4.5:1 以上） */
   font-size: 11px;
   white-space: nowrap;
 }
