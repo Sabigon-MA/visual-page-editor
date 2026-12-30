@@ -97,7 +97,9 @@ export interface StudioState extends Layout {
   trayBroken: boolean; // true なら、素材トレイが「見つからない画像」の一覧を開いて false に戻す（Map の Files から移ったとき）
   cropping: string | null; // 切り抜き中の画像（要素のパス）
   altReview: string | null; // 差し替えたので、代替テキストを見直してほしい画像
-  focusAlt: number; // 増えたら、代替テキストの入力欄へ移る
+  focusAlt: number; // 増えたら、画像の説明（代替テキスト）の入力欄へ移る
+  cssDetail: boolean; // 右のパネルで「CSSの設定をすべて見る」を開いている（コードを書く人向け。保存しない）
+  guideOpen: boolean; // 「画面の見方」を開いている（押したときだけ開く）
   zoom: number | 'fit';
   styleState: StyleState;
   scope: Scope | null; // null = 自動（その要素だけに使われているクラスなら共通）
@@ -251,7 +253,7 @@ const DEFAULT_LAYOUT: Layout = {
   codeWidth: 520,
   floatRect: { x: 0, y: 0, w: 520, h: 420 },
   pin: 'none',
-  leftPanel: 'layers',
+  leftPanel: 'add',
   leftBeforeCode: null,
   viewWidth: 1280,
   codeFocus: true,
@@ -284,7 +286,8 @@ export const projectSaves = new SaveQueue({
 // 表示のときだけ幅を縮める・右のパネルのタブに入れる。幅は Studio.module.css の値に合わせている
 export const MIN_CANVAS = 420; // キャンバスにいつも残す幅
 const MIN_CODE = 320; // 右固定のコードの最小の幅
-const PANEL = { rail: 58, left: 248, right: 288, folded: 36, gap: 8, pad: 16 };
+// 1366 × 768 で左右のパネルを開いても、キャンバスに 732px 以上残す（UX-03）
+export const PANEL = { rail: 64, left: 248, right: 292, folded: 40, gap: 6, pad: 12 };
 
 export interface CodeLayout {
   mode: CodeMode; // 実際の置き方
@@ -358,6 +361,8 @@ export const useStudio = create<StudioState>()((set, get) => {
     cropping: null,
     altReview: null,
     focusAlt: 0,
+    cssDetail: false,
+    guideOpen: false,
     zoom: 'fit',
     styleState: 'default',
     scope: null,
@@ -406,8 +411,8 @@ export const useStudio = create<StudioState>()((set, get) => {
       const broken = scanRefs(p.files, Object.keys(p.assets)).broken.length;
       const bad = Object.keys(brokenAssets(p.assets)).length;
       const notes = [
-        broken ? `見つからない画像が ${broken} 件あります（素材トレイの「見つからない画像」から指定し直せます）` : '',
-        bad ? `データが壊れている素材が ${bad} 件あります（素材トレイで「画像を選び直す」と直せます）` : '',
+        broken ? `見つからない画像が ${broken} 件あります（画像置き場の「見つからない画像」から指定し直せます）` : '',
+        bad ? `データが壊れている画像が ${bad} 件あります（画像置き場で「画像を選び直す」と直せます）` : '',
       ].filter(Boolean);
       if (notes.length) openNotice = notes.join('。');
     },

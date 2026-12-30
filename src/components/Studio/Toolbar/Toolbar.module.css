@@ -49,7 +49,7 @@
 .tb svg {
   flex: none;
 }
-.tb:hover:not(:disabled) {
+.tb:hover:not(:disabled):not([aria-disabled]) {
   background: var(--s-accent-soft);
 }
 .tb:focus-visible {
@@ -63,11 +63,13 @@
   font-weight: 700;
   border-color: #c9c4f3;
 }
-.tb:disabled {
-  color: var(--s-text3);
+.tb:disabled,
+.tb[aria-disabled] {
+  color: #77738a;
   cursor: default;
 }
-.tb:disabled svg {
+.tb:disabled svg,
+.tb[aria-disabled] svg {
   opacity: 0.55;
 }
 .icon {
@@ -285,10 +287,11 @@
   white-space: nowrap;
   color: var(--s-text);
 }
-.item:hover:not(:disabled) {
+.item:hover:not(:disabled):not([aria-disabled]) {
   background: var(--s-accent-soft);
 }
-.item:disabled {
+.item:disabled,
+.item[aria-disabled] {
   color: var(--s-text3);
   cursor: default;
 }

@@ -6,7 +6,7 @@
   --s-line2: #d6d3e2;
   --s-text: #1d1b29;
   --s-text2: #5f5b72;
-  --s-text3: #9a96ab;
+  --s-text3: #6f6b82; /* 小さい説明も読める濃さ（UX-03） */
   --s-accent: #4338ca;
   --s-accent-bg: #ebe9fb;
   --s-accent-soft: #f4f3fd;
@@ -22,7 +22,7 @@
   background: var(--s-bg);
   color: var(--s-text);
   font-family: 'Noto Sans JP', 'DM Sans', system-ui, sans-serif;
-  font-size: 12.5px;
+  font-size: 13px;
 }
 
 /* :where で弱くする（ボタンごとの色の指定が勝つように。紺のボタンの文字が黒くならないように） */
@@ -35,9 +35,9 @@
 .top {
   display: flex;
   align-items: center;
-  gap: 12px;
+  gap: 8px;
   height: 52px;
-  padding: 0 14px;
+  padding: 0 12px;
   background: var(--s-panel);
   border-bottom: 1px solid var(--s-line);
 }
@@ -63,6 +63,16 @@
   width: 22px;
   height: 22px;
 }
+.projectBox {
+  position: relative;
+  min-width: 0;
+  flex: 0 1 auto;
+}
+.undo {
+  display: inline-flex;
+  flex: none;
+  gap: 2px;
+}
 .projectName {
   display: flex;
   align-items: center;
@@ -78,7 +88,7 @@
 }
 .projectText {
   min-width: 0;
-  max-width: 220px;
+  max-width: 200px;
   overflow: hidden;
   text-overflow: ellipsis;
 }
@@ -97,7 +107,7 @@
   border: 0;
   background: none;
   white-space: nowrap;
-  padding: 5px 18px;
+  padding: 5px 14px;
   border-radius: 8px;
   cursor: pointer;
   color: var(--s-text2);
@@ -113,14 +123,25 @@
   opacity: 0.45;
 }
 .saveState {
-  font-size: 11.5px;
+  font-size: 12px;
   color: var(--s-text2);
   display: block;
   min-width: 0;
-  flex: 0 1 auto;
+  flex: none; /* 保存の状態は省略しない（UX-03） */
   white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  border: 0;
+  background: none;
+  padding: 4px 6px;
+  border-radius: 6px;
+}
+button.saveState {
+  cursor: pointer;
+}
+button.saveState:hover {
+  background: var(--s-accent-soft);
+}
+.saveState[data-state='saved'] {
+  color: #17795b;
 }
 .saveState[data-state='pending'] {
   color: #8a5a00;
@@ -135,7 +156,7 @@
   display: block;
 }
 .saveState[data-state='error'] small {
-  font-size: 10.5px;
+  font-size: 11.5px;
   font-weight: 500;
 }
 .brokenAssets {
@@ -155,9 +176,10 @@
 .btn {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
+  gap: 5px;
+  flex: none;
   height: 30px;
-  padding: 0 12px;
+  padding: 0 10px;
   border-radius: 8px;
   border: 1px solid var(--s-line2);
   background: var(--s-panel);
@@ -297,11 +319,11 @@
   flex: 1;
   min-height: 0;
   display: flex;
-  gap: 8px;
-  padding: 0 8px 8px;
+  gap: 6px; /* 幅は src/store/studio.ts の PANEL と合わせる */
+  padding: 6px 6px 6px;
 }
 .rail {
-  width: 58px;
+  width: 64px;
   flex: none;
   display: flex;
   flex-direction: column;
@@ -312,8 +334,9 @@
   border-radius: 12px;
 }
 .railBtn {
-  width: 50px;
+  width: 60px;
   padding: 7px 0 5px;
+  position: relative;
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -323,7 +346,10 @@
   background: none;
   cursor: pointer;
   color: var(--s-text2);
-  font-size: 10px;
+  font-size: 11px;
+  line-height: 1.3;
+  letter-spacing: -0.02em;
+  white-space: nowrap;
 }
 .railBtn:hover {
   background: var(--s-accent-soft);
@@ -336,6 +362,27 @@
 }
 .railSpacer {
   flex: 1;
+}
+.railLine {
+  width: 40px;
+  margin: 6px 0;
+  border: 0;
+  border-top: 1px solid var(--s-line2);
+}
+/* 画像置き場・コード：左のパネルではなくキャンバスの下・横に開くので、塗らずに文字の色と下の線で「開いている」を示す */
+.railOpen[aria-pressed='true'] {
+  background: none;
+  color: var(--s-accent);
+}
+.railOpen[aria-pressed='true']::after {
+  content: '';
+  position: absolute;
+  left: 14px;
+  right: 14px;
+  bottom: 1px;
+  height: 3px;
+  border-radius: 2px;
+  background: var(--s-accent);
 }
 .left {
   width: 248px;
@@ -351,9 +398,16 @@
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  padding: 12px 12px 8px;
+  padding: 12px 12px 6px;
   font-weight: 700;
-  font-size: 13px;
+  font-size: 15px;
+}
+.panelLead {
+  padding: 0 12px 10px;
+  font-size: 12.5px;
+  line-height: 1.6;
+  color: var(--s-text2);
+  word-break: auto-phrase;
 }
 .panelBody {
   flex: 1;
@@ -385,7 +439,7 @@
   flex: 1;
   min-width: 0;
   display: flex;
-  gap: 8px;
+  gap: 6px;
   position: relative;
 }
 /* キャンバスと、その下の素材トレイ */
@@ -397,7 +451,7 @@
   gap: 8px;
 }
 .right {
-  width: 288px;
+  width: 292px;
   flex: none;
   display: flex;
   flex-direction: column;
@@ -445,13 +499,88 @@
   min-height: 0;
   display: flex;
 }
-.foldInline {
+/* 右のパネルの上：「変える」と、狭い画面でコードを入れたときの切り替え・畳むボタン */
+.rightHead {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  height: 42px;
+  flex: none;
+  padding: 0 8px 0 14px;
+  border-bottom: 1px solid var(--s-line);
+}
+.rightTitle {
+  font-size: 15px;
+}
+.rightSwitch {
+  display: inline-flex;
+  padding: 2px;
+  border-radius: 9px;
+  background: var(--s-bg);
+}
+.rightSwitch button {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  border: 0;
+  background: none;
+  border-radius: 7px;
+  padding: 4px 12px;
+  cursor: pointer;
+  color: var(--s-text2);
+}
+.rightSwitch button[aria-selected='true'] {
+  background: var(--s-panel);
+  color: var(--s-accent);
+  font-weight: 700;
+  box-shadow: 0 1px 2px rgba(20, 16, 60, 0.14);
+}
+.rightSwitch button:focus-visible,
+.fold:focus-visible,
+.unfold:focus-visible {
+  outline: 2px solid var(--s-accent);
+  outline-offset: 1px;
+}
+.fold {
   margin-left: auto;
-  align-self: center;
+  border: 1px solid var(--s-line2);
+  background: var(--s-panel);
+  border-radius: 8px;
+  height: 28px;
+  padding: 0 9px;
+  cursor: pointer;
+  color: var(--s-text2);
+  white-space: nowrap;
+}
+.fold:hover {
+  border-color: var(--s-accent);
+  color: var(--s-accent);
+}
+.unfold {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  width: 32px;
+  padding: 10px 0;
+  border: 1px solid var(--s-line2);
+  background: var(--s-panel);
+  border-radius: 9px;
+  cursor: pointer;
+  color: var(--s-accent);
+}
+.unfold b {
+  writing-mode: vertical-rl;
+  font-size: 13px;
+  letter-spacing: 0.08em;
+}
+.unfold:hover {
+  background: var(--s-accent-bg);
+  border-color: var(--s-accent);
 }
 /* 畳んだ右のパネル（細い帯。押すと開く） */
 .rightFolded {
-  width: 36px;
+  width: 40px;
   flex: none;
   display: flex;
   flex-direction: column;
@@ -486,7 +615,7 @@
 
 /* --- ステータスバー --- */
 .status {
-  height: 28px;
+  height: 30px;
   flex: none;
   display: flex;
   align-items: center;
@@ -494,7 +623,7 @@
   padding: 0 14px;
   background: var(--s-panel);
   border-top: 1px solid var(--s-line);
-  font-size: 11.5px;
+  font-size: 12.5px;
   color: var(--s-text2);
   white-space: nowrap;
   overflow: hidden;
@@ -518,6 +647,14 @@
 }
 .status > :first-child {
   flex: none;
+}
+.where {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.where nav {
+  flex-wrap: nowrap;
 }
 .statusRight {
   margin-left: auto;
@@ -779,4 +916,25 @@
 }
 .menu button:hover {
   background: var(--s-accent-soft);
+}
+
+/* --- 1366px 前後の幅：制作物の名前と保存の状態を省略しないように、ロゴの文字を隠して詰める（UX-03） --- */
+@media (max-width: 1500px) {
+  .logoText {
+    display: none;
+  }
+  .logo {
+    gap: 0;
+  }
+  .workspaces button {
+    padding: 5px 10px;
+  }
+  .projectText {
+    max-width: 150px;
+  }
+}
+@media (max-width: 1200px) {
+  .projectText {
+    max-width: 110px;
+  }
 }

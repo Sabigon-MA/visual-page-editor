@@ -1,5 +1,6 @@
-// 編集画面（UI デザイン 02〜06）。上部：制作物・保存・書き出し・ワークスペースの切り替え（IA-03）
-// 左：アイコンの列とパネル／中央：キャンバスとコード／右：Style Trace・属性／下：ステータスバー
+// 編集画面（UX-03 B案：左で足す → まん中で選ぶ → 右で変える）
+// 上：制作物・元に戻す・作業の切り替え・保存の状態・記録・書き出し／左：アイコンの列とパネル（足す）
+// 中央：キャンバスとコード（選ぶ）／右：選んだものを変える（畳める）／下：いまの場所（外側のものも選べる）
 import { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import { useShallow } from 'zustand/react/shallow';
 import { lineOf } from '../../doc/css';
@@ -14,22 +15,24 @@ import { traceOf, useFrame } from './bridge';
 import { cursorLabel } from './cursorLabel';
 import { LeftPanelView, RAIL } from './LeftPanels';
 import { AssetTray } from './AssetTray';
-import { AttrPanel } from './AttrPanel';
 import { Preview } from './Preview';
 import { brokenAssets } from '../../doc/assetCheck';
 import { backupWithNotice, leaveEditor, reopenLatest, saveNow, useUnsavedGuard } from './saveUi';
 import { pasteImages, StudioCanvas } from './StudioCanvas';
-import { StyleTrace } from './StyleTrace';
 import { HistoryTopItems } from './History/TopItems';
 import { openHistory } from './History/ops';
 import { clearFreeClip, copyFree, duplicateFree, freeSelection, hasFreeClip, nudge, pasteFree, useFree } from './Free/freeOps';
-import { EditToolbar, toggleCode } from './Toolbar/EditToolbar';
+import { toggleCode } from './editOps';
+import { ChangePanel, Crumbs } from './Change/ChangePanel';
+import { TbBtn } from './Toolbar/parts';
+import { useHistoryTip } from './undoToast';
+import { PROJECT_MENU, RAIL_WORD, SAVE_WORD, TERM, TOP } from './words';
 import s from './Studio.module.css';
 
 // コードエディタ（Monaco）は大きいので、コードを開いたときに読み込む
 const CodePanel = lazy(() => import('./CodePanel').then((m) => ({ default: m.CodePanel })));
 
-// 上部（Editor と Map で共通）
+// 上部（Editor・Map・History で共通）
 export function TopBar() {
   const project = useStudio((st) => st.project)!;
   const saveState = useStudio((st) => st.saveState);
@@ -38,6 +41,7 @@ export function TopBar() {
   const assets = useStudio((st) => st.project!.assets);
   const bad = Object.keys(brokenAssets(assets));
   const workspace = useStudio((st) => st.workspace);
+  const guideOpen = useStudio((st) => st.guideOpen);
   const [menu, setMenu] = useState(false);
   const st = useStudio.getState;
   const rename = async () => {
@@ -45,53 +49,58 @@ export function TopBar() {
     const name = await promptDialog({ title: '制作物の名前', input: { label: '名前', value: project.name } });
     if (name) st().setProjectName(name);
   };
+  const save = saveState === 'error' ? null : SAVE_WORD[saveState];
   return (
-    <header className={s.top}>
-      <button type="button" className={s.logo} onClick={() => void leaveEditor()} title="ホームへ">
+    <header className={s.top} data-tips data-zone={workspace === 'editor' ? 'top' : undefined}>
+      <button type="button" className={s.logo} onClick={() => void leaveEditor()} title={TOP.home.tip}>
         <img src={APP_ICON} alt="" />
-        PageEdit
+        <span className={s.logoText}>PageEdit</span>
       </button>
-      <div style={{ position: 'relative', minWidth: 0 }}>
-        <button type="button" className={s.projectName} onClick={() => setMenu(!menu)} aria-expanded={menu} title={project.name}>
+      <div className={s.projectBox}>
+        <button type="button" className={s.projectName} onClick={() => setMenu(!menu)} aria-expanded={menu} title={`制作物の名前：${project.name}。押すと、名前を変える・ZIP の保存などのメニューを開きます`}>
           <span className={s.projectText}>{project.name}</span> <Icon path={ICONS.chevron} size={12} />
         </button>
         {menu && (
           <div className={s.menu} onMouseLeave={() => setMenu(false)}>
             <button type="button" onClick={() => void leaveEditor()}>
-              ホームへ戻る
+              {PROJECT_MENU.home}
             </button>
             <button type="button" onClick={rename}>
-              名前を変える
+              {PROJECT_MENU.rename}
             </button>
-            <button type="button" onClick={() => { setMenu(false); void exportZip(); }} title="公開用：HTML・CSS・JS と、使っている画像を zip にします">
-              書き出し（サイト一式 zip）
+            <button type="button" onClick={() => { setMenu(false); void exportZip(); }} title={PROJECT_MENU.siteZip.tip}>
+              {PROJECT_MENU.siteZip.label}
             </button>
-            <button type="button" onClick={() => { setMenu(false); void backupWithNotice('backup'); }} title="あとで続きを編集するための zip。ホームの「バックアップから開く」で読み込めます">
-              編集用バックアップ（ZIP）…
+            <button type="button" onClick={() => { setMenu(false); void backupWithNotice('backup'); }} title={PROJECT_MENU.backupZip.tip}>
+              {PROJECT_MENU.backupZip.label}
             </button>
           </div>
         )}
       </div>
-      <nav className={s.workspaces} aria-label="ワークスペース">
-        <button type="button" aria-pressed={workspace === 'editor'} onClick={() => st().setWorkspace('editor')} title="デザイン編集（Editor）：ページの見た目と内容を編集する">
-          デザイン編集
+      {workspace === 'editor' && <UndoRedo />}
+      <nav className={s.workspaces} aria-label="作業の切り替え">
+        <button type="button" aria-pressed={workspace === 'editor'} onClick={() => st().setWorkspace('editor')} title={TOP.editor.tip}>
+          {TOP.editor.label}
         </button>
-        <button type="button" aria-pressed={workspace === 'map'} onClick={() => st().setWorkspace('map')} title="サイト構成（Map）：ページの配置と親子・リンク・共通パーツ・ファイルを見渡す">
-          サイト構成
+        <button type="button" aria-pressed={workspace === 'map'} onClick={() => st().setWorkspace('map')} title={TOP.map.tip}>
+          {TOP.map.label}
         </button>
-        <button type="button" aria-pressed={workspace === 'history'} onClick={openHistory} title="デザイン案・履歴（History）：保存地点を残す・別案と比べる・前の状態に戻す">
-          デザイン案・履歴
+        <button type="button" aria-pressed={workspace === 'history'} onClick={openHistory} title={TOP.history.tip}>
+          {TOP.history.label}
         </button>
       </nav>
-      <span className={s.saveState} data-state={saveState} title={saveError ? `${saveError.message}\n（${saveError.detail}）` : undefined} role="status">
-        {saveState === 'saved' ? '自動保存済み' : saveState === 'pending' ? '未保存の変更あり' : saveState === 'saving' ? '保存中…' : (
-          // 失敗のときは 2 行で出す（狭い画面でも、何が起きたかと次にすることが省略されずに読める）
-          <>
-            <b>{saveError?.kind === 'quota' ? '⚠ 容量不足で保存できません' : saveError?.kind === 'conflict' ? '⚠ 保存を止めています' : '⚠ 保存できませんでした'}</b>
-            <small>{saveError?.kind === 'quota' ? '素材を減らすか、控えを書き出す' : saveError?.kind === 'conflict' ? 'ほかの画面で保存されたため' : saveRetrying ? '自動で再試行します' : '再試行するか、控えを書き出す'}</small>
-          </>
-        )}
-      </span>
+      {save ? (
+        // 自動で保存している。押すと、すぐに保存する（Ctrl + S と同じ）
+        <button type="button" className={s.saveState} data-state={saveState} title={save.tip} onClick={() => void saveNow()} role="status">
+          {save.label}
+        </button>
+      ) : (
+        <span className={s.saveState} data-state={saveState} title={saveError ? `${saveError.message}\n（${saveError.detail}）` : undefined} role="status">
+          {/* 失敗のときは 2 行で出す（狭い画面でも、何が起きたかと次にすることが省略されずに読める） */}
+          <b>{saveError?.kind === 'quota' ? '⚠ 容量不足で保存できません' : saveError?.kind === 'conflict' ? '⚠ 保存を止めています' : '⚠ 保存できませんでした'}</b>
+          <small>{saveError?.kind === 'quota' ? `画像を減らすか、${TERM.backup}を保存` : saveError?.kind === 'conflict' ? 'ほかの画面で保存されたため' : saveRetrying ? '自動でもう一度試します' : `もう一度試すか、${TERM.backup}を保存`}</small>
+        </span>
+      )}
       {bad.length > 0 && (
         <button
           type="button"
@@ -100,39 +109,65 @@ export function TopBar() {
             st().setLayout({ trayOpen: true });
             st().set({ trayAsset: bad[0] });
           }}
-          title="データが壊れている素材があります。保存はしていますが、書き出すとこれらの画像は入りません。素材トレイで直せます"
+          title={`壊れた画像：データが壊れている画像があります。保存はしていますが、書き出すとこれらの画像は入りません。${TERM.tray}で直せます`}
         >
-          ⚠ 壊れた素材 {bad.length} 件
+          ⚠ 壊れた画像 {bad.length} 件
         </button>
       )}
       <HistoryTopItems />
       {saveState === 'error' && (
         <>
           {saveError?.kind === 'conflict' ? (
-            // ほかの画面で保存・削除されたとき、再試行しても同じ理由で止まるので、最新を開き直す方法を出す
-            <button type="button" className={s.btn} onClick={() => void reopenLatest()} title="ほかの画面で保存された最新の内容を開き直す（この画面の保存していない変更は、確かめてから捨てる）">
+            // ほかの画面で保存・削除されたとき、もう一度試しても同じ理由で止まるので、最新を開き直す方法を出す
+            <button type="button" className={s.btn} onClick={() => void reopenLatest()} title="最新を開き直す：ほかの画面で保存された最新の内容を開き直します（この画面の保存していない変更は、確かめてから捨てます）">
               最新を開き直す…
             </button>
           ) : (
-            <button type="button" className={s.btn} onClick={() => void saveNow()} title="もう一度保存する">
-              再試行
+            <button type="button" className={s.btn} onClick={() => void saveNow()} title="もう一度試す：もう一度保存します（Ctrl + S）">
+              もう一度試す
             </button>
           )}
-          <button type="button" className={s.btn} onClick={() => void backupWithNotice()} title="今の編集内容を zip で書き出して、手元に残す">
-            控えを書き出す
+          <button type="button" className={s.btn} onClick={() => void backupWithNotice()} title={`${TERM.backup}を保存：今の編集内容を、${TERM.backupZip}としてパソコンに保存します`}>
+            {TERM.backup}を保存
           </button>
         </>
       )}
-      <button type="button" className={s.btn} onClick={() => void saveNow()} title="保存（Ctrl + S）">
-        保存
-      </button>
-      <button type="button" className={`${s.btn} ${s.primary}`} onClick={() => void exportZip()} title="公開用に、HTML・CSS・画像を zip で書き出します（続きを編集するための zip は、制作物の名前のメニューの「編集用バックアップ」）">
-        書き出し
+      {workspace === 'editor' && (
+        <>
+          <button type="button" className={s.btn} aria-pressed={guideOpen} onClick={() => st().set({ guideOpen: !guideOpen })} title={TOP.guide.tip}>
+            {TOP.guide.label}
+          </button>
+          <button type="button" className={s.btn} onClick={() => st().set({ preview: true })} title={TOP.test.tip}>
+            <Icon path={ICONS.play} size={12} /> {TOP.test.label}
+          </button>
+        </>
+      )}
+      <button type="button" className={`${s.btn} ${s.primary}`} onClick={() => void exportZip()} title={TOP.export.tip}>
+        {TOP.export.label}
       </button>
     </header>
   );
 }
 
+// 元に戻す・やり直す（上の帯。文字の書き換え中・切り抜き中は、それぞれの操作で戻す）
+function UndoRedo() {
+  const past = useStudio((x) => x.past.length);
+  const future = useStudio((x) => x.future.length);
+  const editing = useStudio((x) => !!x.editingText);
+  const cropping = useStudio((x) => !!x.cropping);
+  const undoTip = useHistoryTip('undo');
+  const redoTip = useHistoryTip('redo');
+  const st = useStudio.getState;
+  const busy = editing ? '文字の書き換え中は、Ctrl + Z で文字を戻せます。書き換えを終えると使えます' : cropping ? '切り抜きを終えると使えます' : null;
+  return (
+    <span className={s.undo} role="group" aria-label="元に戻す・やり直す">
+      <TbBtn icon={ICONS.undo} label={TOP.undo.label} iconOnly id="tb-undo" title={undoTip} off={busy ?? (past ? null : '戻す操作がまだありません。何かを変えると使えます')} onClick={() => st().undo()} />
+      <TbBtn icon={ICONS.redo} label={TOP.redo.label} iconOnly id="tb-redo" title={redoTip} off={busy ?? (future ? null : 'やり直す操作がありません。「元に戻す」を押すと使えます')} onClick={() => st().redo()} />
+    </span>
+  );
+}
+
+// 下の帯：いまの場所（外側のものも押して選べる）。コードを開いているときは、コードの行・Code Focus なども出す
 function StatusBar() {
   const selected = useStudio((st) => st.selected);
   const cursor = useStudio((st) => st.cursor);
@@ -145,35 +180,38 @@ function StatusBar() {
   useFrame((f) => f.tick);
   const st = useStudio.getState;
   const node = selected[0] ? pageDoc(st())?.byPath.get(selected[0]) : null;
-  const rule = node ? traceOf(node.path, st().styleState)?.trace.rules.find((r) => r.active) : null;
+  const rule = node && codeOpen ? traceOf(node.path, st().styleState)?.trace.rules.find((r) => r.active) : null;
   const errFiles = Object.keys(errors);
   const errCount = errFiles.reduce((a, f) => a + errors[f].length, 0);
   const firstErr = errFiles[0];
   return (
     <footer className={s.status}>
-      {node && (
-        <>
-          <span style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-            <span className={s.dot} style={focus?.elements.length ? { background: 'var(--s-focus)' } : undefined} />
-            <span className={s.mono}>{nodeName(node)}</span>
-          </span>
-          <span className={s.mono}>
-            <button type="button" className={s.statusLink} onClick={() => { st().openCode(); st().openFile(st().page, node.start); }}>
-              {st().page}:{lineOf(project.files[st().page], node.start)}
-            </button>
-            {rule && (
-              <>
-                {' ⇄ '}
-                <button type="button" className={s.statusLink} onClick={() => { st().openCode(); st().openFile(rule.file, rule.rule.selStart); }}>
-                  {rule.file.split('/').pop()}:{lineOf(project.files[rule.file] ?? '', rule.rule.selStart)}
-                </button>
-              </>
-            )}
-          </span>
-        </>
+      {selected.length === 1 ? (
+        <span className={s.where}>
+          <span>いまの場所</span>
+          <Crumbs self />
+        </span>
+      ) : (
+        <span>{selected.length ? `${selected.length}個を選んでいます` : 'クリックで選ぶ・ドラッグで動かす・ダブルクリックで文字を書き換える'}</span>
+      )}
+      {codeOpen && node && (
+        <span className={s.mono}>
+          <span className={s.dot} style={focus?.elements.length ? { background: 'var(--s-focus)' } : undefined} /> {nodeName(node)}{' '}
+          <button type="button" className={s.statusLink} onClick={() => { st().openCode(); st().openFile(st().page, node.start); }} title="この行をコードで見る">
+            {st().page}:{lineOf(project.files[st().page], node.start)}
+          </button>
+          {rule && (
+            <>
+              {' ⇄ '}
+              <button type="button" className={s.statusLink} onClick={() => { st().openCode(); st().openFile(rule.file, rule.rule.selStart); }} title="見た目を決めている CSS をコードで見る">
+                {rule.file.split('/').pop()}:{lineOf(project.files[rule.file] ?? '', rule.rule.selStart)}
+              </button>
+            </>
+          )}
+        </span>
       )}
       {codeOpen && cursor && project.files[cursor.file] !== undefined && <span className={s.mono}>{cursorLabel(cursor)}</span>}
-      {lastChange && (
+      {codeOpen && lastChange && (
         <span className={s.mono}>
           {lastChange.prop} {lastChange.before || '—'} → {lastChange.after}
         </span>
@@ -199,67 +237,77 @@ function StatusBar() {
       )}
       <span className={s.statusRight}>
         {errCount ? (
-          <button type="button" className={`${s.statusLink} ${s.warnText}`} onClick={() => { st().openCode(); st().openFile(firstErr, errors[firstErr][0].offset); }} title="コードの誤りを直すと、画面に反映します">
-            ⚠ 未反映：{firstErr} {lineOf(project.files[firstErr], errors[firstErr][0].offset)}行 {errors[firstErr][0].message}
+          <button type="button" className={`${s.statusLink} ${s.warnText}`} onClick={() => { st().openCode(); st().openFile(firstErr, errors[firstErr][0].offset); }} title="コードの誤り：直すと、ページの表示に反映します。押すと、その行を開きます">
+            ⚠ コードに直す所があります（{firstErr} {lineOf(project.files[firstErr], errors[firstErr][0].offset)}行 {errors[firstErr][0].message}）
           </button>
         ) : (
-          <span style={{ display: 'flex', alignItems: 'center', gap: 5 }}>
-            <span className={s.dot} style={{ background: 'var(--s-ok)' }} />
-            同期済み
-          </span>
+          codeOpen && (
+            <span style={{ display: 'flex', alignItems: 'center', gap: 5 }}>
+              <span className={s.dot} style={{ background: 'var(--s-ok)' }} />
+              コードとページは同じです
+            </span>
+          )
         )}
-        <span>エラー {errCount}</span>
-        <button type="button" className={s.statusLink} aria-pressed={codeFocus} onClick={() => st().setLayout({ codeFocus: !codeFocus })} title="Code Focus：選択部分のコードを強調（コードのカーソル位置に対応する要素を、画面で琥珀色に示します）" aria-label={`Code Focus（選択部分のコードを強調）${codeFocus ? 'オン' : 'オフ'}`}>
-          Code Focus {codeFocus ? 'オン' : 'オフ'}
-        </button>
+        {codeOpen && (
+          <button type="button" className={s.statusLink} aria-pressed={codeFocus} onClick={() => st().setLayout({ codeFocus: !codeFocus })} title="Code Focus：選んだもののコードを強調します（コードのカーソル位置に当たるものを、ページの上で琥珀色に示します）" aria-label={`Code Focus（選んだもののコードを強調）${codeFocus ? 'オン' : 'オフ'}`}>
+            Code Focus {codeFocus ? 'オン' : 'オフ'}
+          </button>
+        )}
       </span>
     </footer>
   );
 }
 
-// 右のパネル：Style Trace・属性（コードを「タブ」に置いたときはコードも）。畳むと細い帯になり、キャンバスが広くなる
+// 右のパネル「変える」。畳むと細い帯になり、キャンバスが広くなる。
+// 画面が狭くてコードが右のパネルに入るときは、上の切り替えで「変える」と「コード」を行き来する
 function RightPanel() {
   const tab = useStudio((st) => st.rightTab);
-  const selected = useStudio((st) => st.selected.length);
   const open = useStudio((st) => st.rightOpen);
   const codeOpen = useStudio((st) => st.codeOpen);
   const lay = useStudio(useShallow(codeLayoutOf));
   const st = useStudio.getState;
   const codeTab = codeOpen && lay.mode === 'tab';
-  const current = tab === 'code' && !codeTab ? 'style' : tab;
-  const tabs: { id: 'style' | 'attrs' | 'code'; label: string; sub?: string; tip?: string }[] = [
-    { id: 'style', label: 'Style Trace', sub: 'スタイルの設定元', tip: 'Style Trace：スタイルの設定元（選んだ要素の見た目を、どの CSS が決めているか）' },
-    { id: 'attrs', label: selected ? '属性' : 'ページ設定' },
-    ...(codeTab ? [{ id: 'code' as const, label: 'コード' }] : []),
-  ];
+  const current = tab === 'code' && codeTab ? 'code' : 'change';
   if (!open) {
     return (
-      <aside className={s.rightFolded} aria-label="スタイルと属性（畳んでいます）">
-        <button type="button" className={s.foldBtn} onClick={() => st().setLayout({ rightOpen: true })} title="右のパネルを開く" aria-label="右のパネルを開く">
-          «
+      <aside className={s.rightFolded} aria-label="変える（畳んでいます）" data-zone="right">
+        <button type="button" className={s.unfold} onClick={() => st().setLayout({ rightOpen: true })} title="右のパネルを開く：選んだものを変えるパネルを、もう一度出します">
+          <span aria-hidden>«</span>
+          <b>変える</b>
         </button>
-        {tabs.map((t) => (
-          <button key={t.id} type="button" className={s.foldTab} onClick={() => st().showRight(t.id)} title={`${t.sub ? `${t.label}（${t.sub}）` : t.label}を開く`}>
-            {t.label}
+        {codeTab && (
+          <button type="button" className={s.unfold} onClick={() => st().showRight('code')} title="コードを開く：右のパネルにコードを出します">
+            <Icon path={ICONS.code} size={14} />
+            <b>コード</b>
           </button>
-        ))}
+        )}
       </aside>
     );
   }
   return (
-    <aside className={s.right} style={current === 'code' ? { width: lay.width } : undefined} aria-label="スタイルと属性">
-      <div className={s.tabs} role="tablist">
-        {tabs.map((t) => (
-          <button key={t.id} type="button" role="tab" className={s.tab} aria-selected={current === t.id} onClick={() => st().showRight(t.id)} title={t.tip} aria-label={t.sub ? `${t.label}（${t.sub}）` : undefined}>
-            {t.label}
-            {t.sub && <small className={s.tabSub}>{t.sub}</small>}
-          </button>
-        ))}
-        <button type="button" className={`${s.iconBtn} ${s.foldInline}`} onClick={() => st().setLayout({ rightOpen: false })} title="右のパネルを畳んで、キャンバスを広くする" aria-label="右のパネルを畳む">
-          »
+    <aside className={s.right} style={current === 'code' ? { width: lay.width } : undefined} aria-label="選んだものを変える" data-zone="right">
+      <div className={s.rightHead}>
+        {codeTab ? (
+          <span className={s.rightSwitch} role="tablist" aria-label="右のパネルに出すもの">
+            <button type="button" role="tab" aria-selected={current === 'change'} onClick={() => st().showRight('style')} title="変える：選んだものの文字・色・余白などを変えます">
+              変える
+            </button>
+            <button type="button" role="tab" aria-selected={current === 'code'} onClick={() => st().showRight('code')} title="コード：画面が狭いので、コードはここに出しています（Ctrl + E で閉じる）">
+              <Icon path={ICONS.code} size={13} /> コード
+            </button>
+          </span>
+        ) : (
+          <b className={s.rightTitle}>変える</b>
+        )}
+        <button type="button" className={s.fold} onClick={() => st().setLayout({ rightOpen: false })} title="右のパネルを畳む：キャンバスを広くします。右の端の「« 変える」で、もう一度開けます">
+          畳む »
         </button>
       </div>
-      {current !== 'code' && <div className={s.rightBody}>{current === 'style' && selected ? <StyleTrace /> : <AttrPanel />}</div>}
+      {current === 'change' && (
+        <div className={s.rightBody}>
+          <ChangePanel />
+        </div>
+      )}
       {/* コードは隠しても閉じない（入力の途中・カーソル位置を残す） */}
       {codeTab && (
         <div className={s.rightCode} style={current === 'code' ? undefined : { display: 'none' }}>
@@ -385,7 +433,7 @@ function useBodyWidth() {
 function useOpenNotice() {
   useEffect(() => {
     const n = takeOpenNotice();
-    if (n) toast(n, { label: '素材トレイで見る', run: () => useStudio.getState().setLayout({ trayOpen: true }) });
+    if (n) toast(n, { label: `${TERM.tray}で見る`, run: () => useStudio.getState().setLayout({ trayOpen: true }) });
   }, []);
 }
 
@@ -401,25 +449,34 @@ export function Editor() {
   useUnsavedGuard();
   useOpenNotice();
   return (
-    <div className={s.studio}>
+    <div className={s.studio} data-tips>
       <TopBar />
-      <EditToolbar />
       <div className={s.body}>
-        <nav className={s.rail} aria-label="パネル">
+        <nav className={s.rail} aria-label="足す・開く" data-zone={leftPanel ? undefined : 'left'}>
           {RAIL.map((r) => (
-            <button key={r.id} type="button" className={s.railBtn} aria-pressed={leftPanel === r.id} onClick={() => st().setLayout({ leftPanel: leftPanel === r.id ? null : r.id })} title={r.label}>
+            <button key={r.id} type="button" className={s.railBtn} aria-pressed={leftPanel === r.id} onClick={() => st().setLayout({ leftPanel: leftPanel === r.id ? null : r.id })} title={RAIL_WORD[r.id].tip}>
               <Icon path={r.icon} size={18} />
-              {r.label}
+              {RAIL_WORD[r.id].label}
             </button>
           ))}
+          <hr className={s.railLine} />
+          {/* 画像置き場とコードは、左のパネルではなく、キャンバスの下・横に開く（左のパネルの選択と見分けられる印にする） */}
+          <button type="button" className={`${s.railBtn} ${s.railOpen}`} aria-pressed={trayOpen} onClick={() => st().setLayout({ trayOpen: !trayOpen })} title={RAIL_WORD.tray.tip}>
+            <Icon path={ICONS.image} size={18} />
+            {RAIL_WORD.tray.label}
+          </button>
+          <button type="button" className={`${s.railBtn} ${s.railOpen}`} aria-pressed={codeOpen} onClick={() => toggleCode(true)} title={RAIL_WORD.code.tip}>
+            <Icon path={ICONS.code} size={18} />
+            {RAIL_WORD.code.label}
+          </button>
           <div className={s.railSpacer} />
-          <button type="button" className={s.railBtn} onClick={() => void leaveEditor()} title="ホームへ（設定もホームにあります）">
+          <button type="button" className={s.railBtn} onClick={() => void leaveEditor()} title={TOP.home.tip}>
             <Icon path={ICONS.home} size={18} />
-            ホーム
+            {TOP.home.label}
           </button>
         </nav>
         {leftPanel && <LeftPanelView panel={leftPanel} />}
-        <main className={s.center}>
+        <main className={s.center} data-zone="center">
           <div className={s.canvasCol} data-canvas-col>
             <StudioCanvas />
             {trayOpen && <AssetTray />}

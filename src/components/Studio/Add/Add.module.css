@@ -1,0 +1,100 @@
+/* 左のパネル「部品を足す」（UX-03 B案） */
+.groupHead {
+  padding: 14px 4px 7px;
+  line-height: 1.4;
+}
+.groupHead b {
+  font-size: 13.5px;
+}
+.groupHead small {
+  margin-left: 8px;
+  font-size: 12px;
+  color: var(--s-text2);
+}
+.tiles {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 7px;
+  padding: 0 4px;
+}
+.tile {
+  display: grid;
+  align-content: start;
+  justify-items: start;
+  gap: 1px;
+  padding: 6px 8px 8px;
+  border: 1px solid var(--s-line);
+  border-radius: 10px;
+  background: #fff;
+  text-align: left;
+  cursor: grab;
+  touch-action: none;
+  line-height: 1.4;
+  color: var(--s-text);
+  min-width: 0;
+}
+.tile svg {
+  width: 100%;
+  height: 46px;
+  margin-bottom: 4px;
+  border-radius: 6px;
+  background: var(--s-bg);
+  color: #5b52d6;
+}
+.tile b {
+  font-size: 13px;
+}
+.tile small {
+  font-size: 11.5px;
+  color: var(--s-text2);
+}
+.tile:hover {
+  border-color: var(--s-accent);
+}
+.tile[aria-pressed='true'] {
+  border-color: var(--s-accent);
+  box-shadow: 0 0 0 1px var(--s-accent);
+  background: var(--s-accent-bg);
+}
+.tile:focus-visible {
+  outline: 2px solid var(--s-accent);
+  outline-offset: 1px;
+}
+.lead {
+  padding: 14px 4px 0;
+  font-size: 12px;
+  line-height: 1.65;
+  color: var(--s-text2);
+}
+
+/* 置く場所の案内（キャンバスの上） */
+.placeHint {
+  position: absolute;
+  z-index: 6;
+  left: 50%;
+  top: 48px;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding: 7px 8px 7px 16px;
+  border-radius: 999px;
+  background: var(--s-accent);
+  color: #fff;
+  font-size: 13.5px;
+  white-space: nowrap;
+  box-shadow: 0 6px 18px rgba(67, 56, 202, 0.35);
+}
+.placeHint button {
+  margin-left: 12px;
+  border: 0;
+  border-radius: 999px;
+  padding: 3px 12px;
+  background: #fff;
+  color: var(--s-accent);
+  cursor: pointer;
+}
+.placeHint button:focus-visible {
+  outline: 2px solid #ffc861;
+  outline-offset: 1px;
+}

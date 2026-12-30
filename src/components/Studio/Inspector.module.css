@@ -608,3 +608,14 @@
   padding: 0 2px;
   white-space: nowrap;
 }
+
+/* 右のパネル「変える」の中に、合う設定だけを出すとき（UX-03） */
+.bare {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.bare > .section {
+  border-top: 0;
+  padding-top: 0;
+}

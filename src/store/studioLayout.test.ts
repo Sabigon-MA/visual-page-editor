@@ -1,12 +1,19 @@
 import { describe, expect, it } from 'vitest';
-import { codeLayout, MIN_CANVAS } from './studio';
+import { codeLayout, MIN_CANVAS, PANEL } from './studio';
 
 // キャンバスの幅（画面の幅から、帯・パネル・すき間・コードを引いた残り）
 function canvasWidth(body: number, left: boolean, right: boolean, l: ReturnType<typeof codeLayout>): number {
-  const side = 16 + 58 + 8 + (left ? 248 + 8 : 0);
-  if (l.mode === 'tab') return body - side - 8 - l.width;
-  return body - side - 8 - l.width - 8 - (right ? 288 : 36);
+  const side = PANEL.pad + PANEL.rail + PANEL.gap + (left ? PANEL.left + PANEL.gap : 0);
+  if (l.mode === 'tab') return body - side - PANEL.gap - l.width;
+  return body - side - PANEL.gap - l.width - PANEL.gap - (right ? PANEL.right : PANEL.folded);
 }
+
+describe('パネルの幅（UX-03）', () => {
+  it('1366px で左右のパネルを開いても、キャンバスに 732px 以上残る（コードを閉じているとき）', () => {
+    const canvas = 1366 - PANEL.pad - PANEL.rail - PANEL.gap - PANEL.left - PANEL.gap - PANEL.gap - PANEL.right;
+    expect(canvas).toBeGreaterThanOrEqual(732);
+  });
+});
 
 describe('画面の広さに合わせたコードの置き方', () => {
   it('1280px で左のパネル・コード右固定・Style Trace を同時に出しても、キャンバスが狭くなりすぎない', () => {

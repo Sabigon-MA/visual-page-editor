@@ -20,6 +20,8 @@ import { toast } from '../common/Toast';
 import { useFrame } from './bridge';
 import { computeFocus, type FocusResult } from './codeFocus';
 import css from './Canvas.module.css';
+import { PlaceHint } from './Add/PlaceHint';
+import { friendly } from './words';
 import { freeMouseDown } from './Free/freeGestures';
 import { areaPathOf, boxIn, dropFresh, innerOf, insertFreeSection, insertImageAt, isAreaEl, isFreeEl, isFreshText, isWrapperEl, overflowOf, setAreaHeight, useFree } from './Free/freeOps';
 import { gridSettle } from './Free/gridOps';
@@ -160,9 +162,10 @@ let composing = false;
 export const isComposing = () => composing;
 
 // 「要素追加」からのドラッグ（パネルからキャンバスへ）
-let externalDrag: ((sn: Snippet, e: PointerEvent) => void) | null = null;
-export function startSnippetDrag(sn: Snippet, e: PointerEvent) {
-  externalDrag?.(sn, e);
+let externalDrag: ((sn: Snippet, e: PointerEvent, onTap?: () => void) => void) | null = null;
+// onTap：動かさずに押したときの動き（なければ、選んでいるものの後ろに足す）
+export function startSnippetDrag(sn: Snippet, e: PointerEvent, onTap?: () => void) {
+  externalDrag?.(sn, e, onTap);
 }
 
 export function StudioCanvas() {
@@ -189,6 +192,7 @@ export function StudioCanvas() {
   const [fileDrop, setFileDrop] = useState<FileDrop | null>(null);
   const cropping = useStudio((s) => s.cropping);
   const [tick, setTick] = useState(0); // 表示が変わったら枠を測り直す
+  const [fine, setFine] = useState(false); // 幅を数字で決める操作を出しているか
   const shown = useRef<{ structure: string; page: string } | null>(null);
   const files = useMemo(() => (project ? renderFiles({ ...useStudio.getState(), project, errors, good }) : {}), [project, errors, good]);
   const assetUrl = useMemo(() => assetUrlFor(project?.assets ?? {}, editScope(project?.id ?? '')), [project?.assets, project?.id]);
@@ -488,7 +492,7 @@ export function StudioCanvas() {
 
   // パネルからのドラッグ
   useEffect(() => {
-    externalDrag = (sn, e) => {
+    externalDrag = (sn, e, onTap) => {
       const f = frameRef.current;
       const d = f?.contentDocument;
       if (!f || !d) return;
@@ -528,7 +532,7 @@ export function StudioCanvas() {
         setDrop(null);
         const fa = freeTarget;
         if (moved && fa) return insertFreeSnippet(sn, fa.area, fa.at);
-        if (!moved) insertSnippetAuto(sn);
+        if (!moved) (onTap ?? (() => insertSnippetAuto(sn)))();
         else if (last) {
           const doc = pageDoc(useStudio.getState());
           const parent = doc?.byPath.get(last.parent);
@@ -630,9 +634,11 @@ export function StudioCanvas() {
     return () => cancelAnimationFrame(id);
   }, [cropping, cropActive, cropRatio, viewWidth, zoom, docH]);
 
+  // 選んだものの札：ふだんは見て分かる名前（大見出し・ボタン・画像）。コードを開いているときは、h1.title のような名前と文字の大きさ
   const label = (el: Element) => {
     const path = el.getAttribute('data-pe')!;
     const n = doc?.byPath.get(path);
+    if (!codeOpen) return n ? friendly(n) : el.tagName.toLowerCase();
     const fs = el.ownerDocument.defaultView?.getComputedStyle(el).fontSize;
     return `${n ? nodeName(n) : el.tagName.toLowerCase()}${n?.hasText && fs ? ` ${Math.round(parseFloat(fs))}px` : ''}`;
   };
@@ -650,32 +656,38 @@ export function StudioCanvas() {
     <div className={css.wrap}>
       {/* キャンバスの上の帯：表示の操作（ページ・端末・表示幅・倍率）。UX-02.3-02 で 2 段目から移した */}
       <div className={css.head}>
-        <select className={css.pageSelect} value={page} onChange={(e) => useStudio.getState().setPage(e.target.value)} aria-label="編集するページ">
+        <select className={css.pageSelect} value={page} onChange={(e) => useStudio.getState().setPage(e.target.value)} aria-label="編集するページ" title={`編集するページ：${project ? pageLabel(project, page) : ''}（${page}）。ページを切り替えます`}>
           {project &&
             pageList(project).map((p) => (
               <option key={p} value={p}>
-                {pageLabel(project, p)}（{p}）
+                {pageLabel(project, p)}
               </option>
             ))}
         </select>
         <span className={css.headSep} />
+        <span className={css.unit}>見る画面</span>
         {(['pc', 'tablet', 'sp'] as Device[]).map((d) => (
-          <button key={d} type="button" className={css.chip} aria-pressed={device === d} onClick={() => setW(DEVICE_WIDTH[d])} title={`${DEVICE_LABEL[d]}の幅で表示・編集する`}>
+          <button key={d} type="button" className={css.chip} aria-pressed={device === d} onClick={() => setW(DEVICE_WIDTH[d])} title={`${DEVICE_LABEL[d]}：${DEVICE_LABEL[d]}での見え方にします。${d === 'pc' ? 'ここで変えた見た目は、すべての画面に効きます' : 'ここで見た目を変えると、この画面の大きさにだけ効きます'}`}>
             <Icon path={d === 'pc' ? ICONS.desktop : d === 'tablet' ? ICONS.tablet : ICONS.mobile} size={14} />
             {DEVICE_LABEL[d]}
           </button>
         ))}
-        <span className={css.unit} style={{ marginLeft: 6 }}>
-          表示幅
-        </span>
-        <input type="range" className={css.range} min={320} max={1920} value={viewWidth} onChange={(e) => setW(Number(e.target.value))} aria-label="表示の幅" />
-        <input type="number" className={css.num} min={320} max={1920} value={viewWidth} onChange={(e) => setW(Number(e.target.value))} aria-label="表示の幅（px）" />
-        <span className={css.unit}>px</span>
-        {errors[page] && <span className={css.warn}>コードにエラーがあるため、最後に正しかった表示のままです</span>}
-        <span className={css.zoom} title="倍率は、表示幅と画面の広さに合わせて自動で決まります">
-          {Math.round(zoom * 100)}%
+        <button type="button" className={css.chip} aria-expanded={fine} onClick={() => setFine(!fine)} title="幅を数字で決める：PC・タブレット・スマホ以外の幅でも、見え方を確かめられます">
+          幅 {viewWidth}px {fine ? '▴' : '▾'}
+        </button>
+        {fine && (
+          <>
+            <input type="range" className={css.range} min={320} max={1920} value={viewWidth} onChange={(e) => setW(Number(e.target.value))} aria-label="表示の幅" />
+            <input type="number" className={css.num} min={320} max={1920} value={viewWidth} onChange={(e) => setW(Number(e.target.value))} aria-label="表示の幅（px）" />
+            <span className={css.unit}>px</span>
+          </>
+        )}
+        {errors[page] && <span className={css.warn} title="コードの誤り：コードに直す所があるため、最後に正しかった表示のままです。下の帯から、その行を開けます">コードに直す所があります</span>}
+        <span className={css.zoom} title="縮小表示：画面に入るように、自動で縮めて見せています。サイトの大きさは変わりません">
+          縮小表示 {Math.round(zoom * 100)}%
         </span>
       </div>
+      <PlaceHint />
       <div className={css.scroll} ref={scrollRef} onScroll={() => setTick((t) => t + 1)}>
         <div ref={stageRef} className={css.stage} style={{ width: viewWidth * zoom, height: docH * zoom }}>
           <iframe ref={frameRef} className={css.frame} title="キャンバス" style={{ width: viewWidth, transform: `scale(${zoom})` }} />
