@@ -34,7 +34,20 @@ export function toast(message: string, action?: ToastAction) {
   useToast.getState().show(message, action);
 }
 
-export function Toast() {
+// 知らせの種類（UX-03）：できたこと（✓）・注意（!）・案内（i）。
+// 注意や案内に、成功と同じ緑のチェックを付けない。最初の文で、何が起きたかを見分ける
+const WARN = /ません|なかった|ないため|読めない|使えない|中止|やめ|失敗|エラー|壊れ|足りない|見つからない|ため、/;
+export type ToastKind = 'ok' | 'warn' | 'info';
+export function toastKind(message: string): ToastKind {
+  if (/ことがあります|⚠/.test(message)) return 'warn';
+  const first = message.split('。')[0].replace(/（[^）]*）/g, '').trim();
+  if (WARN.test(first)) return 'warn';
+  return /ました$/.test(first) ? 'ok' : 'info';
+}
+const MARK: Record<ToastKind, string> = { ok: '✓', warn: '!', info: 'i' };
+
+// kinds：知らせの種類で印を変える（新しい編集基盤。以前のエディターはこれまでどおり ✓）
+export function Toast({ kinds = false }: { kinds?: boolean } = {}) {
   const t = useToast((s) => s.toast);
   const hide = useToast((s) => s.hide);
   useEffect(() => {
@@ -46,7 +59,13 @@ export function Toast() {
   if (!t) return null;
   return (
     <div key={t.id} className={styles.toast} role="status" aria-live="polite">
-      <span className={styles.check} aria-hidden>✓</span>
+      {kinds ? (
+        <span className={styles.mark} data-kind={toastKind(t.message)} aria-hidden>
+          {MARK[toastKind(t.message)]}
+        </span>
+      ) : (
+        <span className={styles.check} aria-hidden>✓</span>
+      )}
       <span className={styles.message}>{t.message}</span>
       {t.action && (
         <button

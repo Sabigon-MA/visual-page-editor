@@ -114,7 +114,7 @@ export default function StudioRoot() {
       <div className={s.dialogTone}>
         <ConfirmDialog />
       </div>
-      <Toast />
+      <Toast kinds />
       {screen !== 'home' && <TipLayer />}
     </>
   );
