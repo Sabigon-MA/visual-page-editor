@@ -20,8 +20,8 @@ export async function saveNow(): Promise<boolean> {
   const s = st();
   if (!s.project) return true;
   const ok = await projectSaves.flush(s.saveSession);
-  if (ok) toast('ブラウザの中に保存しました');
-  else toast(`${st().saveError?.message ?? '保存できませんでした'}。入力した内容はこの画面に残っています`);
+  if (ok) toast.ok('ブラウザの中に保存しました');
+  else toast.warn(`${st().saveError?.message ?? '保存できませんでした'}。入力した内容はこの画面に残っています`);
   return ok;
 }
 
@@ -105,13 +105,13 @@ async function guardWork(purpose: LeavePurpose, accepted: Set<FlowDraft>): Promi
     for (let round = 0; ; round++) {
       // 確かめているあいだに、ほかの操作で制作物が閉じた・切り替わった：何もせずにやめる
       if (st().project?.id !== projectId || st().saveSession !== session) {
-        toast(`編集中の制作物が変わったため、${w.stay}`);
+        toast.warn(`編集中の制作物が変わったため、${w.stay}`);
         return false;
       }
       // 案の切り替え・復元などの途中は、終わるまで進まない
       const busy = busyReason();
       if (busy) {
-        toast(round ? `${w.stay}。${busy}` : busy);
+        toast.info(round ? `${w.stay}。${busy}` : busy);
         return false;
       }
       // Page Flow の href の下書き（まだ HTML に書き込んでいない入力）は保存されないので、先に聞く。待っているあいだに増えたものも聞く
@@ -130,11 +130,11 @@ async function guardWork(purpose: LeavePurpose, accepted: Set<FlowDraft>): Promi
         continue;
       }
       if (saved && (discard || !projectSaves.dirty(session))) {
-        if (retried && !discard) toast('保存しました');
+        if (retried && !discard) toast.ok('保存しました');
         return true;
       }
       if (saved && ++resaves > 20) {
-        toast(`編集が続いているため、${w.stay}。少し待ってから、もう一度お試しください`);
+        toast.warn(`編集が続いているため、${w.stay}。少し待ってから、もう一度お試しください`);
         return false;
       }
       // 最新の変更まで保存する（保存中なら、それが終わるのを待つ）。終わったら、状態をもう一度確かめる
@@ -242,7 +242,7 @@ export async function reopenLatest(): Promise<boolean> {
     let seen = await read();
     for (;;) {
       if (seen === null) {
-        toast('保存されている内容を読めませんでした。この画面の編集はそのまま残っています。少し待ってから、もう一度お試しください');
+        toast.warn('保存されている内容を読めませんでした。この画面の編集はそのまま残っています。少し待ってから、もう一度お試しください');
         return false;
       }
       if (!same()) return false;
@@ -285,12 +285,12 @@ export async function reopenLatest(): Promise<boolean> {
       const latest = await read();
       if (!same()) return false;
       if (latest === null) {
-        toast('保存されている内容を読めませんでした。この画面の編集はそのまま残っています。少し待ってから、もう一度お試しください');
+        toast.warn('保存されている内容を読めませんでした。この画面の編集はそのまま残っています。少し待ってから、もう一度お試しください');
         return false;
       }
       if (exists !== (latest !== false)) {
         // 確かめているあいだに削除された（または状態が変わった）：古い内容は開かず、改めて聞く
-        toast(latest === false ? '確かめているあいだに、ほかの画面でこの制作物が削除されました。この画面の編集はそのまま残っています' : '確かめているあいだに、保存されている内容が変わりました。もう一度確かめてください');
+        toast.warn(latest === false ? '確かめているあいだに、ほかの画面でこの制作物が削除されました。この画面の編集はそのまま残っています' : '確かめているあいだに、保存されている内容が変わりました。もう一度確かめてください');
         seen = latest;
         continue;
       }
@@ -302,7 +302,7 @@ export async function reopenLatest(): Promise<boolean> {
         // 同じ制作物を開き直したので、History の表示（古い案の記録）も読み直す
         resetHistoryView();
         void useHistoryView.getState().load(projectId);
-        toast('最新の内容を開き直しました');
+        toast.ok('最新の内容を開き直しました');
       }
       return true;
     }

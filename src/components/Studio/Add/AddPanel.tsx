@@ -71,9 +71,9 @@ function tapPart(id: string, sn: Snippet | undefined, byKey = false) {
       useStudio.getState().select([]); // 置く場所を選ぶ間は、前に選んでいたものの設定を右に残さない
       return free.set({ tool: tl });
     }
-    if (!sn) return toast(phone ? GUIDE.phoneFree : GUIDE.noFree);
+    if (!sn) return toast.info(phone ? GUIDE.phoneFree : GUIDE.noFree);
     insertSnippetAuto(sn);
-    return toast(phone ? `${GUIDE.phoneFree}（今は、選んでいるものの後ろに足しました）` : `${GUIDE.noFreeShort}。好きな場所に置くときは、左の「${TERM.add}」の「${TERM.free}」でセクションを足してください`);
+    return toast.info(phone ? `${GUIDE.phoneFree}（今は、選んでいるものの後ろに足しました）` : `${GUIDE.noFreeShort}。好きな場所に置くときは、左の「${TERM.add}」の「${TERM.free}」でセクションを足してください`);
   }
   if (sn) insertSnippetAuto(sn);
 }

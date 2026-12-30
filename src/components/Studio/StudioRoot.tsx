@@ -34,8 +34,8 @@ function useHistoryNotice() {
     if (!note) return;
     const ws = useStudio.getState().workspace;
     const verb = note.dir === 'undo' ? '元に戻しました' : 'やり直しました';
-    if (note.ws && note.ws !== ws) toast(`${note.ws === 'map' ? '「サイト全体」' : '「ページを作る」'}で行った「${note.label ?? '変更'}」を${verb}`);
-    else if (ws === 'map') toast(`${verb}：${note.label ?? '変更'}`);
+    if (note.ws && note.ws !== ws) toast.ok(`${note.ws === 'map' ? '「サイト全体」' : '「ページを作る」'}で行った「${note.label ?? '変更'}」を${verb}`);
+    else if (ws === 'map') toast.ok(`${verb}：${note.label ?? '変更'}`);
     if (note.dir === 'undo' && note.view) useMapView.getState().patch({ view: note.view });
   }, [note]);
 }
@@ -65,7 +65,7 @@ export default function StudioRoot() {
     void requestPersist().then((r) => {
       if (r === 'denied' && !persistNoted) {
         persistNoted = true;
-        toast(`このブラウザは、容量が足りないときに保存した制作物を消すことがあります。大切な制作物は、制作物の名前のメニューの「${TERM.backupZip}を保存」で手元に残してください`);
+        toast.warn(`このブラウザは、容量が足りないときに保存した制作物を消すことがあります。大切な制作物は、制作物の名前のメニューの「${TERM.backupZip}を保存」で手元に残してください`);
       }
     });
   }, [projectId]);

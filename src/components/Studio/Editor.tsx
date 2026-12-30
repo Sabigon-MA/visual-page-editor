@@ -433,7 +433,7 @@ function useBodyWidth() {
 function useOpenNotice() {
   useEffect(() => {
     const n = takeOpenNotice();
-    if (n) toast(n, { label: `${TERM.tray}で見る`, run: () => useStudio.getState().setLayout({ trayOpen: true }) });
+    if (n) toast.warn(n, { label: `${TERM.tray}で見る`, run: () => useStudio.getState().setLayout({ trayOpen: true }) });
   }, []);
 }
 

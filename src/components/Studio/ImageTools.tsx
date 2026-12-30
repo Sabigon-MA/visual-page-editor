@@ -81,7 +81,7 @@ export function startCrop(path: string) {
   const el = elOf(path);
   if (!el || el.tagName !== 'IMG') return;
   if (!el.naturalWidth) {
-    toast('画像を読み込めていないため、切り抜けません');
+    toast.warn('画像を読み込めていないため、切り抜けません');
     return;
   }
   const cs = el.ownerDocument.defaultView!.getComputedStyle(el);
@@ -149,7 +149,7 @@ function switchDevice(d: Device) {
   if (had) commitCrop();
   else restore();
   useStudio.getState().set({ cropping: path });
-  if (had) toast(`${DEVICE_LABEL[from]}の調整を確定して、${DEVICE_LABEL[d]}に切り替えました`);
+  if (had) toast.ok(`${DEVICE_LABEL[from]}の調整を確定して、${DEVICE_LABEL[d]}に切り替えました`);
   useStudio.getState().setLayout({ viewWidth: DEVICE_WIDTH[d] });
   restartCrop(path, 0);
 }
@@ -162,7 +162,7 @@ function restartCrop(path: string, tries: number) {
     if (el && el.complete && el.naturalWidth) return startCrop(path);
     if (tries < 40) return restartCrop(path, tries + 1);
     useStudio.getState().set({ cropping: null });
-    toast('画像を読み込めなかったため、切り抜きを終えました');
+    toast.warn('画像を読み込めなかったため、切り抜きを終えました');
   }));
 }
 

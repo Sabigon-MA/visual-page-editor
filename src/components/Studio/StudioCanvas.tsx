@@ -83,7 +83,7 @@ async function dropImages(t: FileDrop, files: ImageSource) {
     const parent = pageDoc(useStudio.getState())?.byPath.get(t.drop.parent);
     if (parent) await insertImages({ parent, index: t.drop.index }, files);
   } else if (t.kind === 'replace') {
-    if (typeof files !== 'string' && files.length > 1) toast('置き換えには1枚目の画像を使いました');
+    if (typeof files !== 'string' && files.length > 1) toast.info('置き換えには1枚目の画像を使いました');
     await replaceImage(t.path, one);
   } else {
     await setBackground(t.path, one);
@@ -342,7 +342,7 @@ export function StudioCanvas() {
       const t = fileTargetAt(d, e.clientX, e.clientY, e.shiftKey);
       setFileDrop(null);
       const files = imageFilesOf(e.dataTransfer);
-      if (!files.length) return toast('画像のファイルではないため、追加しませんでした（PNG・JPEG・GIF・WebP・SVG・AVIF が使えます）');
+      if (!files.length) return toast.warn('画像のファイルではないため、追加しませんでした（PNG・JPEG・GIF・WebP・SVG・AVIF が使えます）');
       if (t) void dropImages(t, files);
     });
     d.addEventListener('paste', (e) => {
@@ -350,7 +350,7 @@ export function StudioCanvas() {
         // 文字の編集中は、画像は貼り付けない（文字だけ）
         if (imageFilesOf(e.clipboardData).length) {
           e.preventDefault();
-          toast('文字の編集中は画像を貼り付けられません。編集を終えてから貼り付けてください');
+          toast.warn('文字の編集中は画像を貼り付けられません。編集を終えてから貼り付けてください');
         }
         return;
       }

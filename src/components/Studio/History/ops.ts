@@ -39,7 +39,7 @@ export async function openSaveDialog() {
   if (!p) return;
   await hv().load(p.id);
   const why = savePointBlocked();
-  if (why) return void toast(why);
+  if (why) return void toast.warn(why);
   hv().set({ dialog: true });
 }
 
@@ -66,7 +66,7 @@ export async function savePoint(draft: PointDraft): Promise<string | null> {
       const added = head.points[head.points.length - 1];
       hv().set({ head, status: 'ready', sel: added.id });
     }
-    toast(expectRev === null ? `最初の記録「${draft.name}」を保存しました。この制作物の履歴が始まりました` : `記録「${draft.name}」を保存しました`);
+    toast.ok(expectRev === null ? `最初の記録「${draft.name}」を保存しました。この制作物の履歴が始まりました` : `記録「${draft.name}」を保存しました`);
     return null;
   } catch (e) {
     if (e instanceof HistoryError) {

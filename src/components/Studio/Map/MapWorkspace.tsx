@@ -654,7 +654,7 @@ export function MapWorkspace() {
   // 読めずに外した項目があれば、一度だけ知らせる（変更するまでは保存し直さない）
   const dropped = model.read.dropped;
   useEffect(() => {
-    if (dropped) toast(`読めない「サイト全体」の情報 ${dropped} 件を外して表示しています（「サイト全体」を変更したときに整理して保存します）`);
+    if (dropped) toast.warn(`読めない「サイト全体」の情報 ${dropped} 件を外して表示しています（「サイト全体」を変更したときに整理して保存します）`);
   }, [project.id, dropped]);
   return (
     <div className={s.studio}>

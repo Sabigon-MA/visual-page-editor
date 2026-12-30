@@ -12,13 +12,13 @@ vi.mock('../../store/docStorage', async (orig) => ({
 const toasts: string[] = [];
 // 通知のボタン（選び直す など）。あとで押せるように取っておく
 const actions: { label: string; run(): void }[] = [];
-vi.mock('../common/Toast', () => ({
-  toast: (m: string, a?: { label: string; run(): void }) => {
+vi.mock('../common/Toast', () => {
+  const say = (m: string, a?: { label: string; run(): void }) => {
     toasts.push(m);
     if (a) actions.push(a);
-  },
-  useToast: { getState: () => ({ hide: () => {}, checkAction: () => {} }) },
-}));
+  };
+  return { toast: Object.assign(say, { ok: say, warn: say, info: say }), useToast: { getState: () => ({ hide: () => {}, checkAction: () => {} }) } };
+});
 
 const { useStudio, docOf } = await import('../../store/studio');
 const { importImages, insertImages, replaceImage, setBackground } = await import('./imageOps');

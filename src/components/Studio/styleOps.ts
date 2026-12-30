@@ -83,7 +83,7 @@ function canWrite(files: string[]): boolean {
   for (const f of files) {
     const e = blockedBy(s, f);
     if (e) {
-      toast(`${f} にエラーがあるため書き換えられません。コードを直すと続けられます（ST-15）`);
+      toast.warn(`${f} にエラーがあるため書き換えられません。コードを直すと続けられます（ST-15）`);
       return false;
     }
   }

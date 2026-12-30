@@ -87,7 +87,7 @@ function DeleteForm({ head, kind, id }: { head: HistoryHead; kind: 'point' | 'pl
               type="button"
               className={`${s.btn} ${s.primary}`}
               disabled={busy || plan.archived || plan.id === head.mainPlanId || plan.id === head.editingPlanId}
-              onClick={() => void setPlanArchived(plan.id, true).then((e) => (e ? toast(e) : close()))}
+              onClick={() => void setPlanArchived(plan.id, true).then((e) => (e ? toast.warn(e) : close()))}
               title={plan.archived ? 'すでにしまってあります' : undefined}
             >
               しまう（おすすめ）
@@ -328,7 +328,7 @@ export function RepairDialog({ hash, name, onClose }: { hash: AssetHash; name: s
             setBusy(false);
             if (err) setError(err);
             else {
-              toast(`画像「${name}」のデータを直しました。使っている記録 ${pts.length} 件で、正しく表示されます`);
+              toast.ok(`画像「${name}」のデータを直しました。使っている記録 ${pts.length} 件で、正しく表示されます`);
               onClose(true);
             }
           }}

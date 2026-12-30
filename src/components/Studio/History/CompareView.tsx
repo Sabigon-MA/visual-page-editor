@@ -164,7 +164,7 @@ export function CompareView({ projectId, head }: { projectId: string; head: Hist
   );
   const step = useCallback(
     (d: 1 | -1) => {
-      if (!result?.changes.length) return toast('このページには変わった所がありません。ほかのページやファイルを選んでください');
+      if (!result?.changes.length) return toast.info('このページには変わった所がありません。ほかのページやファイルを選んでください');
       const i = result.changes.findIndex((c) => c.n === ch);
       const next = i < 0 ? (d > 0 ? 0 : result.changes.length - 1) : (i + d + result.changes.length) % result.changes.length;
       select(result.changes[next].n, 'step');
@@ -215,7 +215,7 @@ export function CompareView({ projectId, head }: { projectId: string; head: Hist
   const codeHeight = Math.round(Math.max(120, Math.min(maxCode, codeH ?? H * 0.36)));
   const swap = () => {
     hv().set({ cmp: { ...cmp, a: cmp.b, b: cmp.a } });
-    toast('A と B を入れ替えました');
+    toast.ok('A と B を入れ替えました');
   };
   const setRef = (side: 'a' | 'b', ref: string) => hv().set({ cmp: { ...cmp, [side]: ref } });
   const chosen = result?.changes.find((c) => c.n === ch) ?? null;
@@ -286,7 +286,7 @@ export function CompareView({ projectId, head }: { projectId: string; head: Hist
                       saveCompareMode(null);
                       decided.current = null;
                       setAutoMode(autoCompareMode(centerRef.current?.clientWidth ?? centerSize.w, DEVICE_WIDTH[device]));
-                      toast('並べ方の記憶を消しました。画面の幅に合わせて選びます');
+                      toast.ok('並べ方の記憶を消しました。画面の幅に合わせて選びます');
                     }}
                   >
                     自動に戻す
@@ -389,7 +389,7 @@ export function CompareView({ projectId, head }: { projectId: string; head: Hist
               if (hh?.changes.length) select(hh.changes[0], 'code', { file: f, hunk: i });
               else {
                 setHunk(i);
-                toast('この行の違いは、このページの見た目には出ません');
+                toast.info('この行の違いは、このページの見た目には出ません');
               }
             }} onStep={step} />
           </>

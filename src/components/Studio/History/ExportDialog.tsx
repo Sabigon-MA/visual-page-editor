@@ -46,7 +46,7 @@ function ExportForm({ head }: { head: HistoryHead }) {
     setBusy(true);
     hv().set({ exportOpen: false });
     const err = await exportPlan(sel);
-    if (err) toast(err);
+    if (err) toast.warn(err);
   };
   const archived = head.plans.length - plans.length;
   return (

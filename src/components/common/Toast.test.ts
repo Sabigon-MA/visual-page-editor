@@ -1,23 +1,43 @@
-import { describe, expect, it } from 'vitest';
-import { toastKind } from './Toast';
+import { beforeEach, describe, expect, it } from 'vitest';
+import { toast, useToast } from './Toast';
 
-// UX-03：注意や案内のお知らせに、成功と同じ緑のチェックを付けない
-describe('toastKind', () => {
-  it('できたことは ok', () => {
-    for (const m of ['ブラウザの中に保存しました', '選んだものをコピーしました', '重ならない場所へずらしました', 'index.html に変えました（リンクも書き換えました）', '「春の案」をメインの案にしました。編集中の案は変わっていません。', 'スマホでは、重なっていたものを縦に並べました（PC とタブレットの配置はそのままです）', '記録「初稿」に戻しました。戻す前の状態は記録「初稿に戻す前」に残しています。']) expect(toastKind(m), m).toBe('ok');
+// UX-03 仕上げ：お知らせの種類（できた・注意・案内）は、出す側で決める（文の言葉では見分けない）
+describe('お知らせの種類', () => {
+  const shown = () => useToast.getState().toast;
+  beforeEach(() => useToast.getState().hide());
+
+  it('toast.ok・toast.warn・toast.info で、種類が決まる（文の言葉に関係なく）', () => {
+    toast.ok('index.html に変えました（リンクも書き換えました）');
+    expect(shown()?.kind).toBe('ok');
+    toast.warn('保存できませんでした');
+    expect(shown()?.kind).toBe('warn');
+    // 「ません」で終わる文でも、出す側が案内とすれば案内
+    toast.info('このページには変わった所がありません');
+    expect(shown()?.kind).toBe('info');
   });
-  it('止まった・できない・注意は warn', () => {
-    for (const m of [
-      'このブラウザは、容量が足りないときに保存した制作物を消すことがあります。大切な制作物は、バックアップを保存してください',
-      '移動を中止しました。配置の CSS に、手で書いたルールがあります',
-      '保存できませんでした。入力した内容はこの画面に残っています',
-      '画像を読み込めなかったため、切り抜きを終えました',
-      '読み込んでいる間にページが変わったため、画像はページに置かず画像置き場に入れました',
-      '「photo.jpg」は 12.0MB あります。表示が遅くなることがあります',
-      '最後のページは削除できません',
-    ]) expect(toastKind(m), m).toBe('warn');
+
+  it('ボタン（元に戻す など）も一緒に出せる', () => {
+    const action = { label: '元に戻す', run: () => {} };
+    toast.ok('選んだものを削除しました', action);
+    expect(shown()?.message).toBe('選んだものを削除しました');
+    expect(shown()?.action).toBe(action);
   });
-  it('案内は info', () => {
-    for (const m of ['スマホの幅では、セクションの高さは中身に合わせて自動で決まります', 'href が空です。行き先を外すときは「つなぎ先を外す」を使います', '等間隔にするには、3 つ以上選んでください']) expect(toastKind(m), m).toBe('info');
+
+  it('種類を付けない toast(...)（以前のエディター）は、種類を持たない', () => {
+    toast('保存しました');
+    expect(shown()?.kind).toBeUndefined();
+  });
+
+  it('新しい編集基盤のお知らせは、すべて種類を付けて出している', () => {
+    const files = import.meta.glob('../Studio/**/*.{ts,tsx}', { query: '?raw', import: 'default', eager: true }) as Record<string, string>;
+    const bare: string[] = [];
+    for (const [file, src] of Object.entries(files)) {
+      if (file.endsWith('.test.ts')) continue;
+      src.split('\n').forEach((line, i) => {
+        if (/(^|[^\w.])toast\(/.test(line)) bare.push(`${file}:${i + 1}`);
+      });
+    }
+    expect(Object.keys(files).length).toBeGreaterThan(50);
+    expect(bare).toEqual([]);
   });
 });

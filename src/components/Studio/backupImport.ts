@@ -83,11 +83,11 @@ export async function openBackup(file?: File | null): Promise<boolean> {
     // 保存を待っているあいだに、ほかの制作物を開いていたら、その編集画面は切り替えない（作った制作物はホームの一覧に残る）
     const s = useStudio.getState();
     if (s.project || s.screen !== 'home') {
-      toast(`バックアップから新しい制作物「${p.name}」を作りました。編集中の画面はそのままです。ホームの一覧から開けます`);
+      toast.ok(`バックアップから新しい制作物「${p.name}」を作りました。編集中の画面はそのままです。ホームの一覧から開けます`);
       return false;
     }
     s.openProject(p);
-    toast(r.content.missing.length || r.content.broken.length ? `バックアップから開きました。見つからない・壊れた画像が ${r.content.missing.length + r.content.broken.length} 件あります` : 'バックアップから、新しい制作物として開きました');
+    toast[r.content.missing.length || r.content.broken.length ? 'warn' : 'ok'](r.content.missing.length || r.content.broken.length ? `バックアップから開きました。見つからない・壊れた画像が ${r.content.missing.length + r.content.broken.length} 件あります` : 'バックアップから、新しい制作物として開きました');
     return true;
   } finally {
     busy = false;

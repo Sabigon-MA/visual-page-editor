@@ -56,7 +56,7 @@ export interface TbProps {
 }
 
 // 使えないときも隠さず、押せる形のまま灰色にする（UX-03）。マウスを乗せる・キーで選ぶと理由が出て、押すと理由を知らせる
-const offClick = (label: string, off: string) => toast(`「${label}」：${off}`);
+const offClick = (label: string, off: string) => toast.info(`「${label}」：${off}`);
 
 // アイコンの下に名前のボタン。押してもフォーカスを取らない（文字の選択・編集を保つ）
 export function TbBtn({ icon, label, onClick, off, pressed, title, iconOnly, primary, danger, id }: TbProps) {

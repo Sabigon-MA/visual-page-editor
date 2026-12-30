@@ -362,7 +362,7 @@ function GroupDetail({ model, k }: { model: MapModel; k: string }) {
       {inside.length > 0 && (
         <div className={m.notice}>
           ⚠ グループの枠に、グループに入っていないカードが {inside.length} 枚入って見えます（{inside.slice(0, 3).map((x) => (x.startsWith('m:') ? 'メモ' : model.byKey.get(x)?.name ?? x)).join('、')}{inside.length > 3 ? ' など' : ''}）。
-          <button type="button" className={s.btn} disabled={model.readOnly} onClick={() => commitMap(model, (mp) => packGroup(mp, g.members).map, `グループ「${g.name}」のカードを詰めて並べ直す`) && toast('グループのカードを詰めて並べ直しました', undoAction())} title="グループのカードだけを、ほかのカードと重ならない場所に詰めて並べます（1 回で元に戻せます）">
+          <button type="button" className={s.btn} disabled={model.readOnly} onClick={() => commitMap(model, (mp) => packGroup(mp, g.members).map, `グループ「${g.name}」のカードを詰めて並べ直す`) && toast.ok('グループのカードを詰めて並べ直しました', undoAction())} title="グループのカードだけを、ほかのカードと重ならない場所に詰めて並べます（1 回で元に戻せます）">
             詰めて並べ直す
           </button>
         </div>

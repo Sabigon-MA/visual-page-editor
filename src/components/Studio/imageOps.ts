@@ -52,8 +52,8 @@ export const samePage = (t: EditTicket) => sameSession(t) && st().page === t.pag
 function notPlaced(t: EditTicket, paths: string[], imported: boolean) {
   if (!sameSession(t)) return;
   const what = st().page !== t.page ? '表示するページが変わった' : 'ページの中身が変わった';
-  if (!imported) return void toast(`${what}ため、画像を置くのをやめました。もう一度置いてください`);
-  toast(`読み込んでいる間に${what}ため、画像はページに置かず画像置き場に入れました`, {
+  if (!imported) return void toast.warn(`${what}ため、画像を置くのをやめました。もう一度置いてください`);
+  toast.warn(`読み込んでいる間に${what}ため、画像はページに置かず画像置き場に入れました`, {
     label: '画像置き場で見る',
     run: () => {
       if (!sameSession(t)) return stale();
@@ -65,7 +65,7 @@ function notPlaced(t: EditTicket, paths: string[], imported: boolean) {
 
 // 通知のボタンなどで、前の操作の続きを頼まれたが、制作物・ページ・対象が変わっていて続けられないとき
 export function stale() {
-  toast('前の操作の続きは行えません（制作物・ページ・対象が変わったため）。もう一度操作してください');
+  toast.warn('前の操作の続きは行えません（制作物・ページ・対象が変わったため）。もう一度操作してください');
 }
 
 // 通知の「選び直す」：押したときに、始めたときと同じ回（同じ制作物を開き直さずに編集中）でなければ何もしない
@@ -144,7 +144,7 @@ export async function importImages(files: File[], retry?: () => void, ticket: Ed
     const r = await readImage(f);
     if (!sameSession(ticket)) return left(files);
     if (typeof r === 'string') {
-      toast(r, retry ? retryAction(ticket, retry) : undefined);
+      toast.warn(r, retry ? retryAction(ticket, retry) : undefined);
       continue;
     }
     const p = st().project!;
@@ -157,13 +157,13 @@ export async function importImages(files: File[], retry?: () => void, ticket: Ed
     const path = assetPath([...Object.keys(p.assets), ...Object.keys(p.files)], f.name, r.ext);
     st().setAsset(path, r.dataUrl);
     paths.push(path);
-    if (f.size > LARGE_IMAGE_BYTES) toast(`「${f.name}」は ${(f.size / 1024 / 1024).toFixed(1)}MB あります。表示が遅くなることがあります（元のファイルのまま保存しています）`);
+    if (f.size > LARGE_IMAGE_BYTES) toast.warn(`「${f.name}」は ${(f.size / 1024 / 1024).toFixed(1)}MB あります。表示が遅くなることがあります（元のファイルのまま保存しています）`);
   }
   return paths;
 }
 
 function left(files: File[]): null {
-  if (st().project) toast(`読み込んでいる間に、制作物や案の切り替えがあったため、読み込み中だった画像（${files.map((f) => f.name).slice(0, 2).join('、')}${files.length > 2 ? ' など' : ''}）は追加していません`);
+  if (st().project) toast.warn(`読み込んでいる間に、制作物や案の切り替えがあったため、読み込み中だった画像（${files.map((f) => f.name).slice(0, 2).join('、')}${files.length > 2 ? ' など' : ''}）は追加していません`);
   return null;
 }
 
@@ -217,7 +217,7 @@ export async function insertImages(target?: { parent: HNode; index: number } | n
   // <head> に link を足したときは、挿入した画像の位置がずれるので、ずれた分を足す
   const shift = files[s.page].length - r.html.length;
   s.applyFiles(files, { origin: 'canvas', select: { offset: r.offset + shift } });
-  toast(paths.length > 1 ? `画像を${paths.length}枚追加しました` : '画像を追加しました。内容を伝える画像なら、画像の説明を入れてください');
+  toast.ok(paths.length > 1 ? `画像を${paths.length}枚追加しました` : '画像を追加しました。内容を伝える画像なら、画像の説明を入れてください');
 }
 
 // 画像が入れた場所の幅からはみ出さないように、基本の指定（img { max-width: 100%; height: auto; }）がなければ足す
@@ -268,7 +268,7 @@ export async function replaceImage(path: string, source: ImageSource | null = nu
   s.applyFiles({ [s.page]: html }, { origin: 'canvas', select: [path] });
   // 内容が変わったので、代替テキストを見直してもらう（装飾の画像は不要）
   s.set({ altReview: n.attrs.alt === '' ? null : path });
-  toast('画像を差し替えました');
+  toast.ok('画像を差し替えました');
 }
 
 // --- 背景（IM-05） ---
@@ -292,7 +292,7 @@ export async function setBackground(path: string, source: ImageSource | null = n
   if (!has('background-size')) entries.push(['background-size', 'cover']);
   if (!has('background-position')) entries.push(['background-position', 'center']);
   setStyleValues(path, entries, { key: `bg:${Date.now()}` });
-  toast('背景に画像を設定しました');
+  toast.ok('背景に画像を設定しました');
 }
 
 export function removeBackground(path: string) {
@@ -318,7 +318,7 @@ export function setStyleValues(path: string, entries: [string, string][], opts: 
   if (!Object.keys(files).length) return;
   for (const f of Object.keys(files)) {
     if (st().errors[f]) {
-      toast(`${f} にエラーがあるため書き換えられません。コードを直すと続けられます`);
+      toast.warn(`${f} にエラーがあるため書き換えられません。コードを直すと続けられます`);
       return;
     }
   }
@@ -393,7 +393,7 @@ export function setOriginalRatio(path: string) {
   if (!Object.keys(r.files).length) return;
   for (const f of Object.keys(r.files)) {
     if (st().errors[f]) {
-      toast(`${f} にエラーがあるため書き換えられません。コードを直すと続けられます`);
+      toast.warn(`${f} にエラーがあるため書き換えられません。コードを直すと続けられます`);
       return;
     }
   }

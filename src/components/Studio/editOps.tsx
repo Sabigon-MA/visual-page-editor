@@ -50,8 +50,8 @@ export function toggleCode(smart = false) {
 export function applyStyle(path: string, prop: string, value: string, key?: string) {
   const s = st();
   if (s.editingText) {
-    if (isComposing()) return toast('変換中の文字を確定してから、もう一度押してください');
-    if (styleChangesHtml(path, prop, value)) return toast('この見た目は HTML にも書く必要があるため、文字の書き換え中は変えられません。書き換えを終えてから押してください');
+    if (isComposing()) return toast.info('変換中の文字を確定してから、もう一度押してください');
+    if (styleChangesHtml(path, prop, value)) return toast.warn('この見た目は HTML にも書く必要があるため、文字の書き換え中は変えられません。書き換えを終えてから押してください');
   }
   setStyleValue(path, prop, value, key ? { key } : {});
 }

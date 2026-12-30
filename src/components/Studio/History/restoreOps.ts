@@ -237,7 +237,7 @@ export async function runRestore(pointId: string, onStep: (s: Step, skipped?: bo
     if (hv().projectId === projectId) hv().set({ head: res.head, status: 'ready', looking: null, cmp: null, tray: [] });
     onStep('done');
     const bkp = backup;
-    toast(`記録「${point.name}」に戻しました。${bkp ? `戻す前の状態は記録「${bkp.name}」に残しています。` : ''}この案の「元に戻す・やり直す」の記録は空になりました`, bkp ? { label: '戻す前の記録を見る', run: () => hv().set({ sel: bkp.id, looking: null, cmp: null }), alive: () => hv().head?.points.some((p) => p.id === bkp.id) === true } : undefined);
+    toast.ok(`記録「${point.name}」に戻しました。${bkp ? `戻す前の状態は記録「${bkp.name}」に残しています。` : ''}この案の「元に戻す・やり直す」の記録は空になりました`, bkp ? { label: '戻す前の記録を見る', run: () => hv().set({ sel: bkp.id, looking: null, cmp: null }), alive: () => hv().head?.points.some((p) => p.id === bkp.id) === true } : undefined);
     return { ok: true, backup };
   } catch (e) {
     const c = classifySaveError(e);

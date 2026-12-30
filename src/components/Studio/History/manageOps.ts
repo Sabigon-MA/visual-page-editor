@@ -49,7 +49,7 @@ export async function runDelete(what: DeleteWhat, confirmed: DeleteImpact): Prom
     const gone = new Set(r.impact.points.map((p) => p.id));
     if (c && (gone.has(c.a) || gone.has(c.b) || c.a === `work:${what.id}` || c.b === `work:${what.id}`)) closeCompare();
     if (hv().projectId === projectId) hv().set({ head: r.head, status: 'ready', looking: gone.has(hv().looking ?? '') ? null : hv().looking });
-    toast(`${what.kind === 'point' ? '記録' : '案'}「${name ?? ''}」を削除しました。${r.impact.unknown ? '読めない・確かめられない記録や案の作業があるため、画像のデータは消していません' : `空いた容量 約 ${formatBytes(r.impact.freedBytes)}`}`);
+    toast[r.impact.unknown ? 'warn' : 'ok'](`${what.kind === 'point' ? '記録' : '案'}「${name ?? ''}」を削除しました。${r.impact.unknown ? '読めない・確かめられない記録や案の作業があるため、画像のデータは消していません' : `空いた容量 約 ${formatBytes(r.impact.freedBytes)}`}`);
     return { ok: true };
   } catch (e) {
     if (e instanceof HistoryError && (e.why === 'deleteChanged' || e.why === 'unreadable')) {

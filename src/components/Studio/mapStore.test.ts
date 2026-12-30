@@ -15,7 +15,7 @@ vi.mock('../../history/historyDB', async (orig) => ({
   ...(await orig<typeof import('../../history/historyDB')>()),
   loadHeadAndWork: vi.fn(async () => ({ exists: true, head: { kind: 'none' }, work: undefined })),
 }));
-vi.mock('../common/Toast', () => ({ toast: vi.fn(), useToast: { getState: () => ({ hide: vi.fn(), checkAction: vi.fn() }) } }));
+vi.mock('../common/Toast', () => ({ toast: Object.assign(vi.fn(), { ok: vi.fn(), warn: vi.fn(), info: vi.fn() }), useToast: { getState: () => ({ hide: vi.fn(), checkAction: vi.fn() }) } }));
 // 確認の画面：テストごとに答えを決める
 const answers: { prompt: (string | null)[]; choice: string[] } = { prompt: [], choice: [] };
 vi.mock('../Dialog/confirm', () => ({

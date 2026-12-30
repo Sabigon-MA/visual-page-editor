@@ -129,15 +129,15 @@ export async function renameAsset(asset: string) {
   if (!to || to === asset) return;
   if (!to.toLowerCase().endsWith(`.${ext.toLowerCase()}`)) to = `${to.replace(/\.[^./]+$/, '')}.${ext}`;
   // 空白は使える（パスを書くときに %20 にする）。かっこ・引用符などは、コードの書き方と紛れるので使わない
-  if (!isImagePath(to) || /[\\:*?"'<>|#%()]/.test(to) || to.split('/').some((x) => x === '..' || x === '.' || !x.trim())) return toast('使えない文字が入っています。英数字・日本語・空白・ - _ / などで名前を付けてください');
+  if (!isImagePath(to) || /[\\:*?"'<>|#%()]/.test(to) || to.split('/').some((x) => x === '..' || x === '.' || !x.trim())) return toast.warn('使えない文字が入っています。英数字・日本語・空白・ - _ / などで名前を付けてください');
   const cur = st().project!;
-  if (cur.assets[to] !== undefined || cur.files[to] !== undefined) return toast(`${to} はもうあります。別の名前にしてください`);
+  if (cur.assets[to] !== undefined || cur.files[to] !== undefined) return toast.warn(`${to} はもうあります。別の名前にしてください`);
 
   const scan = currentScan()!;
   const refs = scan.refs.filter((r) => r.asset === asset);
   const unknown = scan.unknown.filter((u) => u.asset === asset);
   for (const f of new Set(refs.map((r) => r.file))) {
-    if (cur.files[f] !== undefined && st().errors[f]) return toast(`${f} にエラーがあるため、名前を変えられません。コードを直すと続けられます`);
+    if (cur.files[f] !== undefined && st().errors[f]) return toast.warn(`${f} にエラーがあるため、名前を変えられません。コードを直すと続けられます`);
   }
   // 確実に書き換えられない参照があれば、始める前に知らせる（やめれば何も変えない）
   if (unknown.length) {
@@ -155,7 +155,7 @@ export async function renameAsset(asset: string) {
   st().setAssets(plan.assets, plan.retired);
   if (refs.length) st().applyFiles(plan.files, { origin: 'canvas' });
   if (st().trayAsset === asset) st().set({ trayAsset: to });
-  toast(refs.length ? `名前を ${to} に変えて、${placeCount(refs)} か所の参照を書き換えました（元に戻すこともできます）` : `名前を ${to} に変えました`);
+  toast.ok(refs.length ? `名前を ${to} に変えて、${placeCount(refs)} か所の参照を書き換えました（元に戻すこともできます）` : `名前を ${to} に変えました`);
 }
 
 // --- 削除（AS-06） ---
@@ -198,7 +198,7 @@ export async function deleteAsset(asset: string) {
   if (!ok) return;
   st().setAsset(asset, null);
   if (st().trayAsset === asset) st().set({ trayAsset: null });
-  toast(`画像 ${asset} を削除しました`);
+  toast.ok(`画像 ${asset} を削除しました`);
 }
 
 // --- 壊れた素材を直す ---
@@ -211,21 +211,21 @@ export async function refillAsset(asset: string, prev?: EditTicket) {
   const t = editTicket();
   if (!t) return;
   // 直すのは、今もデータが壊れている素材だけ（正常な素材を上書きしない）
-  if (!stillBroken(asset)) return void toast(prev ? `${asset.split('/').pop()} はもう直っているか、ありません。入れ替えはしていません` : `${asset.split('/').pop()} は壊れていません`);
+  if (!stillBroken(asset)) return void toast.info(prev ? `${asset.split('/').pop()} はもう直っているか、ありません。入れ替えはしていません` : `${asset.split('/').pop()} は壊れていません`);
   const want = extOf('', asset);
   const again = () => void refillAsset(asset, t);
   const files = await pickImageFiles(false);
   if (!files.length || !sameSession(t)) return;
   const r = await readImage(files[0]);
   if (!sameSession(t)) return; // 読み込んでいる間に別の制作物に移ったら、何もしない
-  if (typeof r === 'string') return void toast(r, { label: '選び直す', run: again });
+  if (typeof r === 'string') return void toast.warn(r, { label: '選び直す', run: again });
   // 形式は中身で比べる（名前が .png でも中身が JPEG なら受け付けない。.jpg と .jpeg は同じ）
   if (want && r.ext !== want) {
-    return void toast(`元と同じ形式（${formatOf(asset)}）の画像を選んでください（選んだ画像の中身は ${r.ext.toUpperCase().replace('JPEG', 'JPG')} です）。名前（${asset.split('/').pop()}）とページからの参照をそのまま使うためです`, { label: '選び直す', run: again });
+    return void toast.warn(`元と同じ形式（${formatOf(asset)}）の画像を選んでください（選んだ画像の中身は ${r.ext.toUpperCase().replace('JPEG', 'JPG')} です）。名前（${asset.split('/').pop()}）とページからの参照をそのまま使うためです`, { label: '選び直す', run: again });
   }
-  if (!stillBroken(asset)) return void toast(`${asset.split('/').pop()} はもう直っているか、ありません。入れ替えはしていません`);
+  if (!stillBroken(asset)) return void toast.info(`${asset.split('/').pop()} はもう直っているか、ありません。入れ替えはしていません`);
   st().setAsset(asset, r.dataUrl);
-  toast(`${asset.split('/').pop()} の中身を入れ替えました。置いた場所はそのままです`);
+  toast.ok(`${asset.split('/').pop()} の中身を入れ替えました。置いた場所はそのままです`);
 }
 
 function stillBroken(asset: string): boolean {
@@ -238,7 +238,7 @@ function stillBroken(asset: string): boolean {
 // 見つからないパスを、選んだ素材に書き換える（この1か所だけ。推測で別の素材を当てない）
 export function fixBroken(ref: AssetRef, asset: string) {
   const files = st().project?.files;
-  if (!files || st().errors[ref.file]) return toast(`${ref.file} にエラーがあるため書き換えられません`);
+  if (!files || st().errors[ref.file]) return toast.warn(`${ref.file} にエラーがあるため書き換えられません`);
   st().applyFiles(retarget(files, [ref], asset), { origin: 'canvas' });
-  toast(`${ref.label} の画像を ${asset} にしました`);
+  toast.ok(`${ref.label} の画像を ${asset} にしました`);
 }

@@ -266,7 +266,7 @@ export function gridCommit(areaPath: string, mutate: (c: GridCtx) => void, o: Co
   const src = o.html ?? files[s.page];
   const layout = files[LAYOUT_FILE];
   const stop = (why: string) => {
-    toast(`${o.label}を中止しました。${why}`);
+    toast.warn(`${o.label}を中止しました。${why}`);
     return null;
   };
   if (layout === undefined) return stop('配置専用の CSS（css/pageedit-layout.css）がありません');

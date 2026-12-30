@@ -32,7 +32,7 @@ export function canEditPage(): boolean {
   const s = st();
   const e = blockedBy(s, s.page);
   if (e) {
-    toast(`${s.page} にエラーがあるため、画面からは変更できません。コードを直すと続けられます`);
+    toast.warn(`${s.page} にエラーがあるため、画面からは変更できません。コードを直すと続けられます`);
     return false;
   }
   return true;
@@ -82,7 +82,7 @@ export function mainSheet(page?: string): string | null {
 }
 
 export function insertSnippet(sn: Snippet, target = defaultTarget()) {
-  if (target && inGridArea(target.parent, st().project!.files)) return void toast(`追加を中止しました。${GRID_STOP}部品を足すのボタンを、セクションにドラッグしてください`);
+  if (target && inGridArea(target.parent, st().project!.files)) return void toast.warn(`追加を中止しました。${GRID_STOP}部品を足すのボタンを、セクションにドラッグしてください`);
   if (sn.pick === 'image') return void insertImages(target); // 画像はファイルを選んでから足す（IM-01・IM-02）
   if (!target || !canEditPage()) return;
   const s = st();
@@ -104,7 +104,7 @@ export function insertSnippet(sn: Snippet, target = defaultTarget()) {
   // 足した要素を選ぶ（<head> に link を足した場合は位置がずれるので、もう一度探す）
   const offset = files[s.page] === r.html ? r.offset : findSameOffset(files[s.page], r.html, r.offset);
   s.applyFiles(files, { origin: 'canvas', select: { offset } });
-  toast(`${sn.name}を追加しました`);
+  toast.ok(`${sn.name}を追加しました`);
 }
 
 function findSameOffset(next: string, prev: string, offset: number): number {
@@ -119,7 +119,7 @@ export function moveElement(path: string, parentPath: string, index: number) {
   const parent = doc?.byPath.get(parentPath);
   if (!n || !parent) return;
   // 案D-3 の自由配置のエリア（中の入れ物も）：HTML の順番は置いた位置で決まり、配置の CSS とそろっている。レイヤーからは並べ替えない
-  if (inGridArea(n.parent, s.project!.files) || inGridArea(parent, s.project!.files)) return void toast('自由に置けるセクションの中の順番は、置いた位置で決まります。動かすときは、キャンバスでドラッグしてください');
+  if (inGridArea(n.parent, s.project!.files) || inGridArea(parent, s.project!.files)) return void toast.info('自由に置けるセクションの中の順番は、置いた位置で決まります。動かすときは、キャンバスでドラッグしてください');
   const r = moveNode(s.project!.files[s.page], n, parent, index);
   if (!r) return;
   s.applyFiles({ [s.page]: r.html }, { origin: 'canvas', select: { offset: r.offset } });
@@ -158,7 +158,7 @@ export function deleteSelected() {
     nodes = nodes.filter((n) => !gridOf(n));
     if (!nodes.length) {
       s.applyFiles(gfiles, { origin: 'canvas', select: [] });
-      toast(count > 1 ? `選んだ ${count} 個を削除しました` : '選んだものを削除しました', undoAction());
+      toast.ok(count > 1 ? `選んだ ${count} 個を削除しました` : '選んだものを削除しました', undoAction());
       return;
     }
   }
@@ -171,7 +171,7 @@ export function deleteSelected() {
   const base = { ...s.project!.files, ...gfiles };
   const css = cleanupRemoved(base, { ...base, [s.page]: html }, nodes, s.page);
   s.applyFiles({ ...gfiles, [s.page]: html, ...css }, { origin: 'canvas', select: [] });
-  toast(count > 1 ? `選んだ ${count} 個を削除しました` : '選んだものを削除しました', undoAction());
+  toast.ok(count > 1 ? `選んだ ${count} 個を削除しました` : '選んだものを削除しました', undoAction());
 }
 
 // 貼り付ける先のページが読み込む CSS に写す（読み込んでいない CSS のルールは、そのページの最後の CSS へ）
@@ -200,7 +200,7 @@ export function duplicateSelected() {
   if (!n || !n.parent || n.implied || !canEditPage()) return;
   const s = st();
   const files = s.project!.files;
-  if (inGridArea(n.parent, files)) return toast(`複製を中止しました。${GRID_STOP}`);
+  if (inGridArea(n.parent, files)) return toast.warn(`複製を中止しました。${GRID_STOP}`);
   const src = files[s.page];
   const c = cloneInto({ html: nodeHtml(src, n), rootInFree: isFreeArea(n.parent), page: s.page, files, need: {} }, s.page, n.parent, files);
   const r = insertNode(src, n.parent, n.parent.children.indexOf(n) + 1, c.html);
@@ -226,7 +226,7 @@ export function copySelected() {
   const html = nodeHtml(files[s.page], n);
   clip = { html, rootInFree: isFreeArea(n.parent), page: s.page, files, need: needOf(html, isFreeArea(n.parent), s.page, files, s.project!.assets) };
   navigator.clipboard?.writeText(html).catch(() => undefined);
-  toast('選んだものをコピーしました');
+  toast.ok('選んだものをコピーしました');
 }
 
 export function pasteElement() {
@@ -236,9 +236,9 @@ export function pasteElement() {
   const s = st();
   // 素材：この制作物（制作案）にない、または中身が違うときは、何も貼り付けない
   const miss = missingAssets(clip.need, s.project!.assets);
-  if (miss.length) return toast(`貼り付けを中止しました。この制作物（制作案）に、同じ画像がありません：${miss.join('、')}`);
+  if (miss.length) return toast.warn(`貼り付けを中止しました。この制作物（制作案）に、同じ画像がありません：${miss.join('、')}`);
   const files = s.project!.files;
-  if (inGridArea(t.parent, files)) return toast(`貼り付けを中止しました。${GRID_STOP}セクションの外に貼り付けてください`);
+  if (inGridArea(t.parent, files)) return toast.warn(`貼り付けを中止しました。${GRID_STOP}セクションの外に貼り付けてください`);
   const c = cloneInto(clip, s.page, t.parent, files);
   const r = insertNode(files[s.page], t.parent, t.index, c.html);
   if (r) s.applyFiles({ [s.page]: r.html, ...c.css }, { origin: 'canvas', select: { offset: r.offset } });
@@ -308,7 +308,7 @@ export async function addPage(place?: { at: (file: string) => (m: MapData) => Ma
   const order = [...pageList(s.project!), file];
   s.applyFiles({ [file]: html }, { origin: 'page', order, label: `${file} の追加`, ...(place ? { map: place.at(file), mapBase: place.mapBase } : {}) });
   if (st().workspace === 'editor') st().setPage(file);
-  toast(`${file} を作りました`);
+  toast.ok(`${file} を作りました`);
   return file;
 }
 
@@ -324,7 +324,7 @@ export async function duplicatePage(page: string): Promise<string> {
   const css = addRules(files, out.rules, (f) => f);
   s.applyFiles({ [file]: out.html, ...css }, { origin: 'page', map: (m) => placeCopy(m, page, file), label: `${page} の複製` });
   if (st().workspace === 'editor') st().setPage(file);
-  toast(`${file} を作りました`);
+  toast.ok(`${file} を作りました`);
   return file;
 }
 
@@ -343,7 +343,7 @@ export async function deletePage(page: string) {
   const s = st();
   const pages = pageList(s.project!);
   if (pages.length <= 1) {
-    toast('最後のページは削除できません');
+    toast.warn('最後のページは削除できません');
     return;
   }
   const refs = linksTo(s.project!, page);
@@ -353,7 +353,7 @@ export async function deletePage(page: string) {
   if (s.page === page) st().setPage(pages.find((p) => p !== page)!);
   // Map の配置・所属・親子も一緒に外す（元に戻すと戻る）
   st().applyFiles({}, { origin: 'page', remove: [page], label: `${page} の削除` });
-  toast(`${page} を削除しました`, undoAction());
+  toast.ok(`${page} を削除しました`, undoAction());
 }
 
 // ファイル名を変え、ほかのファイルからのリンク（href）も書き換える
@@ -363,12 +363,12 @@ export async function renamePage(page: string) {
   if (!next || next === page) return;
   const file = /\.html?$/i.test(next) ? next : `${next}.html`;
   if (s.project!.files[file] !== undefined) {
-    toast(`${file} はすでにあります`);
+    toast.warn(`${file} はすでにあります`);
     return;
   }
   // 別のフォルダへの移動は、ページの中の相対パス（CSS・画像・リンク）まで書き換える必要があり、今の仕組みでは安全にできない
   if (dirOf(file) !== dirOf(page)) {
-    toast('別のフォルダへの移動はまだできません。ページの中の CSS・画像・リンクの相対パスを安全に書き換えられないためです。同じフォルダの中で名前だけ変えてください');
+    toast.warn('別のフォルダへの移動はまだできません。ページの中の CSS・画像・リンクの相対パスを安全に書き換えられないためです。同じフォルダの中で名前だけ変えてください');
     return;
   }
   const changes: Record<string, string> = {};
@@ -382,7 +382,7 @@ export async function renamePage(page: string) {
   }
   // リンクの書き換え・ファイル名・Map 情報・並び順を、1 回の変更にする（途中の状態は保存にも履歴にも残らない）
   st().renameFile(page, file, changes);
-  toast(`${file} に変えました${Object.keys(changes).length ? '（リンクも書き換えました）' : ''}`, undoAction());
+  toast.ok(`${file} に変えました${Object.keys(changes).length ? '（リンクも書き換えました）' : ''}`, undoAction());
 }
 
 // --- ファイル ---
@@ -393,7 +393,7 @@ export async function addFile() {
   if (!name) return;
   const file = name.trim().replace(/^\/+/, '');
   if (s.project!.files[file] !== undefined) {
-    toast(`${file} はすでにあります`);
+    toast.warn(`${file} はすでにあります`);
     return;
   }
   s.applyFiles({ [file]: '' }, { origin: 'page' });
@@ -405,7 +405,7 @@ export async function deleteFile(file: string) {
   const c = await choiceDialog({ title: `${file} を削除しますか？`, message: 'このファイルを読み込んでいるページでは、読み込みが外れます。', ok: '削除', danger: true });
   if (c !== 'ok') return;
   st().applyFiles({}, { origin: 'page', remove: [file] });
-  toast(`${file} を削除しました`, undoAction());
+  toast.ok(`${file} を削除しました`, undoAction());
 }
 
 // --- 書き出し ---
@@ -433,7 +433,7 @@ export async function exportZip() {
   const g = await checkTab();
   if (st().project?.id !== p.id) return;
   if (!g.ok) {
-    toast(g.reason, { label: 'バックアップを保存', run: () => void backupFromToast() });
+    toast.warn(g.reason, { label: 'バックアップを保存', run: () => void backupFromToast() });
     return;
   }
   const head = g.head;
@@ -510,7 +510,7 @@ async function exportProjectZip(p: DocProject, src: ZipSource) {
   const lost = skipped.length + src.missing.length;
   saveAs(new Blob([zip as BlobPart], { type: 'application/zip' }), `${fileName(p.name + src.suffix)}.zip`);
   logActivity({ kind: 'export', projectId: p.id, name: p.name, detail: `サイト一式（zip）${src.suffix ? `・${src.suffix.slice(1)}` : ''}` });
-  toast(lost ? `完成サイトのZIPを書き出しました（壊れていて読めない画像 ${lost} 件は入れていません）` : '完成サイトのZIPを書き出しました');
+  toast[lost ? 'warn' : 'ok'](lost ? `完成サイトのZIPを書き出しました（壊れていて読めない画像 ${lost} 件は入れていません）` : '完成サイトのZIPを書き出しました');
 }
 // 控えに入れる復旧用の情報（サイトのファイルと名前がぶつからない場所に置く）
 export { RECOVERY_FORMAT, RECOVERY_VERSION };
@@ -556,5 +556,5 @@ export function exportBackup(kind: 'backup' | 'rescue' = 'rescue') {
   const stamp = `${d.getFullYear()}${String(d.getMonth() + 1).padStart(2, '0')}${String(d.getDate()).padStart(2, '0')}-${String(d.getHours()).padStart(2, '0')}${String(d.getMinutes()).padStart(2, '0')}`;
   saveAs(new Blob([zip as BlobPart], { type: 'application/zip' }), `${fileName(plan ? `${p.name}-${plan.name}` : p.name)}-${kind === 'backup' ? '続きを編集用' : 'バックアップ'}-${stamp}.zip`);
   logActivity({ kind: 'export', projectId: p.id, name: p.name, detail: kind === 'backup' ? '編集用バックアップ（zip）' : '控え（zip）' });
-  toast(skipped.length ? `バックアップを保存しました。壊れていて読めない画像 ${skipped.length} 件（${skipped.slice(0, 2).join('、')}${skipped.length > 2 ? ' など' : ''}）は入っていません` : kind === 'backup' ? '続きを編集するためのZIPを書き出しました。ホームの「バックアップから開く」で読み込めます' : 'バックアップを zip で書き出しました');
+  toast[skipped.length ? 'warn' : 'ok'](skipped.length ? `バックアップを保存しました。壊れていて読めない画像 ${skipped.length} 件（${skipped.slice(0, 2).join('、')}${skipped.length > 2 ? ' など' : ''}）は入っていません` : kind === 'backup' ? '続きを編集するためのZIPを書き出しました。ホームの「バックアップから開く」で読み込めます' : 'バックアップを zip で書き出しました');
 }

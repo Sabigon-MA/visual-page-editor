@@ -154,7 +154,7 @@ function HistoryToolBar() {
           onClick={() => {
             if (cmp) return;
             const pair = defaultPair();
-            if (!pair) return toast('比べるには、記録か、ほかの案が 1 つ以上必要です。「今の状態を記録」で残すか、「＋ 別案を試す」で案を増やしてください');
+            if (!pair) return toast.info('比べるには、記録か、ほかの案が 1 つ以上必要です。「今の状態を記録」で残すか、「＋ 別案を試す」で案を増やしてください');
             void openCompare(pair[0], pair[1]);
           }}
         >
@@ -237,7 +237,7 @@ function PlanMenu({ head, plan }: { head: HistoryHead; plan: PlanInfo }) {
           <button type="button" role="menuitem" title={folded ? '履歴マップで、この案の記録をカードで表示します' : '履歴マップで、この案の記録を小さな点だけにします（記録・保存データは変わりません）'} onClick={run(() => hv().fold(plan.id, !folded))}>
             {folded ? 'マップで開く' : 'マップで折りたたむ'}
           </button>
-          <button type="button" role="menuitem" disabled={!!arch} title={arch ?? '一覧と履歴マップから隠します。記録は消えません'} onClick={run(() => void setPlanArchived(plan.id, true).then((e) => e && toast(e)))}>
+          <button type="button" role="menuitem" disabled={!!arch} title={arch ?? '一覧と履歴マップから隠します。記録は消えません'} onClick={run(() => void setPlanArchived(plan.id, true).then((e) => e && toast.warn(e)))}>
             しまう
           </button>
           <button type="button" role="menuitem" disabled={!!del} title={del ?? 'この案と記録を削除します（先に影響を確かめます）'} onClick={run(() => hv().set({ delAsk: { kind: 'plan', id: plan.id } }))}>
@@ -299,7 +299,7 @@ function ArchivedPlans({ head }: { head: HistoryHead }) {
               setBusy(p.id);
               void setPlanArchived(p.id, false).then((e) => {
                 setBusy(null);
-                if (e) toast(e);
+                if (e) toast.warn(e);
               });
             }}
           >
@@ -980,7 +980,7 @@ function PlanDetail({ head, plan }: { head: HistoryHead; plan: PlanInfo }) {
             <Icon path={HICON.pencil} size={13} /> この案に切り替えて編集する
           </button>
           {sw && <span className={h.muted}>{sw}</span>}
-          <button type="button" className={s.btn} disabled={!!arch} title={arch ?? '一覧と履歴マップから隠します。記録は消えません'} onClick={() => void setPlanArchived(plan.id, true).then((e) => e && toast(e))}>
+          <button type="button" className={s.btn} disabled={!!arch} title={arch ?? '一覧と履歴マップから隠します。記録は消えません'} onClick={() => void setPlanArchived(plan.id, true).then((e) => e && toast.warn(e))}>
             この案をしまう
           </button>
           <button type="button" className={s.btn} onClick={() => void openCompare(planWork(plan.id), WORK)} title="この案のいまの作業と、編集中の案のいまの作業を並べて見ます（見るだけ）">
