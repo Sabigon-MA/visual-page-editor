@@ -6,7 +6,7 @@ import { deviceOf, useStudio } from '../../../store/studio';
 import { Icon } from '../../common/Fields';
 import { toast } from '../../common/Toast';
 import { ICONS } from '../../Shell/icons';
-import { frameDoc, useFree, type FreeTool } from '../Free/freeOps';
+import { boxIn, frameDoc, innerOf, insertAt, insertImageAt, useFree, type FreeTool } from '../Free/freeOps';
 import { insertSnippetAuto } from '../Free/freeSnippets';
 import { startSnippetDrag } from '../StudioCanvas';
 import { GUIDE, PART_GROUP, partOf, TERM } from '../words';
@@ -37,17 +37,36 @@ const PIC: Record<string, string> = {
 const PartPic = ({ id }: { id: string }) => <svg viewBox="0 0 72 46" aria-hidden dangerouslySetInnerHTML={{ __html: PIC[id] ?? '' }} />;
 
 // 押してから置きたい場所をクリックする部品
-const AS_TOOL: Record<string, FreeTool> = { h2: 'heading', p: 'text', button: 'button', img: 'image', shape: 'shape' };
+const AS_TOOL: Record<string, Exclude<FreeTool, 'select'>> = { h2: 'heading', p: 'text', button: 'button', img: 'image', shape: 'shape' };
 const FIRST = ['h2', 'p', 'img', 'button', 'shape', 'free-section'];
 
-// 部品を押したとき：自由に置けるセクションがあれば、置く場所を決めてもらう。置けないときは理由と、次にすることを知らせる
-function tapPart(id: string, sn: Snippet | undefined) {
+// キーボードで押したとき：置く場所をクリックできないので、選んでいる（なければ最初の）自由に置けるセクションの、
+// いちばん下にあるものの下に置く。置いたあとは、矢印キーで動かせる
+function placeByKey(tl: Exclude<FreeTool, 'select'>) {
+  const d = frameDoc();
+  const areas = d ? [...d.querySelectorAll<HTMLElement>('.pe-free[data-pe]')] : [];
+  const sel = useStudio.getState().selected[0] ?? '';
+  const area = areas.find((x) => sel === x.getAttribute('data-pe') || sel.startsWith(`${x.getAttribute('data-pe')}.`)) ?? areas[0];
+  if (!area) return;
+  const inner = innerOf(area);
+  const kids = [...area.querySelectorAll<HTMLElement>('[data-pe]')].map((el) => boxIn(el, inner)).filter((b) => b.w > 0 && b.h > 0);
+  const x = kids.length ? Math.min(...kids.map((b) => b.x)) : Math.max(24, (inner.w - Math.min(1080, inner.w - 48)) / 2);
+  const y = kids.length ? Math.max(...kids.map((b) => b.y + b.h)) + 24 : 24;
+  const path = area.getAttribute('data-pe')!;
+  if (tl === 'image') void insertImageAt(path, { x, y, w: 0, h: 0 });
+  else insertAt(tl, path, { x, y, w: 0, h: 0 });
+}
+
+// 部品を押したとき：自由に置けるセクションがあれば、置く場所を決めてもらう（キーボードのときは、空いた所に置く）。
+// 置けないときは理由と、次にすることを知らせる
+function tapPart(id: string, sn: Snippet | undefined, byKey = false) {
   const tl = AS_TOOL[id];
   const free = useFree.getState();
   if (tl) {
     if (free.tool === tl) return free.set({ tool: 'select' });
     const hasFree = !!frameDoc()?.querySelector('.pe-free[data-pe]');
     const phone = deviceOf(useStudio.getState().viewWidth) === 'sp';
+    if (hasFree && !phone && byKey) return placeByKey(tl);
     if (hasFree && !phone) {
       useStudio.getState().select([]); // 置く場所を選ぶ間は、前に選んでいたものの設定を右に残さない
       return free.set({ tool: tl });
@@ -63,8 +82,8 @@ function Tile({ sn, id, tool }: { sn?: Snippet; id: string; tool?: boolean }) {
   const active = useFree((f) => f.tool);
   const w = partOf(id, sn ?? { name: id, hint: '' });
   const tl = tool ? AS_TOOL[id] : undefined;
-  const tap = () => (tool ? tapPart(id, sn) : sn && insertSnippetAuto(sn));
-  const how = tl ? '押してから、ページの置きたい場所をクリックします。ドラッグでも置けます' : id === 'free-section' || id === 'section' || id === 'cards' ? '押すと、選んでいる所の下に足します。ドラッグでも置けます' : '押すと、選んでいるものの後ろに足します。ドラッグなら好きな場所に置けます';
+  const tap = (byKey = false) => (tool ? tapPart(id, sn, byKey) : sn && insertSnippetAuto(sn));
+  const how = tl ? '押してから、ページの置きたい場所をクリックします。ドラッグでも置けます。キーボード（Enter）で押すと、空いた所に置きます' : id === 'free-section' || id === 'section' || id === 'cards' ? '押すと、選んでいる所の下に足します。ドラッグでも置けます' : '押すと、選んでいるものの後ろに足します。ドラッグなら好きな場所に置けます';
   return (
     <button
       type="button"
@@ -72,8 +91,8 @@ function Tile({ sn, id, tool }: { sn?: Snippet; id: string; tool?: boolean }) {
       aria-pressed={tl ? active === tl : undefined}
       title={`${w.name}：${w.desc}。${how}`}
       aria-label={`${w.name}（${w.desc}）`}
-      onPointerDown={(e) => e.button === 0 && sn && startSnippetDrag(sn, e.nativeEvent, tap)}
-      onClick={(e) => (!sn || e.detail === 0) && tap()}
+      onPointerDown={(e) => e.button === 0 && sn && startSnippetDrag(sn, e.nativeEvent, () => tap())}
+      onClick={(e) => (!sn || e.detail === 0) && tap(e.detail === 0)}
     >
       <PartPic id={id} />
       <b>{w.name}</b>

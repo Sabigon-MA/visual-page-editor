@@ -665,11 +665,11 @@ export function StudioCanvas() {
             ))}
         </select>
         <span className={css.headSep} />
-        <span className={css.unit}>見る画面</span>
+        <span className={`${css.unit} ${css.viewWord}`}>見る画面</span>
         {(['pc', 'tablet', 'sp'] as Device[]).map((d) => (
-          <button key={d} type="button" className={css.chip} aria-pressed={device === d} onClick={() => setW(DEVICE_WIDTH[d])} title={`${DEVICE_LABEL[d]}：${DEVICE_LABEL[d]}での見え方にします。${d === 'pc' ? 'ここで変えた見た目は、すべての画面に効きます' : 'ここで見た目を変えると、この画面の大きさにだけ効きます'}`}>
+          <button key={d} type="button" className={css.chip} aria-label={DEVICE_LABEL[d]} aria-pressed={device === d} onClick={() => setW(DEVICE_WIDTH[d])} title={`${DEVICE_LABEL[d]}：${DEVICE_LABEL[d]}での見え方にします。${d === 'pc' ? 'ここで変えた見た目は、すべての画面に効きます' : 'ここで見た目を変えると、この画面の大きさにだけ効きます'}`}>
             <Icon path={d === 'pc' ? ICONS.desktop : d === 'tablet' ? ICONS.tablet : ICONS.mobile} size={14} />
-            {DEVICE_LABEL[d]}
+            <span className={css.chipText}>{DEVICE_LABEL[d]}</span>
           </button>
         ))}
         <button type="button" className={css.chip} aria-expanded={fine} onClick={() => setFine(!fine)} title="幅を数字で決める：PC・タブレット・スマホ以外の幅でも、見え方を確かめられます">
@@ -684,7 +684,8 @@ export function StudioCanvas() {
         )}
         {errors[page] && <span className={css.warn} title="コードの誤り：コードに直す所があるため、最後に正しかった表示のままです。下の帯から、その行を開けます">コードに直す所があります</span>}
         <span className={css.zoom} title="縮小表示：画面に入るように、自動で縮めて見せています。サイトの大きさは変わりません">
-          縮小表示 {Math.round(zoom * 100)}%
+          <span className={css.zoomWord}>縮小表示 </span>
+          {Math.round(zoom * 100)}%
         </span>
       </div>
       <PlaceHint />

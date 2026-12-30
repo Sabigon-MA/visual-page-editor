@@ -65,8 +65,8 @@
 }
 .projectBox {
   position: relative;
-  min-width: 0;
-  flex: 0 0 auto; /* 制作物の名前は縮めない（長いときは下の max-width で省略し、全体はカードで出す） */
+  flex: 0 1 auto; /* 上の帯に入りきらないときは、名前を縮めて「…」で省略する（全体は説明カードで出す） */
+  min-width: 80px;
 }
 .undo {
   display: inline-flex;
@@ -704,6 +704,10 @@ button.saveState:hover {
   font-size: 12px;
   color: var(--s-text);
   user-select: none;
+}
+.treeRow:focus-visible {
+  outline: 2px solid var(--s-accent);
+  outline-offset: -2px;
 }
 .treeRow:hover {
   background: var(--s-bg);

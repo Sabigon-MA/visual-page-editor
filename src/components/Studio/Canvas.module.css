@@ -1,5 +1,6 @@
 .wrap {
   position: relative;
+  container-type: inline-size; /* 狭いときは、上の帯の言葉を減らす（下の @container） */
   flex: 1;
   min-width: 0;
   display: flex;
@@ -293,4 +294,17 @@
   border: 2px solid #fff;
   border-radius: 50%;
   box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.4);
+}
+
+/* キャンバスが狭いとき（コードを横に出したときなど）：言葉を減らして、ボタンが切れないようにする。名前は説明カードと読み上げで分かる */
+@container (max-width: 640px) {
+  .viewWord,
+  .zoomWord {
+    display: none;
+  }
+}
+@container (max-width: 540px) {
+  .chipText {
+    display: none;
+  }
 }
