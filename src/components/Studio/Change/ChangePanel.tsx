@@ -448,7 +448,7 @@ function WordInput({ path, value, what }: { path: string; value: string; what: s
   return (
     <label className={c.word}>
       <span>{what}の文字</span>
-      <input value={v ?? value} onChange={(e) => setV(e.target.value)} onBlur={put} onKeyDown={(e) => { if (e.key === 'Enter') e.currentTarget.blur(); if (e.key === 'Escape') { e.stopPropagation(); setV(null); } }} />
+      <input value={v ?? value} onChange={(e) => setV(e.target.value)} onBlur={put} onKeyDown={(e) => { if (e.nativeEvent.isComposing || e.keyCode === 229) return; if (e.key === 'Enter') e.currentTarget.blur(); if (e.key === 'Escape') { e.stopPropagation(); setV(null); } }} />
     </label>
   );
 }

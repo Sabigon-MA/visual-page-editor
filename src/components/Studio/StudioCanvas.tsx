@@ -377,10 +377,12 @@ export function StudioCanvas() {
     });
     d.addEventListener('keydown', (e) => {
       if (st().editingText) {
+        // 日本語の変換中のキー（変換を決める Enter・取り消す Esc）は、変換のためのもの。書き換えの操作にしない
+        if (composing || e.isComposing || e.keyCode === 229) return;
         if (e.key === 'Escape' || (e.key === 'Enter' && (e.ctrlKey || e.metaKey))) {
           e.preventDefault();
           finishEditing();
-        } else if (e.key === 'Enter' && !e.shiftKey && !composing && !e.isComposing && /^(A|BUTTON)$/.test(d.querySelector('[data-pe-editing]')?.tagName ?? '')) {
+        } else if (e.key === 'Enter' && !e.shiftKey && /^(A|BUTTON)$/.test(d.querySelector('[data-pe-editing]')?.tagName ?? '')) {
           e.preventDefault(); // ボタン・リンクは 1 行がふつうなので、Enter で決める（改行は Shift + Enter）
           finishEditing();
         } else if (e.key === 'Enter') {
