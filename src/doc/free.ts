@@ -402,7 +402,7 @@ export function spSplitOf(sheet: CssSheet, areaCls: string, cls: string): boolea
 // 白紙の制作物の最初のエリア（HTML と CSS）。見出しと文章を自由に置いた状態
 export function blankFreeSection(ids: { area: string; title: string; lead: string }, indent = '  '): { html: string; css: string } {
   const i2 = indent + indent;
-  const html = `${indent}<main>\n${i2}<section class="${FREE_CLASS} ${ids.area}">\n${i2}${indent}<h1 class="${ids.title}">見出しを入力</h1>\n${i2}${indent}<p class="${ids.lead}">ここに文章を入力します。上の「テキスト」や「画像」を選んで、置きたい場所をクリックすると追加できます。</p>\n${i2}</section>\n${indent}</main>`;
+  const html = `${indent}<main>\n${i2}<section class="${FREE_CLASS} ${ids.area}">\n${i2}${indent}<h1 class="${ids.title}">見出しを入力</h1>\n${i2}${indent}<p class="${ids.lead}">ここに紹介文を入力します。ダブルクリックすると書き換えられます。</p>\n${i2}</section>\n${indent}</main>`;
   const W = 1080;
   let css = '';
   css = upsertRule(css, `.${FREE_CLASS}`, null, FREE_BASE);

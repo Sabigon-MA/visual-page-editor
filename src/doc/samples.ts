@@ -66,7 +66,7 @@ export function blankProject(name = '無題の制作物'): DocProject {
   const g = generateGrid(ids.area, page, null, () => newPeClass(taken));
   const raw = new Map([
     [ids.title, `<h1 class="${ids.title}">見出しを入力</h1>`],
-    [ids.lead, `<p class="${ids.lead}">ここに文章を入力します。上の「テキスト」や「画像」を選んで、置きたい場所をクリックすると追加できます。</p>`],
+    [ids.lead, `<p class="${ids.lead}">ここに紹介文を入力します。ダブルクリックすると書き換えられます。</p>`],
   ]);
   const body = `  <main>\n    <section class="${FREE_CLASS} ${ids.area}">${areaInnerHtml(g.order, raw, '      ', '  ', '    ')}</section>\n  </main>`;
   return project(name, {
