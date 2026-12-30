@@ -63,7 +63,7 @@ describe('ページの HTML の違い', () => {
   });
   it('消した部分は A にあり、B は点線', () => {
     const r = compareSides(side(BODY), side(BODY.replace('    <p>波の音で目覚める宿。</p>\n', '')), 'index.html');
-    expect(r.changes[0]).toMatchObject({ kind: 'removed', onlyIn: 'a', label: '段落' });
+    expect(r.changes[0]).toMatchObject({ kind: 'removed', onlyIn: 'a', label: '文章' });
     expect(r.changes[0].b?.kind).toBe('ghost');
   });
   it('いくつもの部分にまたがる違いは、デザインに結びつけず、コードだけで示す', () => {
