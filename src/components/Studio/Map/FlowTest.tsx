@@ -12,6 +12,7 @@ import { ICONS } from '../../Shell/icons';
 import { Icon } from '../../common/Fields';
 import { revealPage, selectLink } from './flowOps';
 import type { FlowModel } from './flowModel';
+import { jumpInPage } from '../inPage';
 import s from '../Studio.module.css';
 import f from './Flow.module.css';
 
@@ -64,7 +65,7 @@ function TestView({ model, test }: { model: FlowModel; test: FlowTestState }) {
   const onLoad = () => {
     const d = frame.current?.contentDocument;
     if (!d) return;
-    if (cur.hash) d.getElementById(cur.hash)?.scrollIntoView();
+    if (cur.hash) jumpInPage(d, cur.hash);
     d.addEventListener('keydown', (e) => e.key === 'Escape' && endTest());
     d.addEventListener(
       'click',
@@ -85,20 +86,20 @@ function TestView({ model, test }: { model: FlowModel; test: FlowTestState }) {
           put({ ...r.test, problems: r.problem(item?.id ?? null, text, 'JavaScript で動くリンク（要確認）') });
           return;
         }
-        if (href === null) {
+        if (href === null || href.trim() === '#') {
           e.preventDefault();
           setMsg(`「${text}」はまだ行き先がありません（未接続）`);
-          put({ ...r.test, problems: r.problem(item?.id ?? null, text, model.tentOf.has(item?.id ?? '') ? '構想への仮接続だけ（HTML には行き先がない）' : '未接続（href がない）') });
+          put({ ...r.test, problems: r.problem(item?.id ?? null, text, model.tentOf.has(item?.id ?? '') ? '構想への仮接続だけ（HTML には行き先がない）' : href === null ? '未接続（href がない）' : '行き先がまだ決まっていない') });
           return;
         }
         if (href.startsWith('#') && href.length > 1) {
-          const ok = !!d.getElementById(decodeURIComponent(href.slice(1)));
-          if (!ok) {
-            e.preventDefault();
+          e.preventDefault();
+          const moved = jumpInPage(d, href.slice(1));
+          if (moved === 'missing') {
             setMsg(`このページに ${href} の場所がありません（リンク切れ）`);
             put({ ...r.test, problems: r.problem(item?.id ?? null, text, `${href} の場所がない`) });
-          } else setMsg('');
-          return; // ページの中の移動はブラウザに任せる
+          } else setMsg(moved === 'seen' ? '移動先は、もう画面に見えています' : '');
+          return;
         }
         e.preventDefault();
         const c = classify(r.cur.page, href, project.files, docOf, project.assets);

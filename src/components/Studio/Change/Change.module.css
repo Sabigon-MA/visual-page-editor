@@ -161,8 +161,8 @@
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 3px;
-  padding: 7px 0 5px;
+  gap: 2px;
+  padding: 5px 0 4px;
   border: 0;
   border-radius: 9px;
   background: var(--s-bg);
@@ -510,4 +510,51 @@
   color: #8d89a0;
   background: #f7f6fa;
   cursor: default;
+}
+
+.word {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 12.5px;
+  color: var(--s-text2);
+}
+.word input {
+  height: 36px;
+  padding: 0 10px;
+  border: 1px solid var(--s-line2);
+  border-radius: 9px;
+  font: inherit;
+  font-size: 14px;
+  color: var(--s-text);
+}
+.word input:focus-visible {
+  outline: 2px solid var(--s-accent);
+  outline-offset: 0;
+}
+.todo {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 10px;
+  border: 1.5px solid #e39b2d;
+  border-radius: 12px;
+  line-height: 1.6;
+}
+.todo b {
+  font-size: 13px;
+  word-break: auto-phrase;
+}
+.todo button {
+  min-height: 32px;
+  padding: 0 10px;
+  border: 1px solid var(--s-line2);
+  border-radius: 8px;
+  background: #fff;
+  color: var(--s-accent);
+  text-align: left;
+  cursor: pointer;
+}
+.todo button:hover {
+  border-color: var(--s-accent);
 }

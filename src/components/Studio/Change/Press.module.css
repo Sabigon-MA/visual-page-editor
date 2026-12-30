@@ -1,0 +1,287 @@
+/* 「押したら、どうする？」（UX-04） */
+.card {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 11px 11px 12px;
+  border: 1.5px solid var(--s-accent);
+  border-radius: 12px;
+  background: #fff;
+}
+.card[data-undecided] {
+  border-color: #e39b2d;
+}
+.head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.head b {
+  font-size: 15.5px;
+}
+.todo {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+  font-size: 12.5px;
+  line-height: 1.5;
+  color: #7a4a00;
+}
+.todo i {
+  flex: none;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: #e39b2d;
+  color: #2a1a00;
+  font: 700 12px/18px sans-serif;
+  text-align: center;
+}
+.rows {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+.item {
+  border: 1px solid var(--s-line2);
+  border-radius: 9px;
+  overflow: hidden;
+}
+.item[data-open] {
+  border-color: var(--s-accent);
+}
+.row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 7px 10px;
+  border: 0;
+  background: #fff;
+  text-align: left;
+  color: var(--s-text);
+  cursor: pointer;
+}
+.row svg {
+  flex: none;
+  color: var(--s-accent);
+}
+.row:hover,
+.item[data-open] .row {
+  background: var(--s-accent-soft);
+}
+.row span {
+  display: flex;
+  flex-direction: column;
+  line-height: 1.4;
+}
+.row b {
+  font-size: 13.5px;
+}
+.row small {
+  font-size: 11.5px;
+  color: var(--s-text2);
+}
+.form {
+  padding: 9px 9px 10px;
+  border-top: 1px solid var(--s-line);
+}
+.pages {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  max-height: 264px;
+  overflow: auto;
+}
+.page {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 2px;
+  min-width: 0;
+  padding: 4px 4px 5px;
+  border: 1px solid var(--s-line2);
+  border-radius: 8px;
+  background: #fff;
+  color: var(--s-text);
+  text-align: center;
+  cursor: pointer;
+}
+.page:hover,
+.page[aria-pressed='true'] {
+  border-color: var(--s-accent);
+  background: var(--s-accent-soft);
+}
+.page small {
+  font-size: 11px;
+  color: var(--s-text2);
+}
+.pageName {
+  font-size: 12.5px;
+  font-weight: 700;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.thumb {
+  position: relative;
+  display: block;
+  width: 104px;
+  max-width: 100%;
+  height: 66px;
+  margin: 0 auto 2px;
+  overflow: hidden;
+  border-radius: 4px;
+  background: #fff;
+  box-shadow: 0 0 0 1px var(--s-line);
+  pointer-events: none;
+}
+.thumb iframe {
+  position: absolute;
+  left: 0;
+  top: 0;
+  border: 0;
+  transform-origin: 0 0;
+}
+.make {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  font-size: 12.5px;
+}
+.pages + .make {
+  margin-top: 10px;
+  padding-top: 9px;
+  border-top: 1px dashed var(--s-line2);
+}
+.make small {
+  color: var(--s-text2);
+  line-height: 1.5;
+}
+.make em {
+  font-style: normal;
+  line-height: 1.5;
+  color: #b42318;
+}
+.put {
+  display: flex;
+  gap: 5px;
+}
+.put input {
+  flex: 1;
+  min-width: 0;
+  height: 34px;
+  padding: 0 8px;
+  border: 1px solid var(--s-line2);
+  border-radius: 8px;
+  font: inherit;
+  font-size: 13px;
+}
+.put input[aria-invalid] {
+  border-color: #b42318;
+}
+.put button {
+  flex: none;
+  padding: 0 11px;
+  border: 0;
+  border-radius: 8px;
+  background: var(--s-accent);
+  color: #fff;
+  font-size: 12.5px;
+  font-weight: 700;
+  cursor: pointer;
+}
+.put button:disabled {
+  background: #dcd9e8;
+  color: #5f5b72;
+  cursor: default;
+}
+.places {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  max-height: 230px;
+  overflow: auto;
+}
+.places button {
+  flex: none;
+  min-height: 32px;
+  padding: 4px 9px;
+  border: 1px solid var(--s-line2);
+  border-radius: 8px;
+  background: #fff;
+  color: var(--s-text);
+  font-size: 13px;
+  text-align: left;
+  cursor: pointer;
+}
+.places button:hover,
+.places button[aria-pressed='true'] {
+  border-color: var(--s-accent);
+  background: var(--s-accent-soft);
+}
+.places small {
+  color: var(--s-text2);
+}
+.now {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 9px 10px;
+  border-radius: 9px;
+  background: var(--s-accent-soft);
+  font-size: 13.5px;
+  font-weight: 700;
+  line-height: 1.5;
+}
+.now span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.now svg {
+  flex: none;
+  color: var(--s-accent);
+}
+.now[data-broken] {
+  background: #fdecec;
+  color: #8f1c13;
+}
+.now[data-broken] svg {
+  color: #b42318;
+}
+.two {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+}
+.btn {
+  min-height: 34px;
+  border: 1px solid var(--s-line2);
+  border-radius: 9px;
+  background: #fff;
+  color: var(--s-text);
+  font-size: 13px;
+  cursor: pointer;
+}
+.btn:hover {
+  border-color: var(--s-accent);
+  color: var(--s-accent);
+}
+.link {
+  align-self: flex-start;
+  padding: 2px 4px;
+  border: 0;
+  background: none;
+  color: var(--s-accent);
+  font-size: 12.5px;
+  cursor: pointer;
+}
+.link:hover {
+  text-decoration: underline;
+}
+.card button:focus-visible,
+.card input:focus-visible {
+  outline: 2px solid var(--s-accent);
+  outline-offset: 1px;
+}

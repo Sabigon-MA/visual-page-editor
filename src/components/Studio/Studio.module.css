@@ -794,6 +794,61 @@ button.saveState:hover {
   position: relative;
   align-items: flex-start;
 }
+/* PowerPoint のスライドの一覧と同じく、番号と縮小した絵で並べる（UX-04） */
+.pageCard {
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 4px 6px;
+  padding: 7px 8px 6px 4px;
+  margin-bottom: 4px;
+}
+.pageNo {
+  width: 16px;
+  font-size: 12px;
+  text-align: right;
+  color: var(--s-text2);
+}
+.pageThumb {
+  position: relative;
+  width: 188px;
+  height: 112px;
+  overflow: hidden;
+  border-radius: 6px;
+  background: #fff;
+  box-shadow: 0 0 0 1px var(--s-line2);
+  pointer-events: none;
+}
+.pageCard[aria-selected='true'] .pageThumb {
+  box-shadow: 0 0 0 2px var(--s-accent);
+}
+.pageThumb iframe {
+  position: absolute;
+  left: 0;
+  top: 0;
+  border: 0;
+  transform-origin: 0 0;
+}
+.fileName {
+  align-self: flex-start;
+  padding: 0;
+  border: 0;
+  background: none;
+  text-align: left;
+  cursor: pointer;
+}
+.fileName:hover {
+  text-decoration: underline;
+}
+.pageCard .pageText {
+  flex: 1 0 100%;
+  padding-left: 22px;
+}
+.pageRow.pageCard .rowActions {
+  right: 10px;
+  top: 96px;
+  padding: 2px 3px;
+  box-shadow: 0 1px 4px rgba(20, 16, 60, 0.2);
+}
 .pageText {
   flex: 1;
   min-width: 0;

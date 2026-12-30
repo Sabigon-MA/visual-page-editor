@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { parseHtml } from './html';
-import { anchorsOf, hrefTo, locate, nextHref, readFlow, targetOf, writeHref } from './links';
+import { anchorsOf, classify, hrefTo, locate, nextHref, readFlow, targetOf, writeHref } from './links';
 
 const page = (body: string) => `<!DOCTYPE html>\n<html>\n<head><title>t</title></head>\n<body>\n${body}\n</body>\n</html>\n`;
 const files = {
@@ -128,5 +128,11 @@ describe('相対パス', () => {
   });
   it('# の候補は id を持つ要素', () => {
     expect(anchorsOf(files['about.html']).map((a) => a.id)).toEqual(['intro']);
+  });
+  it('#top は、id がなくてもリンク切れにしない（ページのいちばん上へ移る）', () => {
+    const f = { 'index.html': page('<a href="#top">上へ</a>'), 'a.html': page('') };
+    expect(classify('index.html', '#top', f).status).toBe('ok');
+    expect(classify('index.html', 'a.html#top', f).status).toBe('ok');
+    expect(classify('index.html', '#none', f).status).toBe('broken');
   });
 });

@@ -3,16 +3,17 @@
 // 文字の書き換え中・切り抜き中・複数・置く場所を選んでいるときは、それぞれ専用の表示にする
 import { useState } from 'react';
 import type { StyleState } from '../../../doc/css';
-import { nodeName } from '../../../doc/html';
+import { escapeText, nodeName } from '../../../doc/html';
 import { FONT_LIST } from '../../../model/fonts';
 import { deviceOf, pageDoc, useStudio } from '../../../store/studio';
 import { Icon } from '../../common/Fields';
 import { ICONS } from '../../Shell/icons';
-import { deleteSelected } from '../actions';
+import { commitText, deleteSelected } from '../actions';
 import { AttrPanel, HeadingKind } from '../AttrPanel';
 import { ALIGN_ITEMS, applyStyle, ImagePick, Z_ITEMS } from '../editOps';
 import { align, distribute, setAreaHeight, useFree, zorder } from '../Free/freeOps';
 import { BG_TAGS, backgroundOf, removeBackground, replaceImage, setBackground } from '../imageOps';
+import { canPress, isButtonLook, pressOf } from '../../../doc/press';
 import { cancelCrop, commitCrop, startCrop, useCropItems } from '../ImageTools';
 import { finishTextEdit, startTextEditAt, textEditable } from '../StudioCanvas';
 import { effectiveScope, sharedInfo } from '../styleOps';
@@ -20,6 +21,9 @@ import { StyleTrace } from '../StyleTrace';
 import { TB_ICON, TbMenu } from '../Toolbar/parts';
 import { excerpt, friendly, GUIDE, PLACE_NAME, STATE_WORD, TERM } from '../words';
 import { alignValue, BOLD, BORDER, Colors, doCopy, doDup, doPaste, FontSize, LINE, nearBorder, nearLine, nearShadow, Num, Seg, SHADOW, stateTip, useSel, type Sel } from './controls';
+import { Looks } from './LookPicker';
+import type { LookKind } from './looks';
+import { askPress, PressCard } from './PressCard';
 import c from './Change.module.css';
 
 const st = () => useStudio.getState();
@@ -180,6 +184,7 @@ export function ChangePanel() {
           <span>{GUIDE.emptyBody}</span>
           <span className={c.hintSmall}>部品を足すときは、左の「{TERM.add}」から。</span>
         </div>
+        <Undecided />
         <Sec title="このページの設定" note="タブの名前・説明" open={false}>
           <AttrPanel />
         </Sec>
@@ -226,18 +231,23 @@ export function ChangePanel() {
   const editing = kind === 'edit';
   const text = node.hasText || editing;
   const bg = BG_TAGS.has(node.tag) && !img ? backgroundOf(path) : null;
-  const has = img || node.tag === 'a' || ['input', 'textarea', 'select'].includes(node.tag);
-  const where = img ? TERM.alt : node.tag === 'a' ? '移動先' : '入力欄';
+  const press = canPress(node);
+  const plain = !node.children.length && !!node.text.trim();
+  const look: LookKind | null = img ? 'image' : press ? (isButtonLook(node) ? 'button' : null) : friendly(node) === '四角形' ? 'shape' : /^(h[1-6]|p)$/.test(node.tag) ? 'text' : null;
+  const has = img || ['input', 'textarea', 'select'].includes(node.tag);
+  const where = img ? TERM.alt : '入力欄';
   return (
     <div className={c.panel}>
-      {editing ? <Head name="文字を書き換えています" sub="Enter で改行。終わったら下のボタンか Esc。ほかの所をクリックしても決まります" tone="work" /> : <Head name={friendly(node)} sub={excerpt(node, 22)} code={codeOpen ? nodeName(node) : undefined} crumbs />}
+      {editing && press ? <Head name="ボタンの文字を入れてください" sub="入れたら Enter。続けて、押したときの動きを決めます" tone="work" /> : editing ? <Head name="文字を書き換えています" sub="Enter で改行。終わったら下のボタンか Esc。ほかの所をクリックしても決まります" tone="work" /> : <Head name={friendly(node)} sub={press && plain ? undefined : excerpt(node, 22)} code={codeOpen ? nodeName(node) : undefined} />}
       {editing ? (
         <button type="button" className={c.primary} onMouseDown={(e) => e.preventDefault()} onClick={finishTextEdit} title="書き換えを終える：入力した文字を決めます（Esc）">
-          書き換えを終える
+          {press ? '次へ：押したときの動きを決める' : '書き換えを終える'}
         </button>
       ) : (
         <>
-          {text && textEditable(el) && (
+          {press && plain && <WordInput key={path} path={path} value={node.text.trim()} what={friendly(node)} />}
+          {press && <PressCard key={`press-${path}`} node={node} />}
+          {text && !(press && plain) && textEditable(el) && (
             <button type="button" className={c.big} title="文字を書き換える：ページの上で直接入力します。ダブルクリックでも始められます" onClick={() => startTextEditAt(path)}>
               文字を書き換える
             </button>
@@ -257,20 +267,14 @@ export function ChangePanel() {
       )}
       <DeviceNote />
       {!editing && <ScopeAsk sel={sel} />}
-      {canState(node.tag) && !editing && (
-        <div className={c.ask}>
-          <span>いつの見た目を変えますか？</span>
-          <Seg label="いつの見た目" wrap value={sel.styleState} options={STATE_IDS.map((x) => ({ v: x, label: STATE_WORD[x], tip: stateTip(x) }))} onPick={(v) => st().set({ styleState: v as StyleState })} />
-          {sel.styleState !== 'default' && <small>下の色や飾りは「{STATE_WORD[sel.styleState]}」の見た目です。ページの上でも、その見た目で表示しています。</small>}
-        </div>
-      )}
+      {!editing && look && <Looks path={path} kind={look} />}
       {has && !editing && (
         <Sec title={where}>
           <AttrPanel only />
         </Sec>
       )}
       {text && (
-        <Sec title="文字">
+        <Sec key={`text-${press}-${editing}`} title="文字" note={editing ? undefined : `${Math.round(parseFloat(sel.look('font-size')) || 0)}px・${parseInt(sel.look('font-weight'), 10) >= 600 ? '太い' : 'ふつう'}`} open={!press || editing}>
           <Row label="大きさ">
             <FontSize sel={sel} />
           </Row>
@@ -301,8 +305,14 @@ export function ChangePanel() {
       )}
       {!editing && (
         <>
+          {canState(node.tag) && (
+            <Sec key={`state-${path}`} title="いつの見た目を変える？" note={STATE_WORD[sel.styleState]} open={sel.styleState !== 'default'}>
+              <Seg label="いつの見た目" wrap value={sel.styleState} options={STATE_IDS.map((x) => ({ v: x, label: STATE_WORD[x], tip: stateTip(x) }))} onPick={(v) => st().set({ styleState: v as StyleState })} />
+              <small className={c.hintSmall}>{sel.styleState === 'default' ? '「マウスを乗せたとき」を選ぶと、そのときだけの色や影を決められます。' : `いまは「${STATE_WORD[sel.styleState]}」の色や影を変えています。終わったら「${STATE_WORD.default}」に戻してください。`}</small>
+            </Sec>
+          )}
           {!img && (
-            <Sec key={`bg-${node.tag}`} title="背景" open={!text || node.tag === 'a'}>
+            <Sec key={`bg-${node.tag}`} title="背景" note="色・画像" open={!text && !look}>
               <Row label="背景の色" wide>
                 <Colors sel={sel} prop="background-color" label="背景の色" none />
               </Row>
@@ -318,7 +328,7 @@ export function ChangePanel() {
             </Sec>
           )}
           {kind !== 'page' && kind !== 'area' && (
-            <Sec title="位置と重なり" open={sel.free}>
+            <Sec title="位置と重なり" note="揃える・手前や奥へ" open={false}>
               {sel.free ? (
                 <>
                   <Row label="セクションの中で揃える" wide>
@@ -334,7 +344,7 @@ export function ChangePanel() {
               )}
             </Sec>
           )}
-          <Sec title="余白と大きさ" open={kind === 'area'}>
+          <Sec title="余白と大きさ" note="まわりのすき間" open={kind === 'area'}>
             {kind === 'area' && (
               <button type="button" className={c.plain} title="高さを中身に合わせる：いちばん下のものに合わせて、余った空白をなくします（今の画面の幅）" onClick={() => setAreaHeight(path, 'fit')}>
                 高さを中身に合わせる
@@ -354,7 +364,7 @@ export function ChangePanel() {
               </Row>
             )}
           </Sec>
-          <Sec key={`deco-${img}`} title="飾り" note="角の丸み・枠線・影" open={img}>
+          <Sec key={`deco-${img}`} title="飾り" note="角の丸み・枠線・影" open={false}>
             <Row label="角の丸み">
               <Num sel={sel} prop="border-radius" now={Math.round(parseFloat(sel.look('border-top-left-radius')) || 0)} label="角の丸み" tip="角の丸み：数字が大きいほど丸くなります" />
             </Row>
@@ -424,6 +434,41 @@ export function Crumbs({ self }: { self?: boolean }) {
         </span>
       ))}
     </nav>
+  );
+}
+
+// ボタンの文字を、パネルでそのまま書き換える
+function WordInput({ path, value, what }: { path: string; value: string; what: string }) {
+  const [v, setV] = useState<string | null>(null);
+  const put = () => {
+    const t = v?.trim();
+    setV(null);
+    if (t && t !== value) commitText(path, escapeText(t));
+  };
+  return (
+    <label className={c.word}>
+      <span>{what}の文字</span>
+      <input value={v ?? value} onChange={(e) => setV(e.target.value)} onBlur={put} onKeyDown={(e) => { if (e.nativeEvent.isComposing || e.keyCode === 229) return; if (e.key === 'Enter') e.currentTarget.blur(); if (e.key === 'Escape') { e.stopPropagation(); setV(null); } }} />
+    </label>
+  );
+}
+
+// 何も選んでいないとき：押したときの動きがまだ決まっていないボタンを知らせる。押すと、そのボタンを選ぶ
+function Undecided() {
+  const project = useStudio((s) => s.project)!;
+  const page = useStudio((s) => s.page);
+  const doc = pageDoc(st());
+  const list = doc?.all.filter((n) => canPress(n) && isButtonLook(n) && pressOf(n, project, page, doc).kind === 'none') ?? [];
+  if (!list.length) return null;
+  return (
+    <div className={c.todo}>
+      <b>動きが決まっていないボタンが、{list.length}個あります</b>
+      {list.slice(0, 5).map((n) => (
+        <button key={n.path} type="button" onClick={() => { st().select([n.path]); askPress(); }} title="このボタンを選ぶ：押したときの動きを決めます">
+          {excerpt(n, 18) || 'ボタン'}
+        </button>
+      ))}
+    </div>
   );
 }
 
