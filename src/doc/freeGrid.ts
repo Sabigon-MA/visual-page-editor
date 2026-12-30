@@ -53,6 +53,7 @@ export interface GPrev {
   // ないときは、作った並び（order）の順
   htmlOrder?: string[] | null;
   legacyPhone?: boolean; // 前の版の書き方（スマホの行を要素ごとの読む順で置く）。それで書いたファイルを読み直すときだけ
+  oldPhoto?: boolean; // UX-03 の仕上げより前の書き方（スマホで、上に文字のある写真の高さを決めていない）。それで書いたファイルを読み直すときだけ
 }
 
 export interface GRule {
@@ -344,14 +345,14 @@ export function generateGrid(area: string, page: GPage, prev: GPrev | null, newK
     order = order.filter((x) => typeof x !== 'string' || !els.find((e) => e.id === x)!.user);
     for (const [e, i] of users) order.splice(Math.min(i, order.length), 0, e.id);
   }
-  R.push(...phoneRules(area, boxes, bgs, wrappers, prev?.legacyPhone ? null : (prev?.htmlOrder ?? orderIds(order))));
+  R.push(...phoneRules(area, boxes, bgs, wrappers, prev?.legacyPhone ? null : (prev?.htmlOrder ?? orderIds(order)), !!prev?.oldPhoto));
   const wrapOf = new Map<string, string>();
   for (const w of wrappers) for (const m of w.members) wrapOf.set(m.id, w.key);
   return { rules: [...BASE_RULES, ...R], order, wrappers: wrappers.map((w) => ({ key: w.key, ids: w.members.map((m) => m.id), t: w.t, E: w.rows!.E })), wrapOf, bandOf, rowsE: rows ? rows.E : [0, H], colsX: cols.X, H };
 }
 
 // スマホ（767px 以下）：1 列に並べる。写真の上の文字は、写真を何行にもまたがらせて、文字を 1 行ずつ置く
-function phoneRules(area: string, boxes: Box2[], bgs: Set<string>, wrappers: Wrap[], flat: string[] | null): GRule[] {
+function phoneRules(area: string, boxes: Box2[], bgs: Set<string>, wrappers: Wrap[], flat: string[] | null, oldPhoto: boolean): GRule[] {
   const R: GRule[] = [];
   R.push({ media: SP, sel: `.${area}`, decls: [['grid-template-columns', '[full-start] 16px [content-start] minmax(0, 1fr) [content-end] 16px [full-end]'], ['grid-template-rows', 'none'], ['row-gap', '16px'], ['padding-block', '24px']] });
   for (const w of wrappers) R.push({ media: SP, sel: `.${w.key}`, decls: [['display', 'contents']] });
@@ -380,7 +381,11 @@ function phoneRules(area: string, boxes: Box2[], bgs: Set<string>, wrappers: Wra
     const full = region(e) === 'full';
     if (u.items.length) {
       const n = u.items.length;
-      R.push({ media: SP, sel: `.${e.id}`, decls: [['grid-row', `${k} / ${k + n + 2}`], ['grid-column', 'full']] });
+      const d: [string, string][] = [['grid-row', `${k} / ${k + n + 2}`], ['grid-column', 'full']];
+      // 写真（背景の四角形）の高さ：PC の「大きさを中身で決めない（contain: size）」を外し、PC と同じ縦横の比にする。
+      // 文字が多くて比の高さに入りきらないときは、文字に合わせて伸びる（align-self: stretch は PC のルールのまま）
+      if (!oldPhoto) d.push(['contain', 'none'], ['height', 'auto'], ['aspect-ratio', `${Math.round(e.w)} / ${Math.round(e.h)}`]);
+      R.push({ media: SP, sel: `.${e.id}`, decls: d });
       u.items.forEach((it, i) => R.push({ media: SP, sel: `.${it.id}`, decls: phoneItem(it.e!, k + 1 + i, false) }));
       k += n + 2;
     } else {

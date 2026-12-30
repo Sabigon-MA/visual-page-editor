@@ -321,11 +321,16 @@ export function gridCommit(areaPath: string, mutate: (c: GridCtx) => void, o: Co
       before = generateGrid(areaCls, page, prevUsed, newKey);
     }
   }
-  // 開発中の前の版で書いたファイル（スマホの行を要素ごとの読む順で置いていた）：そのときの書き方で読み直す
+  // 前の版で書いたファイル（スマホの行を要素ごとの読む順で置いていた・スマホの写真の高さを決めていなかった）：そのときの書き方で読み直す。
+  // 変えたあとは今の書き方で書くので、触ったセクションだけが今の書き方になる
   const allIds = page.els.map((e) => e.id);
   if (editedRule(layout, before.rules, allIds)) {
-    const legacy = generateGrid(areaCls, page, { ...prevUsed, legacyPhone: true }, newKey);
-    if (!editedRule(layout, legacy.rules, allIds)) before = legacy;
+    for (const old of [{ oldPhoto: true }, { legacyPhone: true }, { legacyPhone: true, oldPhoto: true }]) {
+      const g = generateGrid(areaCls, page, { ...prevUsed, ...old }, newKey);
+      if (editedRule(layout, g.rules, allIds)) continue;
+      before = g;
+      break;
+    }
   }
   // 表示の線と、設計の線
   const vm = viewMap(areaEl, before);
