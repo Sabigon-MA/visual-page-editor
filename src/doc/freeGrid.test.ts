@@ -442,8 +442,32 @@ describe('仕上げ修正：1 行から折り返したボタンを広げる位�
     const photo = el('pe-ph009', 'image', 800, 200, 480, 300, 1);
     expect(widenButton(btn(1100), 240, [photo])).toEqual({ x: 1040, w: 240 });
   });
-  it('右だけに広げるときは、今までどおり重なりを確かめない', () => {
+  it('右へ広げると右のものに新しく重なるときは、左へも広げて、重ならない所まで右に寄せる', () => {
     const right = el('pe-tx003', 'text', 700, 300, 180, 60, 1);
-    expect(widenButton(btn(500), 240, [right])).toEqual({ x: 500, w: 240 });
+    // 右端を、右の文章の左端（700）に合わせる
+    expect(widenButton(btn(500), 240, [right])).toEqual({ x: 460, w: 240 });
+  });
+  it('右にも左にも新しく重なるときは、広げない（今までどおり折り返す）', () => {
+    const right = el('pe-tx003', 'text', 700, 300, 180, 60, 1);
+    const left = el('pe-tx004', 'text', 300, 300, 190, 60, 1);
+    expect(widenButton(btn(500), 240, [right, left])).toBeNull();
+    // すき間が足りれば、その間に入れる
+    const left2 = el('pe-tx005', 'text', 300, 300, 150, 60, 1);
+    expect(widenButton(btn(500), 240, [right, left2])).toEqual({ x: 460, w: 240 });
+  });
+  it('右に入りきらず、左へ広げると重なるときも、右端との間に寄せられなければ広げない', () => {
+    // 右端の近く：左の文章との間が足りない
+    const left = el('pe-tx006', 'text', 900, 300, 180, 60, 1);
+    expect(widenButton(btn(1100), 240, [left])).toBeNull();
+  });
+  it('右へ広げても、上下にずれていて重ならないものは数えない', () => {
+    const below = el('pe-tx007', 'text', 700, 380, 180, 60, 1);
+    expect(widenButton(btn(500), 240, [below])).toEqual({ x: 500, w: 240 });
+  });
+  it('写真の上のボタン：もともと重なっている写真は数えず、写真の上の別の文字には重ねない', () => {
+    const photo = el('pe-ph010', 'image', 400, 200, 600, 300, 1);
+    expect(widenButton(btn(500), 240, [photo])).toEqual({ x: 500, w: 240 });
+    const caption = el('pe-tx008', 'text', 720, 300, 200, 50, 3);
+    expect(widenButton(btn(500), 240, [photo, caption])).toEqual({ x: 480, w: 240 });
   });
 });

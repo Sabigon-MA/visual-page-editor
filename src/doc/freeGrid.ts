@@ -97,16 +97,22 @@ export function region(e: { x: number; w: number }): 'full' | 'content' | 'left'
 export const overlapBox = (a: { x: number; y: number; w: number; h: number }, b: { x: number; y: number; w: number; h: number }, t = 0.5) =>
   a.x < b.x + b.w - t && b.x < a.x + a.w - t && a.y < b.y + b.h - t && b.y < a.y + a.h - t;
 
-// ボタンの文字を 1 行に入れる幅 w にするときの、位置と幅。右へ広げられる分を使い、足りない分は左へ広げる（セクションの左右の端は超えない）。
-// 縮めない。左へ広げると、ほかのものに新しく重なるときは広げない（null：今までどおり折り返す）
+// ボタンの文字を 1 行に入れる幅 w にするときの、位置と幅（縮めない。セクションの左右の端は超えない）。
+// 1) 右へ広げる 2) 右に入りきらない・ほかのものに新しく重なるときは、左へも広げる（右に寄せられるだけ寄せる）
+// 3) それでも新しく重なるときは広げない（null：今までどおり折り返す）。もともと重なっているもの（下の写真など）は数えない
 export function widenButton(e: GEl, w: number, others: GEl[]): { x: number; w: number } | null {
   const nw = Math.round(w * 10) / 10;
   if (nw <= e.w + 0.5 || nw > REF_W + 0.05) return null;
-  if (e.x + nw <= REF_W + 0.05) return { x: e.x, w: nw };
-  const x = Math.round(Math.max(0, REF_W - nw) * 10) / 10;
-  const box = { x, y: e.y, w: nw, h: e.h };
-  if (others.some((o) => o.id !== e.id && overlapBox(box, o) && !overlapBox(e, o))) return null;
-  return { x, w: nw };
+  const hits = others.filter((o) => o.id !== e.id && !overlapBox(e, o));
+  const free = (x: number) => !hits.some((o) => overlapBox({ x, y: e.y, w: nw, h: e.h }, o));
+  // 置ける左の位置：今のボタンを覆うまま（right ≥ 今の右端）、セクションの中
+  const hi = Math.min(e.x, REF_W - nw);
+  const lo = Math.max(0, e.x + e.w - nw);
+  if (hi === e.x && free(e.x)) return { x: e.x, w: nw };
+  // 右に寄せられるだけ寄せる：右端か、ぶつかるものの左端に合わせる位置を、右から順に試す
+  const at = [hi, ...hits.map((o) => o.x - nw)].map((x) => Math.floor(x * 10) / 10).filter((x) => x >= lo - 0.05 && x <= hi + 0.05).sort((p, q) => q - p);
+  for (const x of at) if (free(x)) return { x: Math.max(0, x), w: nw };
+  return null;
 }
 
 // 上に何かが重なっている写真・四角形（背景として、重なる行と一緒に伸ばす）
