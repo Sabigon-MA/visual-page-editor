@@ -68,7 +68,7 @@ export const RAIL_WORD: Record<'add' | 'pages' | 'layers' | 'files' | 'theme' | 
 
 // 左のパネルの、見出しの下のひとこと
 export const PANEL_LEAD: Record<'pages' | 'layers' | 'files' | 'theme', string> = {
-  pages: 'ページを押すと切り替わります。ページの名前は、何も選んでいないときの右の「このページの設定」で変えます。ダブルクリックでファイル名を変えます。',
+  pages: '押すと、そのページに切り替わります。',
   layers: 'ページに置いたものが、上から順に並んでいます。押すと選べます。',
   files: 'サイトを作っているファイルです。押すと、コードで開きます。',
   theme: '四角を押すと、色を変えられます。同じ色を使っている所が、まとめて変わります。',
@@ -80,7 +80,7 @@ export const PART: Record<string, { name: string; desc: string }> = {
   h3: { name: '小見出し', desc: '小さな題名' },
   p: { name: '文章', desc: 'ふつうの文章' },
   a: { name: 'リンク', desc: '押すと移動する文字' },
-  button: { name: 'ボタン', desc: '押すと移動する' },
+  button: { name: 'ボタン', desc: '押すと開く' },
   ul: { name: '箇条書き', desc: '「・」の付く一覧' },
   hr: { name: '区切り線', desc: '話題を分ける線' },
   img: { name: '画像', desc: '写真やイラスト' },
@@ -106,6 +106,19 @@ export const partOf = (id: string, fallback: { name: string; hint: string }) => 
 // 置くもの（押してから、ページの置きたい場所をクリックする）
 export const PLACE_NAME: Record<string, string> = { text: '文章', heading: '見出し', image: '画像', button: 'ボタン', shape: '四角形' };
 
+// 「押したら、どうする？」（UX-04）
+export const PRESS = {
+  title: '押したら、どうする？',
+  menu: '押したときの動きを決める',
+  kinds: {
+    page: { name: 'ページを開く', desc: 'このサイトの、ほかのページへ', tip: 'このサイトのページを、絵で見て選びます。まだないページは、ここで作れます' },
+    place: { name: 'このページの中で移動', desc: '下のセクションや、いちばん上へ', tip: '同じページの、選んだ場所まで動きます' },
+    web: { name: 'ほかのサイトを開く', desc: 'SNS・地図・予約サイトなど', tip: 'アドレスを入れると、そのサイトを新しいタブで開きます' },
+    mail: { name: 'メールを書く', desc: '宛先を入れたメールの画面が開く', tip: '押した人のメールアプリが、宛先の入った状態で開きます' },
+    tel: { name: '電話をかける', desc: 'スマホで押すと、電話がかけられる', tip: 'スマホで押すと、その番号に電話をかける画面が開きます' },
+  },
+} as const;
+
 // 案内の文
 export const GUIDE = {
   pickHint: '置きたい場所をクリックしてください',
@@ -114,7 +127,7 @@ export const GUIDE = {
   noFreeShort: `${TERM.freeSection}がないので、選んでいるものの後ろに足しました`,
   phoneFree: 'スマホの幅では、自由に置いたものは自動で縦に並びます。好きな場所に置くときは、上の「見る画面」を PC にしてください',
   emptyTitle: '変えたいものをクリック',
-  emptyBody: 'ページの中の文字や画像を選ぶと、できることがここに出ます。',
+  emptyBody: '文字・画像・ボタンを選ぶと、できることがここに出ます。右クリックでも選べます。',
   notShown: '選んだものは、いまの画面には表示されていません。上の「見る画面」を替えると表示されることがあります。',
   freeOnly: `位置を揃えられるのは、「${TERM.free}」セクションの中のものどうしです。`,
   autoPos: `このものは「自動で並ぶ」場所にあるため、位置は上から順に決まります。好きな位置に置くときは、「${TERM.free}」セクションに移してください。`,

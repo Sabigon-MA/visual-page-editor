@@ -7,7 +7,7 @@
 import { cmpSpec, indentAt, indentUnit, parseCss, specificity, splitSelectors } from '../../../doc/css';
 import { FREE_CLASS, newPeClass, reorderZ, takenPeClasses, upsertRule, type Box, type ZAction } from '../../../doc/free';
 import {
-  areaInnerHtml, BASE_RULES, editedRule, emptyAreaRules, generateGrid, gridDiff, inferBands, isWrapNode, LAYOUT_FILE, orderIds, overlapBox, parseGridArea, patchGridCss,
+  areaInnerHtml, BASE_RULES, BLANK_H, editedRule, emptyAreaRules, generateGrid, gridDiff, inferBands, isWrapNode, LAYOUT_FILE, orderIds, overlapBox, parseGridArea, patchGridCss,
   REF_W, structureOf, TEXT_KINDS, widenButton, WRAP_CLASS, type GEl, type GKind, type GOut, type GPage, type GPrev, type GRule, type ParsedArea,
 } from '../../../doc/freeGrid';
 import { classList, insertNode, removeNode, type HNode } from '../../../doc/html';
@@ -736,6 +736,18 @@ export function newGridSection(layout: string, cls: string, minH: number): { css
   const rules: GRule[] = emptyAreaRules(cls, minH);
   const p = patchGridCss(layout, rules.filter((r) => r.sel === '.pe-free' || r.sel.startsWith('.pe-free :where')), rules);
   return p.conflict !== undefined ? null : { css: p.text };
+}
+
+// 新しいページの中身：大見出しを 1 つ置いた、自由に置けるセクション（白紙から作るときの最初のページと同じ組み立て）
+export function newGridPage(layout: string, files: Record<string, string>, titleHtml: string): { main: string; css: string } | null {
+  const taken = takenPeClasses(files);
+  const area = newPeClass(taken);
+  const title = newPeClass(taken);
+  const g = generateGrid(area, { minH: BLANK_H, els: [{ id: title, kind: 'heading', x: 164, y: 120, w: 620, h: 55, z: 1 }] }, null, () => newPeClass(taken));
+  const p = patchGridCss(layout, g.rules.filter((r) => r.sel === '.pe-free' || r.sel.startsWith('.pe-free :where')), g.rules);
+  if (p.conflict !== undefined) return null;
+  const inner = areaInnerHtml(g.order, new Map([[title, `<h1 class="${title}">${titleHtml}</h1>`]]), '      ', '  ', '    ');
+  return { main: `  <main>\n    <section class="${FREE_CLASS} ${area}">${inner}</section>\n  </main>`, css: p.text };
 }
 
 // 吸着の線に足す、中央の列の端（案D-3 のエリア。表示の座標）

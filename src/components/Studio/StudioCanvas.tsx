@@ -19,6 +19,7 @@ import { CropOverlay, dropCrop, ResizeHandle, startCrop, useCrop, useCropKeys } 
 import { toast } from '../common/Toast';
 import { useFrame } from './bridge';
 import { computeFocus, type FocusResult } from './codeFocus';
+import { CanvasMenu, closeCanvasMenu, PressMarks, useCanvasMenu } from './CanvasMenu';
 import css from './Canvas.module.css';
 import { PlaceHint } from './Add/PlaceHint';
 import { friendly } from './words';
@@ -277,11 +278,13 @@ export function StudioCanvas() {
     });
     d.addEventListener('mouseleave', () => st().setHover(null));
     d.addEventListener('mousedown', (e) => {
+      closeCanvasMenu();
       const target = e.target as Element;
       const editing = st().editingText;
       if (editing && target.closest('[data-pe-editing]')) return; // 文字の編集中はそのまま
       if (editing) finishEditing();
       e.preventDefault();
+      if (e.button === 2) return; // 右クリックは、contextmenu で受ける（動かし始めない）
       const el = peOf(target);
       // 自由配置のエリアの中：動かす・範囲選択・置く（UX-02）
       if (freeMouseDown(d, e, el)) {
@@ -312,6 +315,22 @@ export function StudioCanvas() {
       if (!(e.target as Element).closest('[data-pe-editing]')) e.preventDefault();
     });
     d.addEventListener('submit', (e) => e.preventDefault());
+    // 右クリック：押したものを選んで、できることのメニューを出す（文字の書き換え中・切り抜き中・置く場所を選んでいる間は出さない）
+    d.addEventListener('contextmenu', (e) => {
+      if (st().editingText) return;
+      e.preventDefault();
+      if (st().cropping || useFree.getState().tool !== 'select') return;
+      let el = peOf(e.target as Element);
+      for (let c: Element | null = el; c; c = c.parentElement) if (isFreeEl(c)) { el = c; break; }
+      if (el && isWrapperEl(el)) el = el.parentElement;
+      const path = el?.getAttribute('data-pe');
+      const f = frameRef.current;
+      if (!path || !f) return;
+      if (!st().selected.includes(path)) st().select([path]);
+      const r = f.getBoundingClientRect();
+      const z = r.width / f.offsetWidth || 1;
+      useCanvasMenu.setState({ at: { x: r.left + e.clientX * z, y: r.top + e.clientY * z } });
+    });
     d.addEventListener('dblclick', (e) => {
       const el = peOf(e.target as Element);
       if (el?.tagName === 'IMG') return startCrop(el.getAttribute('data-pe')!); // 画像はダブルクリックで切り抜き（IM-08）
@@ -360,6 +379,9 @@ export function StudioCanvas() {
       if (st().editingText) {
         if (e.key === 'Escape' || (e.key === 'Enter' && (e.ctrlKey || e.metaKey))) {
           e.preventDefault();
+          finishEditing();
+        } else if (e.key === 'Enter' && !e.shiftKey && !composing && !e.isComposing && /^(A|BUTTON)$/.test(d.querySelector('[data-pe-editing]')?.tagName ?? '')) {
+          e.preventDefault(); // ボタン・リンクは 1 行がふつうなので、Enter で決める（改行は Shift + Enter）
           finishEditing();
         } else if (e.key === 'Enter') {
           e.preventDefault();
@@ -743,6 +765,7 @@ export function StudioCanvas() {
             {cropEl && <CropOverlay el={cropEl} rect={sz(rectOf(cropEl))} zoom={zoom} />}
             <FreeOverlay doc={frameDoc} zoom={zoom} sz={sz} selected={selected} />
           </div>
+          {!placing && !cropping && <PressMarks doc={frameDoc} sz={sz} rectOf={rectOf} hover={hover} />}
           {oneImg && !cropping && !freeOne && <ResizeHandle el={oneImg} path={oneImg.getAttribute('data-pe')!} rect={sz(rectOf(oneImg))} zoom={zoom} />}
           {freeOne && !cropping && <FreeHandles el={freeOne} zoom={zoom} sz={sz} />}
           {areaOne && <AreaHandle el={areaOne} zoom={zoom} sz={sz} />}
@@ -753,6 +776,7 @@ export function StudioCanvas() {
           </button>
         )}
       </div>
+      <CanvasMenu />
     </div>
   );
 }

@@ -165,7 +165,7 @@ export const nearLine = (sel: Sel) => {
 export const SHADOW = [{ v: 'none', label: 'なし' }, { v: '0 2px 8px rgba(0, 0, 0, 0.12)', label: '弱い' }, { v: '0 10px 28px rgba(0, 0, 0, 0.22)', label: '強い' }];
 export const nearShadow = (sel: Sel) => {
   const v = sel.look('box-shadow');
-  return !v || v === 'none' ? SHADOW[0].v : /28px/.test(v) ? SHADOW[2].v : SHADOW[1].v;
+  return !v || v === 'none' || /inset/.test(v) ? SHADOW[0].v : /28px/.test(v) ? SHADOW[2].v : SHADOW[1].v;
 };
 export const BORDER = [{ v: 'none', label: 'なし' }, { v: '1px solid #c9c4bb', label: '細い' }, { v: '3px solid #1d1b29', label: '太い' }];
 export const nearBorder = (sel: Sel) => {

@@ -77,7 +77,9 @@ function ConfirmBody({ c }: { c: NonNullable<ReturnType<typeof useConfirm.getSta
             onChange={(e) => setValue(e.target.value)}
             onFocus={(e) => e.target.setSelectionRange(0, e.target.value.lastIndexOf('.') > 0 ? e.target.value.lastIndexOf('.') : e.target.value.length)}
             onKeyDown={(e) => {
-              if (e.key === 'Enter' && value.trim()) ok();
+              if (e.key !== 'Enter' || e.nativeEvent.isComposing || !value.trim()) return;
+              e.preventDefault(); // 閉じたあとにフォーカスが戻るボタンを、同じ Enter で押してしまわないように
+              ok();
             }}
           />
         </label>

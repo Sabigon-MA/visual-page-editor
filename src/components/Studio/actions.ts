@@ -11,7 +11,9 @@ import { pageHtml } from '../../doc/samples';
 import { isFreeArea } from '../../doc/free';
 import { addRules, assetsUsed, cleanupRemoved, cloneFragment, makeCtx, missingAssets, placementClass, sigOf } from '../../doc/freeCopy';
 import { missingCss, type Snippet } from '../../doc/snippets';
-import { isHtml, pageList, resolvePath, type DocProject } from '../../doc/types';
+import { LAYOUT_FILE } from '../../doc/freeGrid';
+import { writePress, type PressTo } from '../../doc/press';
+import { isHtml, pageList, relativePath, resolvePath, type DocProject } from '../../doc/types';
 import { dirOf, placeCopy, renameHref, type MapData } from '../../doc/map';
 import { logActivity } from '../../store/docStorage';
 import type { HistoryHead } from '../../history/types';
@@ -23,7 +25,7 @@ import { choiceDialog, promptDialog } from '../Dialog/confirm';
 import { undoAction } from './undoToast';
 import { toast } from '../common/Toast';
 import { insertImages } from './imageOps';
-import { gridAreaClass, gridDelete } from './Free/gridOps';
+import { gridAreaClass, gridDelete, newGridPage, pageUsesGrid } from './Free/gridOps';
 
 const st = () => useStudio.getState();
 
@@ -285,30 +287,66 @@ function slugify(name: string): string {
   return ascii || 'page';
 }
 
+// 新しいページのファイル（まだ書かない）。今のページと同じ CSS を読み込む。
+// 自由に置けるページから作るときは、新しいページも自由に置けるようにする（作ったページで、部品を置けないことがないように）
+function newPageFiles(name: string, base: string): { file: string; files: Record<string, string> } {
+  const s = st();
+  const files = s.project!.files;
+  let file = `${base}.html`;
+  for (let i = 2; files[file] !== undefined; i++) file = `${base}-${i}.html`;
+  const links = docOf(files[s.page]).stylesheets.map((l) => {
+    const to = resolvePath(s.page, l.href);
+    return `<link rel="stylesheet" href="${to ? relativePath(file, to) : l.href}">`;
+  }).join('\n  ');
+  const free = pageUsesGrid(s.page, files) && !s.errors[LAYOUT_FILE] ? newGridPage(files[LAYOUT_FILE], files, escapeText(name)) : null;
+  const main = free?.main ?? `  <main class="section">\n    <h1>${escapeText(name)}</h1>\n  </main>`;
+  const html = pageHtml(name, main).replace('<link rel="stylesheet" href="css/style.css">', () => links || '<link rel="stylesheet" href="css/style.css">');
+  return { file, files: { [file]: html, ...(free ? { [LAYOUT_FILE]: free.css } : {}) } };
+}
+
+// ボタン・リンクの行き先を決める（UX-04）。入力が使えないときは理由を返す
+export function setPress(path: string, to: PressTo): string | null {
+  const s = st();
+  const n = currentNode(path);
+  if (!n || !canEditPage()) return null;
+  const src = s.project!.files[s.page];
+  const r = writePress(src, docOf(src), n, s.page, to);
+  if ('why' in r) return r.why;
+  s.applyFiles({ [s.page]: r.src }, { origin: 'canvas', select: [path], label: '押したときの動き' });
+  return null;
+}
+
+// 新しいページを作って、ボタンの行き先にする（1 回の「元に戻す」で両方戻る）。今のページは開いたまま
+export function pressNewPage(path: string, name: string): string | null {
+  const s = st();
+  const n = currentNode(path);
+  const title = name.replace(/[<>]/g, '').trim();
+  if (!n || !title || !canEditPage()) return null;
+  const ascii = slugify(title);
+  const { file, files } = newPageFiles(title, ascii === 'index' ? 'page' : ascii);
+  const src = s.project!.files[s.page];
+  const r = writePress(src, docOf(src), n, s.page, { kind: 'page', file });
+  if ('why' in r) return null;
+  s.applyFiles({ ...files, [s.page]: r.src }, { origin: 'page', order: [...pageList(s.project!), file], select: [path], label: `「${title}」ページの追加` });
+  toast.ok(`「${title}」ページを作って、つなぎました`, { label: 'そのページを開く', run: () => st().setPage(file) });
+  return file;
+}
+
 // 作ったファイル名を返す（やめたときは null）
 // place：Map から追加するときの置き場所（ファイルと同じ 1 回の変更で Map 情報に書く。元に戻すと両方戻る）
 export async function addPage(place?: { at: (file: string) => (m: MapData) => MapData; mapBase: MapData }): Promise<string | null> {
   const s = st();
-  const name = await promptDialog({ title: '新しいページ', message: 'ページの名前と、ファイル名（英数字）を決めます。', input: { label: 'ページの名前', value: '新しいページ' } });
+  const name = await promptDialog({ title: '新しいページ', message: '名前は、あとで変えられます。', input: { label: 'ページの名前', value: '新しいページ' } });
   if (!name) return null;
-  const files = s.project!.files;
-  let base = slugify(name);
-  if (base === 'page' || base === 'index') {
-    const f = await promptDialog({ title: 'ファイル名', message: '英数字で入力します（about → about.html）。', input: { label: 'ファイル名', value: 'page' } });
-    if (!f) return null;
-    base = slugify(f);
-  }
-  let file = `${base}.html`;
-  for (let i = 2; files[file] !== undefined; i++) file = `${base}-${i}.html`;
-  // 今のページと同じ CSS を読み込む
-  const doc = docOf(files[s.page]);
-  const links = doc.stylesheets.map((l) => `<link rel="stylesheet" href="${l.href}">`).join('\n  ');
-  const html = pageHtml(name, `  <main class="section">\n    <h1>${escapeText(name)}</h1>\n  </main>`).replace('<link rel="stylesheet" href="css/style.css">', links || '<link rel="stylesheet" href="css/style.css">');
+  // 日本語の名前のときは page.html・page-2.html にする（英数字のファイル名を聞かない。あとで「ページ」の一覧から変えられる）
+  const ascii = slugify(name);
+  const base = ascii === 'index' ? 'page' : ascii;
+  const { file, files: made } = newPageFiles(name, base);
   // ファイルと並び順を 1 回の変更にする（元に戻すと両方戻る）
   const order = [...pageList(s.project!), file];
-  s.applyFiles({ [file]: html }, { origin: 'page', order, label: `${file} の追加`, ...(place ? { map: place.at(file), mapBase: place.mapBase } : {}) });
+  s.applyFiles(made, { origin: 'page', order, label: `${file} の追加`, ...(place ? { map: place.at(file), mapBase: place.mapBase } : {}) });
   if (st().workspace === 'editor') st().setPage(file);
-  toast.ok(`${file} を作りました`);
+  toast.ok(`「${name}」ページを作りました`);
   return file;
 }
 
@@ -357,6 +395,19 @@ export async function deletePage(page: string) {
 }
 
 // ファイル名を変え、ほかのファイルからのリンク（href）も書き換える
+// ページの名前（タブと検索結果に出る名前。<title>）を変える
+export async function titlePage(page: string) {
+  const s = st();
+  const src = s.project!.files[page];
+  if (s.errors[page]) return toast.warn(`${page} のコードに直す所があるため、名前を変えられません`);
+  const doc = docOf(src);
+  const name = (await promptDialog({ title: 'ページの名前', message: 'ブラウザのタブや検索結果に出る名前です。', input: { label: '名前', value: doc.title?.text ?? '' } }))?.trim();
+  if (!name || name === doc.title?.text) return;
+  if (st().project!.files[page] !== src) return;
+  const html = doc.title ? src.slice(0, doc.title.innerStart) + escapeText(name) + src.slice(doc.title.innerEnd) : appendToHead(src, doc, `<title>${escapeText(name)}</title>`);
+  st().applyFiles({ [page]: html }, { origin: 'page', label: 'ページの名前' });
+}
+
 export async function renamePage(page: string) {
   const s = st();
   const next = await promptDialog({ title: 'ファイル名を変える', message: 'ほかのページからのリンクも新しい名前に書き換えます。', input: { label: 'ファイル名', value: page } });
