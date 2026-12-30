@@ -35,17 +35,21 @@ export async function backupWithNotice(kind: 'backup' | 'rescue' = 'rescue') {
   const bad = Object.keys(brokenAssets(p.assets));
   const assets = bad.length
     ? `画像は ${all.length} 件のうち ${all.length - bad.length} 件が入ります。データが壊れている次の ${bad.length} 件は入りません：\n${bad.slice(0, 8).map((a) => `・${a}`).join('\n')}${bad.length > 8 ? `\n・ほか ${bad.length - 8} 件` : ''}`
-    : all.length ? `画像（${all.length} 件）もすべてそのまま入ります。` : '';
+    : all.length ? `画像（${all.length} 件）` : '';
   const drafts = pendingDrafts().length;
+  // 最初は、入るもの・入らないもの・開き方だけ。細かい説明は「詳しく見る」（壊れた画像・未確定の下書きの注意は隠さない）
   const ok = await confirmDialog({
     title: kind === 'backup' ? '続きを編集するためのZIPを保存します' : 'バックアップを保存します',
     message:
-      `今の編集内容のファイル（HTML・CSS・JS）が入ります。保存できていない最新の変更も入ります。${assets}\n` +
-      '「サイト全体」の作業情報（カードの配置・グループ・親子・メモ・構想ページ）・ページの並び順・画像の改名前の名前は、復旧用の情報として「_pageedit-recovery」フォルダに入ります。\n' +
-      'ホームの「バックアップから開く」で読み込むと、新しい制作物として続きを編集できます。\n\n' +
-      `入らないもの：記録（別案と履歴の過去の記録）・ほかの制作案・元に戻す／やり直すの履歴・パネルの配置やカーソルの位置・ページのつながりの未確定の下書き${drafts ? `（いま ${drafts} 件あります）` : ''}。\n` +
+      `入るもの：今のページとCSS${bad.length ? '' : assets ? `・${assets}` : ''}。まだ保存できていない最新の変更も入ります。\n` +
+      (bad.length ? `⚠ ${assets}\n` : '') +
+      `入らないもの：記録・ほかの案・「元に戻す」の履歴${drafts ? `・ページのつながりの未確定の下書き（いま ${drafts} 件あります）` : ''}。\n` +
+      '開き方：ホームの「バックアップから開く」で、新しい制作物として続きを編集できます。',
+    details:
+      '「サイト全体」の作業情報（カードの配置・グループ・親子・メモ・構想ページ）・ページの並び順・画像の改名前の名前は、復旧用の情報として「_pageedit-recovery」フォルダーに入ります。\n' +
+      `入らないものは、ほかに、パネルの配置やカーソルの位置${drafts ? '' : '・ページのつながりの未確定の下書き'}です。\n` +
       'サイトとして公開するときは、「サイトを書き出す」を使ってください。',
-    ok: '書き出す',
+    ok: '保存する',
   });
   if (ok) exportBackup(kind);
 }

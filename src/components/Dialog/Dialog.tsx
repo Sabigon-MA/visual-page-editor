@@ -83,6 +83,12 @@ function ConfirmBody({ c }: { c: NonNullable<ReturnType<typeof useConfirm.getSta
         </label>
       )}
       {c.message && <p className={styles.message}>{c.message}</p>}
+      {c.details && (
+        <details className={styles.more}>
+          <summary>詳しく見る</summary>
+          <p className={styles.message}>{c.details}</p>
+        </details>
+      )}
     </Modal>
   );
 }

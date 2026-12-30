@@ -110,7 +110,10 @@ export default function StudioRoot() {
           )}
         </>
       )}
-      <ConfirmDialog />
+      {/* 確認の画面のボタンも、ほかの画面と同じ紺色にする（UX-03。以前のエディターの確認はそのまま） */}
+      <div className={s.dialogTone}>
+        <ConfirmDialog />
+      </div>
       <Toast />
       {screen !== 'home' && <TipLayer />}
     </>

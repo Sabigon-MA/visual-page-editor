@@ -25,6 +25,15 @@
   font-size: 13px;
 }
 
+/* 確認の画面（共通の部品）の色を、この画面の紺にそろえる（UX-03） */
+.dialogTone {
+  display: contents;
+  --accent: #4338ca;
+  --accent-hover: #3730a3;
+  --accent-bg: #ebe9fb;
+  --accent-text: #4338ca;
+}
+
 /* :where で弱くする（ボタンごとの色の指定が勝つように。紺のボタンの文字が黒くならないように） */
 :where(.studio) button {
   font: inherit;
