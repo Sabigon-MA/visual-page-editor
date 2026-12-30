@@ -369,7 +369,7 @@ function LeftPanel() {
                 [
                   ['all', 'すべて'],
                   ['normal', '名前を付けた記録'],
-                  ['backup', '復元前の退避'],
+                  ['backup', '戻す前の記録'],
                 ] as [PointKindFilter, string][]
               ).map(([k, label]) => (
                 <button key={k} type="button" aria-pressed={kind === k} onClick={() => hv().set({ kind: k })}>
@@ -1422,7 +1422,7 @@ export function HistoryWorkspace() {
         <section className={h.center} aria-label="履歴">
           {low && status === 'ready' && (
             <div className={h.lowBar} role="alert">
-              <span>⚠ 保存先（このブラウザー）の空きが少なくなっています（{low}）。記録の保存と、退避が必要な復元は、空きが足りないと止まります。</span>
+              <span>⚠ 保存先（このブラウザー）の空きが少なくなっています（{low}）。記録の保存と、戻す前の状態を記録に残す復元は、空きが足りないと止まります。</span>
               <button type="button" className={s.btn} onClick={() => hv().set({ capOpen: true })}>
                 容量の内訳を見る
               </button>

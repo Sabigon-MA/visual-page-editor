@@ -57,7 +57,7 @@ function useSide(projectId: string, head: HistoryHead, ref: string, scope: strin
     if (ref === WORK) {
       if (!project) return { ok: false, ref, reason: '制作物が開かれていません' };
       const pl = head.plans.find((p) => p.id === head.editingPlanId)!;
-      return { ok: true, ref, kind: 'work', planId: pl.id, title: 'いまの作業', meta: `${pl.name}・編集中・自動保存`, project, keys: project.assets, url: assetUrlFor(project.assets, editScope(project.id)), missing: [], damaged: [], stamp: project.meta.updatedAt };
+      return { ok: true, ref, kind: 'work', planId: pl.id, title: pl.name, meta: 'いまの作業（編集中）', project, keys: project.assets, url: assetUrlFor(project.assets, editScope(project.id)), missing: [], damaged: [], stamp: project.meta.updatedAt };
     }
     if (!point && !plan) return { ok: false, ref, reason: '比べるものが見つかりません（ほかの画面で変わった可能性があります）' };
     if (!view) return null;
@@ -68,9 +68,9 @@ function useSide(projectId: string, head: HistoryHead, ref: string, scope: strin
     const url = scopedAssetUrl(view.state, scope);
     if (point) {
       const pl = head.plans.find((p) => p.id === point.planId);
-      return { ok: true, ref, kind: 'point', planId: point.planId, title: point.name, meta: `${pl?.name ?? ''}・${shortDate(point.createdAt)}${point.kind === 'backup' ? '・退避' : ''}`, project: view.project, keys, url, missing: view.missing, damaged: view.damaged, point };
+      return { ok: true, ref, kind: 'point', planId: point.planId, title: point.name, meta: `${pl?.name ?? ''}・${shortDate(point.createdAt)}${point.kind === 'backup' ? '・戻す前の記録' : ''}`, project: view.project, keys, url, missing: view.missing, damaged: view.damaged, point };
     }
-    return { ok: true, ref, kind: 'plan', planId: plan!.id, title: 'いまの作業', meta: `${plan!.name}・自動保存`, project: view.project, keys, url, missing: view.missing, damaged: view.damaged, workUpdatedAt: plan!.workUpdatedAt };
+    return { ok: true, ref, kind: 'plan', planId: plan!.id, title: plan!.name, meta: 'いまの作業', project: view.project, keys, url, missing: view.missing, damaged: view.damaged, workUpdatedAt: plan!.workUpdatedAt };
   }, [ref, project, head, view, point, plan, scope]);
 }
 
@@ -1055,7 +1055,7 @@ function PickDialog({ head, side, cur, other, onPick, onClose }: { head: History
                 ['all', 'すべて'],
                 ['work', 'いまの作業'],
                 ['point', '記録'],
-                ['backup', '復元前の退避'],
+                ['backup', '戻す前の記録'],
               ] as const
             ).map(([k, n]) => (
               <button key={k} type="button" aria-pressed={fk === k} onClick={() => (setFk(k), setAt(-1))}>
@@ -1094,7 +1094,7 @@ function PickDialog({ head, side, cur, other, onPick, onClose }: { head: History
                       </span>
                     </span>
                     <span>
-                      {isCur ? <span className={`${h.tag} ${h.editing}`}>いまの {L}</span> : isOther ? <span className={`${h.tag} ${h.ro}`}>{O} で表示中</span> : it.point?.kind === 'backup' ? <span className={`${h.tag} ${h.ro}`}>退避</span> : null}
+                      {isCur ? <span className={`${h.tag} ${h.editing}`}>いまの {L}</span> : isOther ? <span className={`${h.tag} ${h.ro}`}>{O} で表示中</span> : it.point?.kind === 'backup' ? <span className={`${h.tag} ${h.ro}`}>戻す前の記録</span> : null}
                     </span>
                   </button>
                 );

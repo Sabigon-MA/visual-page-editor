@@ -36,10 +36,10 @@ export interface BackupNeed {
 export async function needBackup(projectId: string, head: HistoryHead, planId: string, currentFp: string | null): Promise<BackupNeed> {
   const plan = head.plans.find((p) => p.id === planId);
   const base = plan?.basePointId ? head.points.find((p) => p.id === plan.basePointId) : null;
-  if (currentFp === null) return { need: true, reason: 'いまの作業と記録が同じかどうか確かめられないため、念のため退避します' };
-  if (!base) return { need: true, reason: 'いまの作業の元になった記録が分からないため、退避します' };
-  if (base.fp !== currentFp) return { need: true, reason: `いまの作業は、最後の記録「${base.name}」と違う（まだ記録していない変更がある）ため、退避します` };
-  const unsure = (why: string): BackupNeed => ({ need: true, reason: `いまの作業は記録「${base.name}」と同じですが、${why}ため、念のため退避します` });
+  if (currentFp === null) return { need: true, reason: 'いまの作業と記録が同じかどうか確かめられないため、念のため戻す前の状態を記録に残します' };
+  if (!base) return { need: true, reason: 'いまの作業の元になった記録が分からないため、戻す前の状態を記録に残します' };
+  if (base.fp !== currentFp) return { need: true, reason: `いまの作業は、最後の記録「${base.name}」と違う（まだ記録していない変更がある）ため、戻す前の状態を記録に残します` };
+  const unsure = (why: string): BackupNeed => ({ need: true, reason: `いまの作業は記録「${base.name}」と同じですが、${why}ため、念のため戻す前の状態を記録に残します` });
   let proof: Awaited<ReturnType<typeof readBaseProof>>;
   try {
     proof = await readBaseProof(projectId, base.id);
@@ -57,7 +57,7 @@ export async function needBackup(projectId: string, head: HistoryHead, planId: s
   }
   const built = viewProject({ id: projectId, name: '' }, body.state, data).project;
   if (validateProject(built)) return unsure('その記録の中身から制作物を組み立てられない');
-  return { need: false, reason: `いまの作業は記録「${base.name}」と同じで、その記録から戻せることを確かめたので、退避は要りません`, keep: { pointId: base.id, sig: proof.sig, texts: proof.texts } };
+  return { need: false, reason: `いまの作業は記録「${base.name}」と同じで、その記録から戻せることを確かめたので、新しく残す必要はありません`, keep: { pointId: base.id, sig: proof.sig, texts: proof.texts } };
 }
 
 // 退避の地点の情報（6-02）：名前「（戻す先）に戻す前」・種類 backup・restoreOf・メモに戻す先の名前と日時
@@ -128,7 +128,7 @@ export async function checkRestore(pointId: string): Promise<RestoreCheck | { er
   const backup = await needBackup(head.projectId, head, point.planId, fp);
   const est = await freeSpace();
   const need = (backup.need ? backupBytes : 0) + restoreBytes;
-  const space: Check = !est ? { state: 'unknown', text: '空きの目安を取得できません（止めずに進めます。保存できなければ、何も変えずに知らせます）' } : est.free < need * 1.2 + 1024 * 1024 ? { state: 'warn', text: `保存先の空きが足りません（空き 約 ${mb(est.free)}・必要 約 ${mb(need)}）。容量の内訳から、使わない記録や制作物を削除してください` } : { state: 'ok', text: `空きは足ります（空き 約 ${mb(est.free)}・${backup.need ? '退避と' : ''}復元に 約 ${mb(need)}）` };
+  const space: Check = !est ? { state: 'unknown', text: '空きの目安を取得できません（止めずに進めます。保存できなければ、何も変えずに知らせます）' } : est.free < need * 1.2 + 1024 * 1024 ? { state: 'warn', text: `保存先の空きが足りません（空き 約 ${mb(est.free)}・必要 約 ${mb(need)}）。容量の内訳から、使わない記録や制作物を削除してください` } : { state: 'ok', text: `空きは足ります（空き 約 ${mb(est.free)}・${backup.need ? '戻す前の状態の記録と' : ''}復元に 約 ${mb(need)}）` };
   return { save, assets, space, backup, body: body.ok ? { ok: true, reason: '' } : { ok: false, reason: body.reason }, rev: head.rev };
 }
 
@@ -211,12 +211,12 @@ export async function runRestore(pointId: string, onStep: (s: Step, skipped?: bo
       } catch (e) {
         const q = !(e instanceof HistoryError) && classifySaveError(e).kind === 'quota';
         if (e instanceof HistoryError) void hv().load(projectId, true);
-        return fail('backup', `退避できなかったため、復元は始めていません。いまの作業も記録も変わっていません（${e instanceof HistoryError ? e.message : q ? '保存先の容量が足りません' : classifySaveError(e).detail}）`, q);
+        return fail('backup', `戻す前の状態を記録に残せなかったため、復元は始めていません。いまの作業も記録も変わっていません（${e instanceof HistoryError ? e.message : q ? '保存先の容量が足りません' : classifySaveError(e).detail}）`, q);
       }
       backup = head.points.find((p) => p.id === info.id) ?? null;
       if (hv().projectId === projectId) hv().setHead(head);
     }
-    if (!same()) return fail('backup', backup ? `制作物が変わったため、復元を取り消しました。退避した記録「${backup.name}」は残っています` : '制作物が変わったため、復元は始めていません');
+    if (!same()) return fail('backup', backup ? `制作物が変わったため、復元を取り消しました。戻す前の状態の記録「${backup.name}」は残っています` : '制作物が変わったため、復元は始めていません');
     // 5. 復元して保存（トランザクション 2）
     onStep('restore');
     // 開くページ：戻した地点の代表ページ（なければ今のページ）。日時と最後に見たページは地点に入れていない
@@ -228,8 +228,8 @@ export async function runRestore(pointId: string, onStep: (s: Step, skipped?: bo
     } catch (e) {
       const q = !(e instanceof HistoryError) && classifySaveError(e).kind === 'quota';
       void hv().load(projectId, true);
-      const why = e instanceof HistoryError ? (e.why === 'baseChanged' ? `${e.message}。もう一度押すと、確かめ直して、必要なら退避してから戻します` : e.message) : q ? '保存先の容量が足りません' : classifySaveError(e).detail;
-      return fail('restore', `復元を取り消しました。いまの作業は、復元する前のままです。${backup ? `退避した記録「${backup.name}」は残っています。` : ''}元に戻すの記録も残っています（${why}）`, q);
+      const why = e instanceof HistoryError ? (e.why === 'baseChanged' ? `${e.message}。もう一度押すと、確かめ直して、必要なら戻す前の状態を記録に残してから戻します` : e.message) : q ? '保存先の容量が足りません' : classifySaveError(e).detail;
+      return fail('restore', `復元を取り消しました。いまの作業は、復元する前のままです。${backup ? `戻す前の状態の記録「${backup.name}」は残っています。` : ''}元に戻すの記録も残っています（${why}）`, q);
     }
     // 6. 確定したあとだけ：前の回を閉じ、新しい回を開き、この案の元に戻すの記録を空にする
     useFlowView.getState().set({ drafts: {}, connecting: null, picker: null, test: null });
@@ -237,11 +237,11 @@ export async function runRestore(pointId: string, onStep: (s: Step, skipped?: bo
     if (hv().projectId === projectId) hv().set({ head: res.head, status: 'ready', looking: null, cmp: null, tray: [] });
     onStep('done');
     const bkp = backup;
-    toast(`記録「${point.name}」に戻しました。${bkp ? `戻す前の作業は「${bkp.name}」に退避しています。` : ''}この案の元に戻す・やり直すの記録は空になりました`, bkp ? { label: '退避を確認', run: () => hv().set({ sel: bkp.id, looking: null, cmp: null }), alive: () => hv().head?.points.some((p) => p.id === bkp.id) === true } : undefined);
+    toast(`記録「${point.name}」に戻しました。${bkp ? `戻す前の状態は記録「${bkp.name}」に残しています。` : ''}この案の「元に戻す・やり直す」の記録は空になりました`, bkp ? { label: '戻す前の記録を見る', run: () => hv().set({ sel: bkp.id, looking: null, cmp: null }), alive: () => hv().head?.points.some((p) => p.id === bkp.id) === true } : undefined);
     return { ok: true, backup };
   } catch (e) {
     const c = classifySaveError(e);
-    return fail('restore', `${backup ? `復元を取り消しました。いまの作業は、復元する前のままです。退避した記録「${backup.name}」は残っています。` : '復元は始めていません。いまの作業はそのままです。'}（${c.detail}）`, c.kind === 'quota');
+    return fail('restore', `${backup ? `復元を取り消しました。いまの作業は、復元する前のままです。戻す前の状態の記録「${backup.name}」は残っています。` : '復元は始めていません。いまの作業はそのままです。'}（${c.detail}）`, c.kind === 'quota');
   } finally {
     if (st().saveSession === session && st().hold) st().set({ hold: null });
   }

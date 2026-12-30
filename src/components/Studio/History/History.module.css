@@ -1889,6 +1889,25 @@
   gap: 4px;
   align-items: center;
 }
+/* 「詳しく見る」（最初は閉じておく説明。UX-03） */
+.more {
+  border-top: 1px solid var(--s-line);
+  padding-top: 8px;
+}
+.more > summary {
+  width: max-content;
+  cursor: pointer;
+  color: var(--s-accent);
+  font-size: 12px;
+  font-weight: 600;
+  padding: 2px 0;
+}
+.more[open] > summary {
+  margin-bottom: 8px;
+}
+.more > .checks {
+  margin-top: 8px;
+}
 .warnText {
   color: var(--s-warn);
   font-weight: 700;

@@ -209,7 +209,7 @@ function CapacityForm({ projectId }: { projectId: string }) {
         <dl className={h.info}>
           <dt>記録</dt>
           <dd>
-            {ok!.points + ok!.backups} 件（ふつうの記録 {ok!.points}・復元前の退避 {ok!.backups}）
+            {ok!.points + ok!.backups} 件（ふつうの記録 {ok!.points}・戻す前の記録 {ok!.backups}）
           </dd>
           <dt>制作案</dt>
           <dd>
