@@ -242,7 +242,7 @@ describe('復元（6-01〜6-13）', () => {
     failTx((n, m) => m === 'readwrite' && sameStores(n, ['projects', 'histories', 'points', 'blobs']), new Error('書けませんでした'));
     const r = await runRestore(p1.id, () => undefined);
     expect(r).toMatchObject({ ok: false, step: 'restore' });
-    expect(!r.ok && r.message).toContain('復元を取り消しました。いまの作業は、復元する前のままです。退避した地点「初稿に戻す前」は残っています');
+    expect(!r.ok && r.message).toContain('復元を取り消しました。いまの作業は、復元する前のままです。退避した記録「初稿に戻す前」は残っています');
     expect(await storage.getProject('p1')).toEqual(before);
     expect(st().project!.files['index.html']).toBe(html('変更'));
     expect(st().past.length).toBe(past);

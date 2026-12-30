@@ -56,7 +56,7 @@ export function PointLook({ projectId, id }: { projectId: string; id: string }) 
     return (
       <div className={h.look}>
         <div className={h.stateMsg}>
-          この保存地点は見つかりません。
+          この記録は見つかりません。
           <div style={{ marginTop: 10 }}>
             <button type="button" className={s.btn} onClick={closeLook}>
               閉じる
@@ -82,13 +82,13 @@ export function PointLook({ projectId, id }: { projectId: string; id: string }) 
           </span>
           <span className={`${h.muted} ${h.lookHint}`}>見ているだけで、いまの制作物は変わりません</span>
         </div>
-        <button type="button" className={s.btn} onClick={() => useHistoryView.getState().set({ branchFrom: info.id })} title="この地点と同じ中身で、新しい案を作ります。元の案・地点・編集中の案は変わりません">
+        <button type="button" className={s.btn} onClick={() => useHistoryView.getState().set({ branchFrom: info.id })} title="この記録と同じ中身で、新しい案を作ります。元の案・記録・編集中の案は変わりません">
           <Icon path={HICON.branch} size={13} /> 別案を作る…
         </button>
-        <button type="button" className={s.btn} onClick={() => void openCompare(info.id, info.planId === head!.editingPlanId ? WORK : planWork(info.planId))} title="この地点と、その案のいまの作業を並べて見ます（閉じると、この確認に戻ります）">
+        <button type="button" className={s.btn} onClick={() => void openCompare(info.id, info.planId === head!.editingPlanId ? WORK : planWork(info.planId))} title="この記録と、その案のいまの作業を並べて見ます（閉じると、この確認に戻ります）">
           <Icon path={HICON.compare} size={13} /> 比較
         </button>
-        <button type="button" className={s.btn} onClick={() => useHistoryView.getState().set({ restoreAsk: info.id })} title="この地点の状態に戻します（先に確認を出します。ほかの案の地点なら、先に切り替えます）">
+        <button type="button" className={s.btn} onClick={() => useHistoryView.getState().set({ restoreAsk: info.id })} title="この記録の状態に戻します（先に確認を出します。ほかの案の記録なら、先に切り替えます）">
           <Icon path={HICON.restore} size={13} /> 復元…
         </button>
         <button type="button" className={s.btn} onClick={closeLook}>
@@ -124,7 +124,7 @@ export function PointLook({ projectId, id }: { projectId: string; id: string }) 
       </div>
       {ok && (ok.missing.length > 0 || ok.damaged.length > 0) && (
         <div className={h.lookWarn} role="alert">
-          ⚠ この地点の画像のうち、{ok.missing.length ? `見つからないもの ${ok.missing.length} 件（${ok.missing.slice(0, 3).join('、')}）` : ''}
+          ⚠ この記録の画像のうち、{ok.missing.length ? `見つからないもの ${ok.missing.length} 件（${ok.missing.slice(0, 3).join('、')}）` : ''}
           {ok.missing.length && ok.damaged.length ? '、' : ''}
           {ok.damaged.length ? `中身が保存したときと一致しないもの ${ok.damaged.length} 件（${ok.damaged.slice(0, 3).join('、')}）` : ''}
           があります。表示されない画像があります。
@@ -132,7 +132,7 @@ export function PointLook({ projectId, id }: { projectId: string; id: string }) 
       )}
       <div className={h.lookBody}>
         {!view ? (
-          <div className={h.stateMsg}>地点を読み込み中…</div>
+          <div className={h.stateMsg}>記録を読み込み中…</div>
         ) : !view.ok ? (
           <div className={h.stateMsg}>⚠ {view.reason}</div>
         ) : tab === 'design' ? (
@@ -193,7 +193,7 @@ function PageView({ html, width }: { html: string; width: number }) {
     <div ref={setBox} style={{ height: '100%', padding: 16, boxSizing: 'border-box' }}>
       {z > 0 && (
         <div className={h.pageFrame} style={{ width: width * z, height: hgt }}>
-          <iframe title="保存地点のページ（読み取り専用）" sandbox="allow-same-origin" srcDoc={html} style={{ width, height: hgt / z, transform: `scale(${z})` }} />
+          <iframe title="記録のページ（読み取り専用）" sandbox="allow-same-origin" srcDoc={html} style={{ width, height: hgt / z, transform: `scale(${z})` }} />
         </div>
       )}
     </div>
@@ -204,7 +204,7 @@ function Images({ assets, missing, damaged, hashes, url, onFixed }: { assets: Re
   const broken = brokenAssets(assets);
   const [fix, setFix] = useState<string | null>(null);
   const names = Object.keys(assets).sort();
-  if (!names.length && !missing.length && !damaged.length) return <div className={h.stateMsg}>この地点には画像がありません。</div>;
+  if (!names.length && !missing.length && !damaged.length) return <div className={h.stateMsg}>この記録には画像がありません。</div>;
   return (
     <div className={h.imgGrid}>
       {names.map((n) => {

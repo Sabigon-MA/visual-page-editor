@@ -45,7 +45,7 @@ export function Preview() {
       const href = a.getAttribute('href')!;
       if (href.startsWith('#')) return; // ページ内はブラウザに任せる
       e.preventDefault();
-      if (/^(mailto|tel):/i.test(href)) return setMsg(`${href.startsWith('mailto') ? 'メール' : '電話'}のリンクです（${href.replace(/^\w+:/, '')}）。Webテストでは送りません`);
+      if (/^(mailto|tel):/i.test(href)) return setMsg(`${href.startsWith('mailto') ? 'メール' : '電話'}のリンクです（${href.replace(/^\w+:/, '')}）。「動きを試す」では送りません`);
       if (/^https?:|^\/\//i.test(href)) return setMsg(`外のサイトへのリンクです（${href}）。書き出したサイトでは${a.getAttribute('target') === '_blank' ? '新しいタブで' : ''}開きます`);
       const [path, hash = ''] = href.split('#');
       const target = resolvePath(cur.page, path);
@@ -56,12 +56,12 @@ export function Preview() {
     });
     d.addEventListener('submit', (e) => {
       e.preventDefault();
-      setMsg('フォームの送信です。Webテストでは送りません');
+      setMsg('フォームの送信です。「動きを試す」では送りません');
     });
   };
 
   return (
-    <div className={p.wrap} role="dialog" aria-label="Webテスト">
+    <div className={p.wrap} role="dialog" aria-label="動きを試す">
       <div className={p.bar}>
         <button type="button" className={p.btn} disabled={hist.at === 0} onClick={() => setHist((h) => ({ ...h, at: h.at - 1 }))} aria-label="戻る">
           <Icon path={ICONS.back2} />
@@ -102,7 +102,7 @@ export function Preview() {
         </div>
       )}
       <div className={p.stage}>
-        <iframe key={`${seq}`} ref={frame} className={p.frame} style={width ? { width } : undefined} title="Webテスト" srcDoc={html} onLoad={onLoad} />
+        <iframe key={`${seq}`} ref={frame} className={p.frame} style={width ? { width } : undefined} title="動きを試す" srcDoc={html} onLoad={onLoad} />
       </div>
     </div>
   );

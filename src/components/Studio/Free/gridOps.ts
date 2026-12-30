@@ -154,7 +154,7 @@ function handConflict(areaEl: Element, els: Element[], writes: Map<Element, stri
   const d = areaEl.ownerDocument;
   const strong = (r: StyleRuleLike, el: Element) => splitSelectors(r.selectorText).some((p) => safeMatch(el, p) && cmpSpec(specificity(p), ONE_CLASS) >= 0);
   for (const r of handRules(d)) {
-    if (strong(r, areaEl)) for (const p of AREA_PROTECT) if (r.style.getPropertyValue(p)) return `手書きの CSS「${r.selectorText}」が、エリアの ${p} を指定しています`;
+    if (strong(r, areaEl)) for (const p of AREA_PROTECT) if (r.style.getPropertyValue(p)) return `手書きの CSS「${r.selectorText}」が、セクションの ${p} を指定しています`;
     for (const el of els) {
       if (!strong(r, el)) continue;
       for (const p of new Set([...PROTECT, ...(writes.get(el) ?? [])])) if (r.style.getPropertyValue(p) && p !== 'margin') return `手書きの CSS「${r.selectorText}」が ${p} を指定しています（PageEdit も配置に使うため）`;
@@ -171,7 +171,7 @@ function handConflict(areaEl: Element, els: Element[], writes: Map<Element, stri
     return probe.style;
   };
   const ast = inline(areaEl);
-  if (ast) for (const p of AREA_PROTECT) if (ast.getPropertyValue(p)) return `エリアの style 属性が ${p} を指定しています`;
+  if (ast) for (const p of AREA_PROTECT) if (ast.getPropertyValue(p)) return `セクションの style 属性が ${p} を指定しています`;
   for (const el of els) {
     const st0 = inline(el);
     if (!st0) continue;
@@ -275,9 +275,9 @@ export function gridCommit(areaPath: string, mutate: (c: GridCtx) => void, o: Co
   const area = doc.byPath.get(areaPath);
   const areaCls = gridAreaClass(area, files);
   const areaEl = elOf(areaPath);
-  if (!area || !areaCls || !areaEl) return stop('自由配置のエリアが見つかりません');
+  if (!area || !areaCls || !areaEl) return stop('自由に置けるセクションが見つかりません');
   const parsed = parseGridArea(area, areaCls, layout, src);
-  if (parsed.problems.length) return stop(`このエリアの配置を CSS から読み取れません（${parsed.problems[0]}）。表示はファイルのままです`);
+  if (parsed.problems.length) return stop(`このセクションの配置を CSS から読み取れません（${parsed.problems[0]}）。表示はファイルのままです`);
   // 同じ配置用のクラスを、ほかのページやこのエリアの外でも使っている（コードで HTML を写したなど）：書き換えると、操作していない所まで動く
   const shared = sharedUse([areaCls, ...parsed.page.els.map((e) => e.id), ...parsed.wrapNode.keys()], files, s.page, src, area);
   if (shared) return stop(`${shared}。操作していない所の配置が変わらないよう、書き換えません`);
@@ -365,7 +365,7 @@ export function gridCommit(areaPath: string, mutate: (c: GridCtx) => void, o: Co
     why: null,
   };
   // 配置のルールがない子（コードで書いた要素など）：配置に加えない。クラスも足さない。HTML の並びと親も変えない（エリアの HTML は今の並びのまま）
-  if (parsed.unplaced.length) parsed.frozen.push('エリアの中に、配置の決まっていない手書きの要素があります');
+  if (parsed.unplaced.length) parsed.frozen.push('セクションの中に、配置の決まっていない手書きの要素があります');
   // 手書きの CSS（style.css など）が、動かす要素の配置を上書きしていたら止める
   if (o.layout) {
     const els: HTMLElement[] = [];
@@ -469,7 +469,7 @@ function sharedUse(ids: string[], files: Record<string, string>, page: string, s
     if (m) return `ほかのページ（${f}）も、同じ配置用のクラス「.${m[1]}」を使っています`;
   }
   const m = re.exec(src.slice(0, area.start) + src.slice(area.end));
-  if (m) return `このページの、このエリアの外でも、同じ配置用のクラス「.${m[1]}」を使っています`;
+  if (m) return `このページの、このセクションの外でも、同じ配置用のクラス「.${m[1]}」を使っています`;
   return null;
 }
 
@@ -588,7 +588,7 @@ export function gridAreaHeight(areaPath: string, h: number | 'fit', key: string)
   return gridCommit(areaPath, (c) => {
     if (h === 'fit') c.page.minH = 0;
     else c.page.minH = r1(Math.max(40, c.vm.y(h)));
-  }, { key, label: 'エリアの高さの変更', select: 'keep' });
+  }, { key, label: 'セクションの高さの変更', select: 'keep' });
 }
 
 // 文字の要素の、置いたときの大きさ（表示に仮に入れて測る。すぐに外す）
@@ -636,7 +636,7 @@ export function gridInsert(areaPath: string, kind: 'text' | 'heading' | 'button'
     c.add({ id, kind: gk, x: r1(clampX(x, w)), y: r1(Math.max(0, y)), w: r1(Math.min(REF_W, w)), h: r1(h), z: Math.max(0, ...c.page.els.map((e) => e.z)) + 1 }, text);
     c.want(id, box.y);
     made = id;
-  }, { key, label: '要素の追加', select: [], extraFiles });
+  }, { key, label: '部品の追加', select: [], extraFiles });
   if (!r || !made) return null;
   const path = docOf(r.files[st().page] ?? st().project!.files[st().page]).byPath.get(areaPath);
   const n = path ? findIn(path, made) : null;

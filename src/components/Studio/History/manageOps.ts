@@ -49,7 +49,7 @@ export async function runDelete(what: DeleteWhat, confirmed: DeleteImpact): Prom
     const gone = new Set(r.impact.points.map((p) => p.id));
     if (c && (gone.has(c.a) || gone.has(c.b) || c.a === `work:${what.id}` || c.b === `work:${what.id}`)) closeCompare();
     if (hv().projectId === projectId) hv().set({ head: r.head, status: 'ready', looking: gone.has(hv().looking ?? '') ? null : hv().looking });
-    toast(`${what.kind === 'point' ? '地点' : '案'}「${name ?? ''}」を削除しました。${r.impact.unknown ? '読めない・確かめられない地点や案の作業があるため、画像のデータは消していません' : `空いた容量 約 ${formatBytes(r.impact.freedBytes)}`}`);
+    toast(`${what.kind === 'point' ? '記録' : '案'}「${name ?? ''}」を削除しました。${r.impact.unknown ? '読めない・確かめられない記録や案の作業があるため、画像のデータは消していません' : `空いた容量 約 ${formatBytes(r.impact.freedBytes)}`}`);
     return { ok: true };
   } catch (e) {
     if (e instanceof HistoryError && (e.why === 'deleteChanged' || e.why === 'unreadable')) {
@@ -112,7 +112,7 @@ export async function repairFromFile(hash: AssetHash): Promise<FileRepair> {
   return {
     kind: 'bad',
     file: f.name,
-    reason: `選んだ「${f.name}」は、保存したときの画像とデータが一致しないため、使えません。見た目が同じでも、縮小・圧縮・形式の変換をした画像や、${r.ext === 'svg' ? 'SVG の保存のしかた（文字のまま・Base64 など）が違うもの、' : ''}名前が同じで中身が違う画像では直せません。PageEdit に取り込む前の元の画像か、PageEdit で書き出した zip・控えの中の画像を選んでください`,
+    reason: `選んだ「${f.name}」は、保存したときの画像とデータが一致しないため、使えません。見た目が同じでも、縮小・圧縮・形式の変換をした画像や、${r.ext === 'svg' ? 'SVG の保存のしかた（文字のまま・Base64 など）が違うもの、' : ''}名前が同じで中身が違う画像では直せません。PageEdit に取り込む前の元の画像か、PageEdit で書き出した zip・バックアップの中の画像を選んでください`,
   };
 }
 

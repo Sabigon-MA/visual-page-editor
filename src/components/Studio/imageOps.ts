@@ -53,8 +53,8 @@ function notPlaced(t: EditTicket, paths: string[], imported: boolean) {
   if (!sameSession(t)) return;
   const what = st().page !== t.page ? '表示するページが変わった' : 'ページの中身が変わった';
   if (!imported) return void toast(`${what}ため、画像を置くのをやめました。もう一度置いてください`);
-  toast(`読み込んでいる間に${what}ため、画像はページに置かず素材トレイに入れました`, {
-    label: '素材トレイで見る',
+  toast(`読み込んでいる間に${what}ため、画像はページに置かず画像置き場に入れました`, {
+    label: '画像置き場で見る',
     run: () => {
       if (!sameSession(t)) return stale();
       st().setLayout({ trayOpen: true });
@@ -217,7 +217,7 @@ export async function insertImages(target?: { parent: HNode; index: number } | n
   // <head> に link を足したときは、挿入した画像の位置がずれるので、ずれた分を足す
   const shift = files[s.page].length - r.html.length;
   s.applyFiles(files, { origin: 'canvas', select: { offset: r.offset + shift } });
-  toast(paths.length > 1 ? `画像を${paths.length}枚追加しました` : '画像を追加しました。内容を伝える画像なら、代替テキストを入れてください');
+  toast(paths.length > 1 ? `画像を${paths.length}枚追加しました` : '画像を追加しました。内容を伝える画像なら、画像の説明を入れてください');
 }
 
 // 画像が入れた場所の幅からはみ出さないように、基本の指定（img { max-width: 100%; height: auto; }）がなければ足す

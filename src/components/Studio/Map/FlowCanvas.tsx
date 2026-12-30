@@ -30,7 +30,7 @@ const fv = () => useFlowView.getState();
 export const MARK: Record<LinkItem['status'], string> = { ok: '✓', none: '○', broken: '⚠', check: '?' };
 
 export function StatusMark({ l, tent }: { l: LinkItem; tent?: boolean }) {
-  if (tent) return <span className={`${f.st} ${f.st_none}`} title="構想へ仮接続（サイト構成の中だけ）" style={{ color: '#5b4fd1' }}>◌</span>;
+  if (tent) return <span className={`${f.st} ${f.st_none}`} title="構想へ仮接続（「サイト全体」の中だけ）" style={{ color: '#5b4fd1' }}>◌</span>;
   return <span className={`${f.st} ${f[`st_${l.status}`]}`} title={l.note} aria-label={l.note}>{MARK[l.status]}</span>;
 }
 
@@ -386,7 +386,7 @@ export function FlowCanvas({ model }: { model: FlowModel }) {
                           e.stopPropagation();
                           void selectLink(model, l.id).then((ok) => ok && fv().set({ picker: l.id }));
                         }}
-                        title={`${l.text}（${l.section}・${l.file}:${l.line}）\n${l.note}${tent ? '\n構想へ仮接続（サイト構成の中だけ）' : ''}`}
+                        title={`${l.text}（${l.section}・${l.file}:${l.line}）\n${l.note}${tent ? '\n構想へ仮接続（「サイト全体」の中だけ）' : ''}`}
                       >
                         <StatusMark l={l} tent={tent} />
                         <span className={f.text}>{l.text}</span>
@@ -574,7 +574,7 @@ function FlowZoomBar({ onFit, vpRef }: { onFit(): void; vpRef: React.RefObject<H
         <Icon path={ICONS.fit} size={14} /> 全体
       </button>
       <span className={m.vsep} />
-      <span className={m.legend} title="線は HTML の href から読み取ったもの。点線は構想への仮接続（サイト構成の中だけ）">
+      <span className={m.legend} title="線は HTML の href から読み取ったもの。点線は構想への仮接続（「サイト全体」の中だけ）">
         <span>
           <i style={{ borderTop: '2px solid #4338ca' }} />リンク
         </span>

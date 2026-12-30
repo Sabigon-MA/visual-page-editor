@@ -112,7 +112,7 @@ export function ImageCard({ path, node, el }: { path: string; node: HNode; el: H
       {/* 代替テキスト（IM-12）。同じ画像でも、置いた場所ごとに書く */}
       <div className={i.row}>
         <div className={i.label}>
-          <span>代替テキスト</span>
+          <span>画像の説明</span>
           <span className={i.css}>alt</span>
         </div>
         {altReview === path && !decorative && (
@@ -132,7 +132,7 @@ export function ImageCard({ path, node, el }: { path: string; node: HNode; el: H
             onChange={(e) => setAlt(e.target.value)}
             onBlur={commitAlt}
             onKeyDown={(e) => e.key === 'Enter' && (e.currentTarget as HTMLInputElement).blur()}
-            aria-label="代替テキスト"
+            aria-label="画像の説明"
           />
         )}
         {missing && <p className={i.imgWarn}>説明がありません。読み上げや、画像が表示されないときに使われます</p>}

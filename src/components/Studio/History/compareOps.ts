@@ -51,11 +51,11 @@ export async function openCompare(a: string, b: string): Promise<boolean> {
   const head = hv().head;
   // 地点がなくても、ほかの案（「別案を試す」で作った案）があれば比べられる
   if (!head || (!head.points.length && !head.plans.some((p) => !p.archived && p.id !== head.editingPlanId))) {
-    toast('比べるには、保存地点か、ほかの案が 1 つ以上必要です。「地点を保存」で残すか、「＋ 別案を試す」で案を増やしてください');
+    toast('比べるには、記録か、ほかの案が 1 つ以上必要です。「今の状態を記録」で残すか、「＋ 別案を試す」で案を増やしてください');
     return false;
   }
   if (a === b) {
-    toast('同じものどうしは比べられません。ほかの案か地点を選んでください');
+    toast('同じものどうしは比べられません。ほかの案か記録を選んでください');
     return false;
   }
   opening = true;

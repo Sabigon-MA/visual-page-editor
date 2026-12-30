@@ -90,7 +90,7 @@ export const freeKids = (area: Element) => [...area.children].flatMap((c) => (is
 // 案D-3 のエリアで、位置を変えられる幅か（PC の幅だけ。狭い幅の配置は自動）
 export function gridWidthOk(): boolean {
   if (device() === 'pc') return true;
-  toast(device() === 'sp' ? 'スマホの幅では、自由配置の要素は上から順に自動で並びます。位置や大きさは PC の幅（1024px 以上）で変えてください' : 'タブレットの幅では、PC の配置が自動で縮みます。位置や大きさは PC の幅（1024px 以上）で変えてください');
+  toast(device() === 'sp' ? 'スマホの幅では、自由に置いたものは上から順に自動で並びます。位置や大きさは PC の幅（1024px 以上）で変えてください' : 'タブレットの幅では、PC の配置が自動で縮みます。位置や大きさは PC の幅（1024px 以上）で変えてください');
   return false;
 }
 
@@ -199,7 +199,7 @@ export function writeFree(areaPath: string, edits: FreeEdit[], opts: WriteOpts =
   const s = st();
   const d = device();
   if (d === 'sp' && edits.some((e) => e.box)) {
-    toast('スマホの幅では、自由配置の要素は上から順に自動で並びます。位置や大きさは PC かタブレットの幅で変えてください');
+    toast('スマホの幅では、自由に置いたものは上から順に自動で並びます。位置や大きさは PC かタブレットの幅で変えてください');
     return false;
   }
   const files0 = s.project!.files;
@@ -387,7 +387,7 @@ export function align(mode: AlignMode) {
   if (!list.length) return;
   const a = elOf(list[0].area)!;
   const inner = innerOf(a);
-  if (new Set(list.map((x) => x.area)).size > 1) return toast('揃えられるのは、同じエリアの中の要素どうしです');
+  if (new Set(list.map((x) => x.area)).size > 1) return toast('揃えられるのは、同じセクションの中のものどうしです');
   const next = alignBoxes(list.map((x) => x.box), mode, inner);
   commitMove(list.map((x, i) => ({ path: x.path, box: next[i] })), `align:${Date.now()}`);
 }
@@ -395,7 +395,7 @@ export function align(mode: AlignMode) {
 export function distribute(axis: 'x' | 'y') {
   const list = selectedBoxes();
   if (list.length < 3) return toast('等間隔にするには、3 つ以上選んでください');
-  if (new Set(list.map((x) => x.area)).size > 1) return toast('等間隔にできるのは、同じエリアの中の要素どうしです');
+  if (new Set(list.map((x) => x.area)).size > 1) return toast('等間隔にできるのは、同じセクションの中のものどうしです');
   const next = distributeBoxes(list.map((x) => x.box), axis);
   commitMove(list.map((x, i) => ({ path: x.path, box: next[i] })), `dist:${Date.now()}`);
 }
@@ -439,7 +439,7 @@ const LOOK: Partial<Record<FreeTool, [string, string][]>> = {
 // エリアの中の、box の位置に要素を足す（box.w が 0 なら幅は文字に合わせる）
 export function insertAt(kind: Exclude<FreeTool, 'select' | 'image'>, areaPath: string, box: Box) {
   if (!canEditPage()) return;
-  if (device() === 'sp') return toast('スマホの幅では、自由配置の要素は自動で並びます。PC かタブレットの幅で置いてください');
+  if (device() === 'sp') return toast('スマホの幅では、自由に置いたものは自動で並びます。PC かタブレットの幅で置いてください');
   const s = st();
   if (isGridPath(areaPath)) {
     if (!gridWidthOk()) return;
@@ -484,7 +484,7 @@ function topZ(areaPath: string): number {
 // 画像を置く（パソコンから、または素材トレイの素材）
 export async function insertImageAt(areaPath: string, box: Box, source: ImageSource | null = null) {
   if (!canEditPage()) return;
-  if (device() === 'sp') return toast('スマホの幅では、自由配置の要素は自動で並びます。PC かタブレットの幅で置いてください');
+  if (device() === 'sp') return toast('スマホの幅では、自由に置いたものは自動で並びます。PC かタブレットの幅で置いてください');
   const t = editTicket();
   if (!t) return;
   let paths: string[] | null;
@@ -497,7 +497,7 @@ export async function insertImageAt(areaPath: string, box: Box, source: ImageSou
   if (!paths?.length) return;
   if (!samePage(t)) {
     // 読み込んでいる間にページや中身が変わった（取り込んだ画像は素材トレイに残る）
-    if (typeof source !== 'string') toast('読み込んでいる間にページが変わったため、画像はページに置かず素材トレイに入れました');
+    if (typeof source !== 'string') toast('読み込んでいる間にページが変わったため、画像はページに置かず画像置き場に入れました');
     return;
   }
   const s = st();
@@ -511,7 +511,7 @@ export async function insertImageAt(areaPath: string, box: Box, source: ImageSou
     const ratio = await imageRatio(s.project!.assets[paths[0]]);
     if (!samePage(t)) return;
     gridInsertImage(areaPath, box, (c) => imgHtml(url, null).replace('<img ', `<img class="${c}" `), ratio, `insert:${Date.now()}`);
-    toast('画像を置きました。内容を伝える画像なら、右の「属性」で代替テキストを入れてください');
+    toast('画像を置きました。内容を伝える画像なら、右の「属性」で画像の説明を入れてください');
     return;
   }
   const cls = newPeClass(takenPeClasses(s.project!.files));
@@ -524,7 +524,7 @@ export async function insertImageAt(areaPath: string, box: Box, source: ImageSou
   if (!r) return;
   const path = `${areaPath}.${at}`;
   writeFree(areaPath, [{ path, box: b, width: true, z: topZ(areaPath) + 1 }], { html: r.html, select: [path], newBoxes: { [path]: b }, key: `insert:${cls}` });
-  toast('画像を置きました。内容を伝える画像なら、右の「属性」で代替テキストを入れてください');
+  toast('画像を置きました。内容を伝える画像なら、右の「属性」で画像の説明を入れてください');
 }
 
 // 画像の縦横比（高さ ÷ 幅）。読めなければ 2 / 3
@@ -593,7 +593,7 @@ export function copyFree(): boolean {
   clip = { page: s.page, files, need: needOf(items.map((i) => i.html).join('\n'), true, s.page, files, s.project!.assets), items, fromGrid: isGridPath(list[0].area) };
   clearClip();
   navigator.clipboard?.writeText(items.map((i) => i.html).join('\n')).catch(() => undefined);
-  toast(list.length > 1 ? `${list.length}個の要素をコピーしました` : '要素をコピーしました');
+  toast(list.length > 1 ? `選んだ ${list.length} 個をコピーしました` : '選んだものをコピーしました');
   return true;
 }
 
@@ -612,7 +612,7 @@ export function pasteFree(): boolean {
   if (!clip) return false;
   const area = pasteTargetArea();
   if (!area) {
-    toast('自由配置の要素は、自由配置のエリア（またはその中の要素）を選んでから貼り付けてください');
+    toast('自由に置いたものは、自由に置けるセクション（またはその中のもの）を選んでから貼り付けてください');
     return true;
   }
   if (device() === 'sp') {
@@ -642,7 +642,7 @@ function pasteItems(from: Clip, areaPath: string, offset: number, why: 'dup' | '
   if (toGrid && !gridWidthOk()) return;
   // まとめて写す（写した要素どうしの id の参照を、まとめて付け替える）
   const out = cloneItems(from.items.map((it) => it.html), { rootInFree: true, src: { page: from.page, files: from.files }, dst: { page: s.page, files }, area: areaCls, taken, noSp: true });
-  if (!out) return toast('貼り付けを中止しました。写す要素の HTML を読み取れませんでした');
+  if (!out) return toast('貼り付けを中止しました。コピーした内容を読み取れませんでした');
   // 貼り付ける先の配置の方式に合わせる（FR-14）：配置のルールは写さず、貼り付けたあとに計算し直す。見た目のルールだけ写す
   const css = addRules(files, rulesForTarget(out.rules, toGrid), target);
   if (toGrid) {
@@ -710,9 +710,9 @@ export function insertFreeSection(target: { parent: HNode; index: number } | nul
     const layout = s.project!.files[LAYOUT_FILE];
     if (parseCss(layout).error) return toast(`${LAYOUT_FILE} にエラーがあるため書き換えられません。コードを直すと続けられます`);
     const g = newGridSection(layout, cls, NEW_AREA_HEIGHT);
-    if (!g) return toast('自由配置のセクションを足せませんでした。配置専用の CSS に、手で書いた同じ名前のルールがあります');
+    if (!g) return toast('自由に置けるセクションを足せませんでした。配置専用の CSS に、手で書いた同じ名前のルールがあります');
     s.applyFiles({ [s.page]: r.html, [LAYOUT_FILE]: g.css }, { origin: 'canvas', select: [path] });
-    toast('自由配置のセクションを足しました。上の「テキスト」「画像」を選んで、置きたい場所をクリックしてください');
+    toast('自由に置けるセクションを足しました。上の「テキスト」「画像」を選んで、置きたい場所をクリックしてください');
     return;
   }
   const files = { ...s.project!.files };
@@ -725,7 +725,7 @@ export function insertFreeSection(target: { parent: HNode; index: number } | nul
   const html = sh.html;
   const sel = docOf(html).all.find((n) => classList(n).includes(cls))?.path ?? path;
   s.applyFiles({ [s.page]: html, [sh.sheet]: css }, { origin: 'canvas', select: [sel] });
-  toast('自由配置のセクションを足しました。上の「テキスト」「画像」を選んで、置きたい場所をクリックしてください');
+  toast('自由に置けるセクションを足しました。上の「テキスト」「画像」を選んで、置きたい場所をクリックしてください');
 }
 
 // エリアの高さ（今の画面幅）。fit：中身に合わせる
@@ -733,7 +733,7 @@ export function setAreaHeight(areaPath: string, h: number | 'fit', key?: string)
   const a = elOf(areaPath);
   if (!a || !canEditPage()) return;
   const d = device();
-  if (d === 'sp') return toast('スマホの幅では、エリアの高さは中身に合わせて自動で決まります');
+  if (d === 'sp') return toast('スマホの幅では、セクションの高さは中身に合わせて自動で決まります');
   if (isGridPath(areaPath)) {
     if (gridWidthOk()) gridAreaHeight(areaPath, h, key ?? `area-h:${areaPath}`);
     return;
@@ -786,7 +786,7 @@ export function splitOnPhone(paths: string[]) {
     css = upsertRule(css, childSel(peClassOfKid(k)!, 'sp', areaCls), SP_MEDIA, entries);
   });
   s.applyFiles({ [sheetName]: css }, { origin: 'canvas', key: `sp-split:${Date.now()}`, select: s.selected });
-  toast('スマホでは、重なっていた要素を縦に並べました（PC とタブレットの配置はそのままです）');
+  toast('スマホでは、重なっていたものを縦に並べました（PC とタブレットの配置はそのままです）');
 }
 const zOfSafe = (el: Element | null) => (el ? zOf(el) : 0);
 void contentEdges;

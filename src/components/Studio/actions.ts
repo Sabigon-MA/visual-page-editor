@@ -67,7 +67,7 @@ export function inGridArea(n: HNode | null | undefined, files: Record<string, st
   for (let p = n ?? null; p; p = p.parent) if (gridAreaClass(p, files)) return true;
   return false;
 }
-const GRID_STOP = 'この自由配置のエリアには、位置の決まっていない要素は入れられません。';
+const GRID_STOP = 'この自由に置けるセクションには、位置の決まっていないものは入れられません。';
 
 // ページが読み込む最後の CSS（新しいルールはここに書く）
 export function mainSheet(page?: string): string | null {
@@ -82,7 +82,7 @@ export function mainSheet(page?: string): string | null {
 }
 
 export function insertSnippet(sn: Snippet, target = defaultTarget()) {
-  if (target && inGridArea(target.parent, st().project!.files)) return void toast(`追加を中止しました。${GRID_STOP}要素追加のボタンを、エリアにドラッグしてください`);
+  if (target && inGridArea(target.parent, st().project!.files)) return void toast(`追加を中止しました。${GRID_STOP}部品を足すのボタンを、セクションにドラッグしてください`);
   if (sn.pick === 'image') return void insertImages(target); // 画像はファイルを選んでから足す（IM-01・IM-02）
   if (!target || !canEditPage()) return;
   const s = st();
@@ -119,7 +119,7 @@ export function moveElement(path: string, parentPath: string, index: number) {
   const parent = doc?.byPath.get(parentPath);
   if (!n || !parent) return;
   // 案D-3 の自由配置のエリア（中の入れ物も）：HTML の順番は置いた位置で決まり、配置の CSS とそろっている。レイヤーからは並べ替えない
-  if (inGridArea(n.parent, s.project!.files) || inGridArea(parent, s.project!.files)) return void toast('自由配置のエリアの中の順番は、置いた位置で決まります。動かすときは、キャンバスでドラッグしてください');
+  if (inGridArea(n.parent, s.project!.files) || inGridArea(parent, s.project!.files)) return void toast('自由に置けるセクションの中の順番は、置いた位置で決まります。動かすときは、キャンバスでドラッグしてください');
   const r = moveNode(s.project!.files[s.page], n, parent, index);
   if (!r) return;
   s.applyFiles({ [s.page]: r.html }, { origin: 'canvas', select: { offset: r.offset } });
@@ -158,7 +158,7 @@ export function deleteSelected() {
     nodes = nodes.filter((n) => !gridOf(n));
     if (!nodes.length) {
       s.applyFiles(gfiles, { origin: 'canvas', select: [] });
-      toast(count > 1 ? `${count}個の要素を削除しました` : '要素を削除しました', undoAction());
+      toast(count > 1 ? `選んだ ${count} 個を削除しました` : '選んだものを削除しました', undoAction());
       return;
     }
   }
@@ -171,7 +171,7 @@ export function deleteSelected() {
   const base = { ...s.project!.files, ...gfiles };
   const css = cleanupRemoved(base, { ...base, [s.page]: html }, nodes, s.page);
   s.applyFiles({ ...gfiles, [s.page]: html, ...css }, { origin: 'canvas', select: [] });
-  toast(count > 1 ? `${count}個の要素を削除しました` : '要素を削除しました', undoAction());
+  toast(count > 1 ? `選んだ ${count} 個を削除しました` : '選んだものを削除しました', undoAction());
 }
 
 // 貼り付ける先のページが読み込む CSS に写す（読み込んでいない CSS のルールは、そのページの最後の CSS へ）
@@ -226,7 +226,7 @@ export function copySelected() {
   const html = nodeHtml(files[s.page], n);
   clip = { html, rootInFree: isFreeArea(n.parent), page: s.page, files, need: needOf(html, isFreeArea(n.parent), s.page, files, s.project!.assets) };
   navigator.clipboard?.writeText(html).catch(() => undefined);
-  toast('要素をコピーしました');
+  toast('選んだものをコピーしました');
 }
 
 export function pasteElement() {
@@ -238,7 +238,7 @@ export function pasteElement() {
   const miss = missingAssets(clip.need, s.project!.assets);
   if (miss.length) return toast(`貼り付けを中止しました。この制作物（制作案）に、同じ画像がありません：${miss.join('、')}`);
   const files = s.project!.files;
-  if (inGridArea(t.parent, files)) return toast(`貼り付けを中止しました。${GRID_STOP}エリアの外に貼り付けてください`);
+  if (inGridArea(t.parent, files)) return toast(`貼り付けを中止しました。${GRID_STOP}セクションの外に貼り付けてください`);
   const c = cloneInto(clip, s.page, t.parent, files);
   const r = insertNode(files[s.page], t.parent, t.index, c.html);
   if (r) s.applyFiles({ [s.page]: r.html, ...c.css }, { origin: 'canvas', select: { offset: r.offset } });
@@ -432,7 +432,7 @@ export async function exportZip() {
   const g = await checkTab();
   if (st().project?.id !== p.id) return;
   if (!g.ok) {
-    toast(g.reason, { label: '控えを書き出す', run: () => void backupFromToast() });
+    toast(g.reason, { label: 'バックアップを保存', run: () => void backupFromToast() });
     return;
   }
   const head = g.head;
@@ -493,10 +493,10 @@ async function exportProjectZip(p: DocProject, src: ZipSource) {
     const lines = [...bad.map((a) => `・${a}：${PROBLEM_LABEL[broken[a]]}`), ...src.missing.map((a) => `・${a}：画像のデータが見つかりません`)];
     const n = bad.length + src.missing.length;
     const c = await choiceDialog({
-      title: `壊れた素材が ${n} 件あります`,
-      message: `${lines.slice(0, 5).join('\n')}${lines.length > 5 ? `\n・ほか ${lines.length - 5} 件` : ''}\n\nこのまま書き出すと、これらの画像は zip に入らず、書き出したページでは表示されません。${src.editing ? '素材トレイで「画像を選び直す」と直せます。' : 'この案に切り替えてから、素材トレイで直せます。'}`,
-      ok: '壊れた素材を除いて書き出す',
-      ...(src.editing && bad.length ? { alt: '素材トレイで直す' } : {}),
+      title: `壊れた画像が ${n} 件あります`,
+      message: `${lines.slice(0, 5).join('\n')}${lines.length > 5 ? `\n・ほか ${lines.length - 5} 件` : ''}\n\nこのまま書き出すと、これらの画像は zip に入らず、書き出したページでは表示されません。${src.editing ? '画像置き場で「画像を選び直す」と直せます。' : 'この案に切り替えてから、画像置き場で直せます。'}`,
+      ok: '壊れた画像を除いて書き出す',
+      ...(src.editing && bad.length ? { alt: '画像置き場で直す' } : {}),
       cancel: 'やめる',
     });
     if (c === 'alt') {
@@ -509,7 +509,7 @@ async function exportProjectZip(p: DocProject, src: ZipSource) {
   const lost = skipped.length + src.missing.length;
   saveAs(new Blob([zip as BlobPart], { type: 'application/zip' }), `${fileName(p.name + src.suffix)}.zip`);
   logActivity({ kind: 'export', projectId: p.id, name: p.name, detail: `サイト一式（zip）${src.suffix ? `・${src.suffix.slice(1)}` : ''}` });
-  toast(lost ? `サイト一式を zip で書き出しました（壊れていて読めない素材 ${lost} 件は入れていません）` : 'サイト一式を zip で書き出しました');
+  toast(lost ? `完成サイトのZIPを書き出しました（壊れていて読めない画像 ${lost} 件は入れていません）` : '完成サイトのZIPを書き出しました');
 }
 // 控えに入れる復旧用の情報（サイトのファイルと名前がぶつからない場所に置く）
 export { RECOVERY_FORMAT, RECOVERY_VERSION };
@@ -555,5 +555,5 @@ export function exportBackup(kind: 'backup' | 'rescue' = 'rescue') {
   const stamp = `${d.getFullYear()}${String(d.getMonth() + 1).padStart(2, '0')}${String(d.getDate()).padStart(2, '0')}-${String(d.getHours()).padStart(2, '0')}${String(d.getMinutes()).padStart(2, '0')}`;
   saveAs(new Blob([zip as BlobPart], { type: 'application/zip' }), `${fileName(plan ? `${p.name}-${plan.name}` : p.name)}-${kind === 'backup' ? '編集用バックアップ' : '控え'}-${stamp}.zip`);
   logActivity({ kind: 'export', projectId: p.id, name: p.name, detail: kind === 'backup' ? '編集用バックアップ（zip）' : '控え（zip）' });
-  toast(skipped.length ? `控えを書き出しました。壊れていて読めない素材 ${skipped.length} 件（${skipped.slice(0, 2).join('、')}${skipped.length > 2 ? ' など' : ''}）は入っていません` : kind === 'backup' ? '編集用バックアップを書き出しました。ホームの「バックアップから開く」で読み込めます' : '控えを zip で書き出しました');
+  toast(skipped.length ? `バックアップを保存しました。壊れていて読めない画像 ${skipped.length} 件（${skipped.slice(0, 2).join('、')}${skipped.length > 2 ? ' など' : ''}）は入っていません` : kind === 'backup' ? '続きを編集するためのZIPを書き出しました。ホームの「バックアップから開く」で読み込めます' : 'バックアップを zip で書き出しました');
 }

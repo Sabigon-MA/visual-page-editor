@@ -36,28 +36,28 @@ export interface BackupNeed {
 export async function needBackup(projectId: string, head: HistoryHead, planId: string, currentFp: string | null): Promise<BackupNeed> {
   const plan = head.plans.find((p) => p.id === planId);
   const base = plan?.basePointId ? head.points.find((p) => p.id === plan.basePointId) : null;
-  if (currentFp === null) return { need: true, reason: 'いまの作業と地点が同じかどうか確かめられないため、念のため退避します' };
-  if (!base) return { need: true, reason: 'いまの作業の元になった地点が分からないため、退避します' };
-  if (base.fp !== currentFp) return { need: true, reason: `いまの作業は、最後の地点「${base.name}」と違う（地点に残していない変更がある）ため、退避します` };
-  const unsure = (why: string): BackupNeed => ({ need: true, reason: `いまの作業は地点「${base.name}」と同じですが、${why}ため、念のため退避します` });
+  if (currentFp === null) return { need: true, reason: 'いまの作業と記録が同じかどうか確かめられないため、念のため退避します' };
+  if (!base) return { need: true, reason: 'いまの作業の元になった記録が分からないため、退避します' };
+  if (base.fp !== currentFp) return { need: true, reason: `いまの作業は、最後の記録「${base.name}」と違う（まだ記録していない変更がある）ため、退避します` };
+  const unsure = (why: string): BackupNeed => ({ need: true, reason: `いまの作業は記録「${base.name}」と同じですが、${why}ため、念のため退避します` });
   let proof: Awaited<ReturnType<typeof readBaseProof>>;
   try {
     proof = await readBaseProof(projectId, base.id);
   } catch {
-    return unsure('その地点を読めない');
+    return unsure('その記録を読めない');
   }
   const body = await checkBody(proof.raw, base.fp);
-  if (!body.ok) return unsure(`その地点が正しく読めない（${body.reason}）`);
+  if (!body.ok) return unsure(`その記録が正しく読めない（${body.reason}）`);
   const data = new Map<AssetHash, string>();
   for (const h of new Set(Object.values(body.state.assets))) {
     const b = proof.blobs.get(h);
-    if (!b || typeof b.data !== 'string') return unsure('その地点の画像のデータが見つからない');
-    if ((await assetHash(b.data)) !== h) return unsure('その地点の画像のデータが壊れている');
+    if (!b || typeof b.data !== 'string') return unsure('その記録の画像のデータが見つからない');
+    if ((await assetHash(b.data)) !== h) return unsure('その記録の画像のデータが壊れている');
     data.set(h, b.data);
   }
   const built = viewProject({ id: projectId, name: '' }, body.state, data).project;
-  if (validateProject(built)) return unsure('その地点の中身から制作物を組み立てられない');
-  return { need: false, reason: `いまの作業は地点「${base.name}」と同じで、その地点から戻せることを確かめたので、退避は要りません`, keep: { pointId: base.id, sig: proof.sig, texts: proof.texts } };
+  if (validateProject(built)) return unsure('その記録の中身から制作物を組み立てられない');
+  return { need: false, reason: `いまの作業は記録「${base.name}」と同じで、その記録から戻せることを確かめたので、退避は要りません`, keep: { pointId: base.id, sig: proof.sig, texts: proof.texts } };
 }
 
 // 退避の地点の情報（6-02）：名前「（戻す先）に戻す前」・種類 backup・restoreOf・メモに戻す先の名前と日時
@@ -96,14 +96,14 @@ export async function checkRestore(pointId: string): Promise<RestoreCheck | { er
   const head = g.head;
   const point = head.points.find((p) => p.id === pointId);
   if (!point) return { error: new HistoryError('noPoint').message };
-  if (point.planId !== tabPlanOf(head).planId) return { error: 'この地点は、編集中の案のものではありません。先にその案に切り替えてください' };
+  if (point.planId !== tabPlanOf(head).planId) return { error: 'この記録は、編集中の案のものではありません。先にその案に切り替えてください' };
   const s = st();
   const save: Check = s.saveError || s.saveState === 'error' ? { state: 'warn', text: `自動保存に失敗しています。${s.saveError?.message ?? ''}` } : s.saveState !== 'saved' ? { state: 'wait', text: '自動保存の途中です。終わったら、確かめ直します' } : { state: 'ok', text: '最新の変更は自動保存済みです' };
   // 戻す中身：本体の形・指紋（6-12）と素材（6-13）
   const body = await loadPointBody(head.projectId, point);
   let assets: Check;
   let restoreBytes = 0;
-  if (!body.ok) assets = { state: 'warn', text: `この地点は読めないため、復元できません（${body.reason}）。地点は消していません` };
+  if (!body.ok) assets = { state: 'warn', text: `この記録は読めないため、復元できません（${body.reason}）。記録は消していません` };
   else {
     const b = await loadBlobs(head.projectId, Object.values(body.state.assets));
     const names = (hs: string[]) =>
@@ -113,7 +113,7 @@ export async function checkRestore(pointId: string): Promise<RestoreCheck | { er
     const miss = names(b.missing);
     const bad = names(b.damaged);
     for (const d of b.data.values()) restoreBytes += d.length;
-    assets = miss.length || bad.length ? { state: 'warn', text: `${miss.length ? `見つからない画像：${miss.slice(0, 3).join('、')}${miss.length > 3 ? ` ほか ${miss.length - 3} 件` : ''}` : ''}${miss.length && bad.length ? '／' : ''}${bad.length ? `保存したあとで壊れた画像：${bad.slice(0, 3).join('、')}（確認の画面の「画像」で直せることがあります）` : ''}` } : { state: 'ok', text: `必要な素材 ${Object.keys(body.state.assets).length} 件がそろっています` };
+    assets = miss.length || bad.length ? { state: 'warn', text: `${miss.length ? `見つからない画像：${miss.slice(0, 3).join('、')}${miss.length > 3 ? ` ほか ${miss.length - 3} 件` : ''}` : ''}${miss.length && bad.length ? '／' : ''}${bad.length ? `保存したあとで壊れた画像：${bad.slice(0, 3).join('、')}（確認の画面の「画像」で直せることがあります）` : ''}` } : { state: 'ok', text: `必要な画像 ${Object.keys(body.state.assets).length} 件がそろっています` };
   }
   let fp: string | null = null;
   let backupBytes = 0;
@@ -128,7 +128,7 @@ export async function checkRestore(pointId: string): Promise<RestoreCheck | { er
   const backup = await needBackup(head.projectId, head, point.planId, fp);
   const est = await freeSpace();
   const need = (backup.need ? backupBytes : 0) + restoreBytes;
-  const space: Check = !est ? { state: 'unknown', text: '空きの目安を取得できません（止めずに進めます。保存できなければ、何も変えずに知らせます）' } : est.free < need * 1.2 + 1024 * 1024 ? { state: 'warn', text: `保存先の空きが足りません（空き 約 ${mb(est.free)}・必要 約 ${mb(need)}）。容量の内訳から、使わない地点や制作物を削除してください` } : { state: 'ok', text: `空きは足ります（空き 約 ${mb(est.free)}・${backup.need ? '退避と' : ''}復元に 約 ${mb(need)}）` };
+  const space: Check = !est ? { state: 'unknown', text: '空きの目安を取得できません（止めずに進めます。保存できなければ、何も変えずに知らせます）' } : est.free < need * 1.2 + 1024 * 1024 ? { state: 'warn', text: `保存先の空きが足りません（空き 約 ${mb(est.free)}・必要 約 ${mb(need)}）。容量の内訳から、使わない記録や制作物を削除してください` } : { state: 'ok', text: `空きは足ります（空き 約 ${mb(est.free)}・${backup.need ? '退避と' : ''}復元に 約 ${mb(need)}）` };
   return { save, assets, space, backup, body: body.ok ? { ok: true, reason: '' } : { ok: false, reason: body.reason }, rev: head.rev };
 }
 
@@ -152,14 +152,14 @@ export async function runRestore(pointId: string, onStep: (s: Step, skipped?: bo
     if (drafts.length) {
       const ok = await confirmDialog({
         title: '未確定の href の変更があります',
-        message: `ページのつながりのコード欄に、まだ HTML に書き込んでいない変更が ${drafts.length} 件あります。\n復元すると、この下書きは消えます。残すときは「編集に戻る」を押し、サイト構成の「ページのつながり」で「適用」してください。`,
+        message: `ページのつながりのコード欄に、まだ HTML に書き込んでいない変更が ${drafts.length} 件あります。\n復元すると、この下書きは消えます。残すときは「編集に戻る」を押し、「サイト全体」の「ページのつながり」で「適用」してください。`,
         ok: '下書きを捨てて復元する',
         cancel: '編集に戻る',
         danger: true,
       });
       if (!ok || !same()) return fail('save', '復元は始めていません。いまの作業はそのままです');
     }
-    st().set({ hold: '地点に復元しています…' });
+    st().set({ hold: '記録に復元しています…' });
     if (!(await projectSaves.flush(session))) return fail('save', `自動保存に失敗しているため、復元は始めていません。いまの作業はそのままです。${st().saveError?.message ?? ''}`);
     if (!same()) return fail('save', '制作物が変わったため、復元は始めていません');
     const r = await loadHead(projectId);
@@ -172,21 +172,21 @@ export async function runRestore(pointId: string, onStep: (s: Step, skipped?: bo
     }
     const point = head.points.find((p) => p.id === pointId);
     if (!point) return fail('save', new HistoryError('noPoint').message);
-    if (point.planId !== tp.planId) return fail('save', 'この地点は、編集中の案のものではありません。先にその案に切り替えてください');
+    if (point.planId !== tp.planId) return fail('save', 'この記録は、編集中の案のものではありません。先にその案に切り替えてください');
     const planId = point.planId;
     // 2. 素材：戻す地点の本体（指紋）と素材（中身まで）を確かめる。書く前に分かるものは、ここで止める
     onStep('assets');
     const body = await loadPointBody(projectId, point);
-    if (!body.ok) return fail('assets', `この地点は読めないため、復元できません（${body.reason}）。いまの作業と地点はそのままです`);
+    if (!body.ok) return fail('assets', `この記録は読めないため、復元できません（${body.reason}）。いまの作業と記録はそのままです`);
     const blobs = await loadBlobs(projectId, Object.values(body.state.assets));
     if (blobs.missing.length || blobs.damaged.length) {
       const bad = new Set([...blobs.missing, ...blobs.damaged]);
       const names = Object.entries(body.state.assets).filter(([, h]) => bad.has(h)).map(([n]) => n);
-      return fail('assets', `この地点で使う画像のデータが${blobs.missing.length ? '見つからない' : '壊れている'}ため、復元は始めていません（${names.slice(0, 3).join('、')}）。いまの作業はそのままです`);
+      return fail('assets', `この記録で使う画像のデータが${blobs.missing.length ? '見つからない' : '壊れている'}ため、復元は始めていません（${names.slice(0, 3).join('、')}）。いまの作業はそのままです`);
     }
     const built = viewProject({ id: projectId, name: p0.name }, body.state, blobs.data).project;
     const invalid = validateProject(built);
-    if (invalid) return fail('assets', `この地点の中身が正しくないため、復元は始めていません（${invalid}）`);
+    if (invalid) return fail('assets', `この記録の中身が正しくないため、復元は始めていません（${invalid}）`);
     // 3. 容量（分からないときは止めない。書けなければトランザクションが失敗し、何も変わらない）
     onStep('space');
     const cur = st().project!;
@@ -211,12 +211,12 @@ export async function runRestore(pointId: string, onStep: (s: Step, skipped?: bo
       } catch (e) {
         const q = !(e instanceof HistoryError) && classifySaveError(e).kind === 'quota';
         if (e instanceof HistoryError) void hv().load(projectId, true);
-        return fail('backup', `退避できなかったため、復元は始めていません。いまの作業も地点も変わっていません（${e instanceof HistoryError ? e.message : q ? '保存先の容量が足りません' : classifySaveError(e).detail}）`, q);
+        return fail('backup', `退避できなかったため、復元は始めていません。いまの作業も記録も変わっていません（${e instanceof HistoryError ? e.message : q ? '保存先の容量が足りません' : classifySaveError(e).detail}）`, q);
       }
       backup = head.points.find((p) => p.id === info.id) ?? null;
       if (hv().projectId === projectId) hv().setHead(head);
     }
-    if (!same()) return fail('backup', backup ? `制作物が変わったため、復元を取り消しました。退避した地点「${backup.name}」は残っています` : '制作物が変わったため、復元は始めていません');
+    if (!same()) return fail('backup', backup ? `制作物が変わったため、復元を取り消しました。退避した記録「${backup.name}」は残っています` : '制作物が変わったため、復元は始めていません');
     // 5. 復元して保存（トランザクション 2）
     onStep('restore');
     // 開くページ：戻した地点の代表ページ（なければ今のページ）。日時と最後に見たページは地点に入れていない
@@ -229,7 +229,7 @@ export async function runRestore(pointId: string, onStep: (s: Step, skipped?: bo
       const q = !(e instanceof HistoryError) && classifySaveError(e).kind === 'quota';
       void hv().load(projectId, true);
       const why = e instanceof HistoryError ? (e.why === 'baseChanged' ? `${e.message}。もう一度押すと、確かめ直して、必要なら退避してから戻します` : e.message) : q ? '保存先の容量が足りません' : classifySaveError(e).detail;
-      return fail('restore', `復元を取り消しました。いまの作業は、復元する前のままです。${backup ? `退避した地点「${backup.name}」は残っています。` : ''}元に戻すの記録も残っています（${why}）`, q);
+      return fail('restore', `復元を取り消しました。いまの作業は、復元する前のままです。${backup ? `退避した記録「${backup.name}」は残っています。` : ''}元に戻すの記録も残っています（${why}）`, q);
     }
     // 6. 確定したあとだけ：前の回を閉じ、新しい回を開き、この案の元に戻すの記録を空にする
     useFlowView.getState().set({ drafts: {}, connecting: null, picker: null, test: null });
@@ -237,11 +237,11 @@ export async function runRestore(pointId: string, onStep: (s: Step, skipped?: bo
     if (hv().projectId === projectId) hv().set({ head: res.head, status: 'ready', looking: null, cmp: null, tray: [] });
     onStep('done');
     const bkp = backup;
-    toast(`地点「${point.name}」に戻しました。${bkp ? `戻す前の作業は「${bkp.name}」に退避しています。` : ''}この案の元に戻す・やり直すの記録は空になりました`, bkp ? { label: '退避を確認', run: () => hv().set({ sel: bkp.id, looking: null, cmp: null }), alive: () => hv().head?.points.some((p) => p.id === bkp.id) === true } : undefined);
+    toast(`記録「${point.name}」に戻しました。${bkp ? `戻す前の作業は「${bkp.name}」に退避しています。` : ''}この案の元に戻す・やり直すの記録は空になりました`, bkp ? { label: '退避を確認', run: () => hv().set({ sel: bkp.id, looking: null, cmp: null }), alive: () => hv().head?.points.some((p) => p.id === bkp.id) === true } : undefined);
     return { ok: true, backup };
   } catch (e) {
     const c = classifySaveError(e);
-    return fail('restore', `${backup ? `復元を取り消しました。いまの作業は、復元する前のままです。退避した地点「${backup.name}」は残っています。` : '復元は始めていません。いまの作業はそのままです。'}（${c.detail}）`, c.kind === 'quota');
+    return fail('restore', `${backup ? `復元を取り消しました。いまの作業は、復元する前のままです。退避した記録「${backup.name}」は残っています。` : '復元は始めていません。いまの作業はそのままです。'}（${c.detail}）`, c.kind === 'quota');
   } finally {
     if (st().saveSession === session && st().hold) st().set({ hold: null });
   }

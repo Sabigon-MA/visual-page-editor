@@ -36,7 +36,7 @@ function BranchForm({ head, p, main }: { head: HistoryHead; p: PointInfo; main: 
   };
   const curMain = mainPlan(head);
   const later = pointsOf(head, p.planId).filter((x) => x.createdAt > p.createdAt).length;
-  const title = main ? 'この地点から新しい案を作ってメインにする' : 'この地点から別案を作る';
+  const title = main ? 'この記録から新しい案を作ってメインにする' : 'この記録から別案を作る';
   useEffect(() => {
     nameRef.current?.select();
     const onKey = (e: KeyboardEvent) => {
@@ -70,7 +70,7 @@ function BranchForm({ head, p, main }: { head: HistoryHead; p: PointInfo; main: 
         }}
       >
         <h2>{title}</h2>
-        <p className={h.dialogLead}>{main ? `地点「${p.name}」と同じ中身で新しい案を作り、それをメインの案（この制作物の代表）にします。` : `地点「${p.name}」と同じ中身で、新しい案を始めます。元の案で続けながら、別の方向を試せます。`}</p>
+        <p className={h.dialogLead}>{main ? `記録「${p.name}」と同じ中身で新しい案を作り、それをメインの案（この制作物の代表）にします。` : `記録「${p.name}」と同じ中身で、新しい案を始めます。元の案で続けながら、別の方向を試せます。`}</p>
         <label className={m.field}>
           <b style={{ color: 'var(--s-text)' }}>新しい案の名前</b>
           <input ref={nameRef} value={name} onChange={(e) => setName(e.target.value)} maxLength={60} data-autofocus />
@@ -95,7 +95,7 @@ function BranchForm({ head, p, main }: { head: HistoryHead; p: PointInfo; main: 
                 <PointThumb projectId={head.projectId} info={p} />
               </div>
               <figcaption>
-                新しいメイン：地点「<b>{p.name}</b>」と同じ中身
+                新しいメイン：記録「<b>{p.name}</b>」と同じ中身
               </figcaption>
             </figure>
           </div>
@@ -105,20 +105,20 @@ function BranchForm({ head, p, main }: { head: HistoryHead; p: PointInfo; main: 
             <PointThumb projectId={head.projectId} info={p} />
           </div>
           <dl className={m.stats} style={{ flex: 1 }}>
-            <dt>元にする地点</dt>
+            <dt>元にする記録</dt>
             <dd>
               {p.name}（{longDate(p.createdAt)}）
             </dd>
             <dt>元の案</dt>
             <dd>{plan?.name}</dd>
             <dt>新しい案の中身</dt>
-            <dd>この地点と同じ（ページ {p.size?.pages ?? '—'}・素材 {p.size?.assets ?? '—'} 件・サイト構成の情報）</dd>
+            <dd>この記録と同じ（ページ {p.size?.pages ?? '—'}・画像 {p.size?.assets ?? '—'} 件・「サイト全体」の情報）</dd>
           </dl>
         </div>
         <div className={h.boxes}>
           <div>
-            <b>元の案と地点</b>
-            {main ? `「${plan?.name ?? ''}」と、この地点のあとの地点 ${later} 件は、そのまま残ります` : '何も変わりません'}
+            <b>元の案と記録</b>
+            {main ? `「${plan?.name ?? ''}」と、この記録のあとの記録 ${later} 件は、そのまま残ります` : '何も変わりません'}
           </div>
           {main && (
             <div>

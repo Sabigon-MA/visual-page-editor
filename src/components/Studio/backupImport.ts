@@ -28,12 +28,12 @@ export function backupSummary(c: BackupContent): string {
   const lines = [
     `元の制作物：${c.name}${c.planName ? `（${c.planName}）` : ''}`,
     c.exportedAt ? `書き出した日時：${new Date(c.exportedAt).toLocaleString('ja-JP')}` : '',
-    `ページ ${c.pages.length} 件・ファイル ${Object.keys(c.files).length} 件・素材 ${Object.keys(c.assets).length} 件`,
+    `ページ ${c.pages.length} 件・ファイル ${Object.keys(c.files).length} 件・画像 ${Object.keys(c.assets).length} 件`,
   ].filter(Boolean);
-  if (c.missing.length) lines.push('', `ページで使っているのに、バックアップに入っていない素材が ${c.missing.length} 件あります（書き出したときに壊れていて除いたものを含みます）。画像は表示されません。あとで素材を選び直してください：`, list(c.missing));
-  if (c.broken.length) lines.push('', `データが壊れている素材が ${c.broken.length} 件あります。そのまま入れるので、素材トレイで選び直せます：`, list(c.broken));
-  if (c.binary.length) lines.push('', `文字として読めないファイル ${c.binary.length} 件は、素材としてそのまま残します：`, list(c.binary));
-  lines.push('', '新しい制作物として保存します。いまある制作物は変わりません。', '入っていないもの：保存地点（デザイン案・履歴の過去の地点）・ほかの制作案・元に戻す／やり直すの履歴・画面の表示の状態・ページのつながりの未確定の下書き。');
+  if (c.missing.length) lines.push('', `ページで使っているのに、バックアップに入っていない画像が ${c.missing.length} 件あります（書き出したときに壊れていて除いたものを含みます）。画像は表示されません。あとで画像を選び直してください：`, list(c.missing));
+  if (c.broken.length) lines.push('', `データが壊れている画像が ${c.broken.length} 件あります。そのまま入れるので、画像置き場で選び直せます：`, list(c.broken));
+  if (c.binary.length) lines.push('', `文字として読めないファイル ${c.binary.length} 件は、画像としてそのまま残します：`, list(c.binary));
+  lines.push('', '新しい制作物として保存します。いまある制作物は変わりません。', '入っていないもの：記録（別案と履歴の過去の記録）・ほかの制作案・元に戻す／やり直すの履歴・画面の表示の状態・ページのつながりの未確定の下書き。');
   return lines.join('\n');
 }
 
@@ -64,7 +64,7 @@ export async function openBackup(file?: File | null): Promise<boolean> {
       return false;
     }
     const name = await promptDialog({
-      title: '編集用バックアップから開きます',
+      title: '続きを編集するためのZIPから開きます',
       message: backupSummary(r.content),
       input: { label: '新しい制作物の名前', value: r.content.name },
       ok: '新しい制作物として開く',
@@ -87,7 +87,7 @@ export async function openBackup(file?: File | null): Promise<boolean> {
       return false;
     }
     s.openProject(p);
-    toast(r.content.missing.length || r.content.broken.length ? `バックアップから開きました。見つからない・壊れた素材が ${r.content.missing.length + r.content.broken.length} 件あります` : 'バックアップから、新しい制作物として開きました');
+    toast(r.content.missing.length || r.content.broken.length ? `バックアップから開きました。見つからない・壊れた画像が ${r.content.missing.length + r.content.broken.length} 件あります` : 'バックアップから、新しい制作物として開きました');
     return true;
   } finally {
     busy = false;

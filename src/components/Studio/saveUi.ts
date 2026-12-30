@@ -34,17 +34,17 @@ export async function backupWithNotice(kind: 'backup' | 'rescue' = 'rescue') {
   const all = Object.keys(p.assets);
   const bad = Object.keys(brokenAssets(p.assets));
   const assets = bad.length
-    ? `素材は ${all.length} 件のうち ${all.length - bad.length} 件が入ります。データが壊れている次の ${bad.length} 件は入りません：\n${bad.slice(0, 8).map((a) => `・${a}`).join('\n')}${bad.length > 8 ? `\n・ほか ${bad.length - 8} 件` : ''}`
-    : all.length ? `素材（${all.length} 件）もすべてそのまま入ります。` : '';
+    ? `画像は ${all.length} 件のうち ${all.length - bad.length} 件が入ります。データが壊れている次の ${bad.length} 件は入りません：\n${bad.slice(0, 8).map((a) => `・${a}`).join('\n')}${bad.length > 8 ? `\n・ほか ${bad.length - 8} 件` : ''}`
+    : all.length ? `画像（${all.length} 件）もすべてそのまま入ります。` : '';
   const drafts = pendingDrafts().length;
   const ok = await confirmDialog({
-    title: kind === 'backup' ? '編集用バックアップ（ZIP）を書き出します' : '控えを zip で書き出します',
+    title: kind === 'backup' ? '続きを編集するためのZIPを保存します' : 'バックアップを保存します',
     message:
       `今の編集内容のファイル（HTML・CSS・JS）が入ります。保存できていない最新の変更も入ります。${assets}\n` +
-      'サイト構成の作業情報（カードの配置・グループ・親子・メモ・構想ページ）・ページの並び順・素材の改名前の名前は、復旧用の情報として「_pageedit-recovery」フォルダに入ります。\n' +
+      '「サイト全体」の作業情報（カードの配置・グループ・親子・メモ・構想ページ）・ページの並び順・画像の改名前の名前は、復旧用の情報として「_pageedit-recovery」フォルダに入ります。\n' +
       'ホームの「バックアップから開く」で読み込むと、新しい制作物として続きを編集できます。\n\n' +
-      `入らないもの：保存地点（デザイン案・履歴の過去の地点）・ほかの制作案・元に戻す／やり直すの履歴・パネルの配置やカーソルの位置・ページのつながりの未確定の下書き${drafts ? `（いま ${drafts} 件あります）` : ''}。\n` +
-      'サイトとして公開するときは、「書き出し（サイト一式 zip）」を使ってください。',
+      `入らないもの：記録（別案と履歴の過去の記録）・ほかの制作案・元に戻す／やり直すの履歴・パネルの配置やカーソルの位置・ページのつながりの未確定の下書き${drafts ? `（いま ${drafts} 件あります）` : ''}。\n` +
+      'サイトとして公開するときは、「サイトを書き出す」を使ってください。',
     ok: '書き出す',
   });
   if (ok) exportBackup(kind);
@@ -71,7 +71,7 @@ const LEAVE_WORDS: Record<LeavePurpose, { stay: string; go: string; sureTitle: s
 function busyReason(): string | null {
   const hold = st().hold;
   if (hold) return `${hold}終わるまでお待ちください`;
-  if (useHistoryView.getState().saving) return '保存地点を保存しています…終わるまでお待ちください';
+  if (useHistoryView.getState().saving) return '状態を記録しています…終わるまでお待ちください';
   return null;
 }
 
@@ -115,7 +115,7 @@ async function guardWork(purpose: LeavePurpose, accepted: Set<FlowDraft>): Promi
       if (drafts.some((d) => !accepted.has(d))) {
         const ok = await confirmDialog({
           title: '未確定の href の変更があります',
-          message: `ページのつながりのコード欄に、まだ HTML に書き込んでいない変更が ${drafts.length} 件あります（${drafts.map((d) => `「${d.base.text}」→ ${d.value}`).slice(0, 3).join('、')}）。\n${w.go}と、この下書きは消えます。残すときは「編集に戻る」を押し、サイト構成の「ページのつながり」で「適用」してください。`,
+          message: `ページのつながりのコード欄に、まだ HTML に書き込んでいない変更が ${drafts.length} 件あります（${drafts.map((d) => `「${d.base.text}」→ ${d.value}`).slice(0, 3).join('、')}）。\n${w.go}と、この下書きは消えます。残すときは「編集に戻る」を押し、「サイト全体」の「ページのつながり」で「適用」してください。`,
           ok: purpose === 'home' ? '下書きを捨てて離れる' : `下書きを捨てて${w.go}`,
           cancel: '編集に戻る',
           danger: true,
@@ -162,7 +162,7 @@ async function askAfterFailure(w: (typeof LEAVE_WORDS)[LeavePurpose]): Promise<'
       title: `保存できなかったため、${w.stay}`,
       message: `${err?.message ?? '保存できませんでした'}\n\n編集した内容はこの画面に残っています。${err?.detail ? `\n（詳しい理由：${err.detail}）` : ''}`,
       ok: '再試行',
-      alt: '控えを zip で書き出す',
+      alt: 'バックアップを zip で書き出す',
       cancel: '編集に戻る',
       extra: `保存せずに${w.go}…`,
     });
@@ -175,7 +175,7 @@ async function askAfterFailure(w: (typeof LEAVE_WORDS)[LeavePurpose]): Promise<'
       // 取り返しがつかないので、もう一度はっきり確かめる
       const sure = await confirmDialog({
         title: w.sureTitle,
-        message: `保存できていない変更は失われ、元に戻せません。\n残しておきたいときは「やめる」を押し、控えを zip で書き出してから${w.before}ください。`,
+        message: `保存できていない変更は失われ、元に戻せません。\n残しておきたいときは「やめる」を押し、バックアップ（続きを編集するためのZIP）を保存してから${w.before}ください。`,
         ok: w.discard,
         cancel: 'やめる',
         danger: true,
@@ -250,8 +250,8 @@ export async function reopenLatest(): Promise<boolean> {
           (exists
             ? 'ほかのタブ（または画面）で、この制作物が保存されました。開き直すと、その最新の内容で編集を続けられます。'
             : 'ほかのタブ（または画面）で、この制作物は削除されました。この画面の内容は、もう保存できません。') +
-          (dirty ? '\n\nこの画面の、保存できていない変更は消えます。残しておきたいときは、先に控えを zip で書き出してください。' : ''),
-        ok: '控えを zip で書き出す',
+          (dirty ? '\n\nこの画面の、保存できていない変更は消えます。残しておきたいときは、先にバックアップ（続きを編集するためのZIP）を保存してください。' : ''),
+        ok: 'バックアップを zip で書き出す',
         cancel: '編集に戻る',
         extra: exists ? (dirty ? '変更を捨てて開き直す…' : '開き直す') : dirty ? '変更を捨ててホームへ…' : 'ホームへ戻る',
       });
@@ -266,7 +266,7 @@ export async function reopenLatest(): Promise<boolean> {
         // 取り返しがつかないので、もう一度はっきり確かめる
         const sure = await confirmDialog({
           title: '保存していない変更を捨てますか',
-          message: 'この画面の保存できていない変更は失われ、元に戻せません。\n残しておきたいときは「やめる」を押し、控えを zip で書き出してください。',
+          message: 'この画面の保存できていない変更は失われ、元に戻せません。\n残しておきたいときは「やめる」を押し、バックアップ（続きを編集するためのZIP）を保存してください。',
           ok: '変更を捨てる',
           cancel: 'やめる',
           danger: true,

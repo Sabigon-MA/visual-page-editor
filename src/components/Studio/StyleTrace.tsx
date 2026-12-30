@@ -354,8 +354,8 @@ function ColorSwatch({ value, onSet }: { value: string; onSet(v: string, key?: s
         <input type="color" value={resolved} onChange={(e) => onSet(e.target.value, 'color-pick')} />
       </label>
       {vars.length > 0 && (
-        <select className={i.varSelect} value="" onChange={(e) => e.target.value && onSet(`var(${e.target.value})`)} aria-label="テーマの色から選ぶ" title="テーマの色から選ぶ">
-          <option value="">テーマ</option>
+        <select className={i.varSelect} value="" onChange={(e) => e.target.value && onSet(`var(${e.target.value})`)} aria-label="サイトの色から選ぶ" title="サイトの色から選ぶ">
+          <option value="">サイトの色</option>
           {vars.map((v) => (
             <option key={v.name} value={v.name}>
               {v.name}（{v.value}）

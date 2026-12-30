@@ -99,7 +99,7 @@ export function QuickOpen({ onClose }: { onClose(): void }) {
   };
 
   return (
-    <div className={c.quick} role="dialog" aria-label="ファイル・レイヤーを探す" onKeyDown={onKey}>
+    <div className={c.quick} role="dialog" aria-label="ファイル・中身の一覧を探す" onKeyDown={onKey}>
       <div className={c.quickHead}>
         <span aria-hidden>🔍</span>
         <input
@@ -117,7 +117,7 @@ export function QuickOpen({ onClose }: { onClose(): void }) {
         <span className={c.quickHint}>↑↓ 移動 · Enter 開く · Esc 閉じる</span>
       </div>
       <div className={c.quickList}>
-        {layers.length > 0 && <div className={c.quickGroup}>レイヤー</div>}
+        {layers.length > 0 && <div className={c.quickGroup}>中身の一覧</div>}
         {layers.map(row)}
         {files.length > 0 && <div className={c.quickGroup}>ファイル</div>}
         {files.map(row)}

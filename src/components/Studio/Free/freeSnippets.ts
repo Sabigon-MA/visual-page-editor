@@ -43,7 +43,7 @@ function sectionTarget(t: { parent: HNode; index: number } | null): { parent: HN
 // ドラッグで落としたとき・クリックで足したとき：エリアの at（エリアの内側の左上から）に置く
 export function insertFreeSnippet(sn: Snippet, areaPath: string, at: { x: number; y: number }) {
   if (!canEditPage()) return;
-  if (device() === 'sp') return toast('スマホの幅では、自由配置の要素は自動で並びます。PC かタブレットの幅で置いてください');
+  if (device() === 'sp') return toast('スマホの幅では、自由に置いたものは自動で並びます。PC かタブレットの幅で置いてください');
   const s = st();
   const area = pageDoc(s)?.byPath.get(areaPath);
   if (!area) return;

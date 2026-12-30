@@ -119,7 +119,7 @@ export async function renameAsset(asset: string) {
   if (!p || p.assets[asset] === undefined) return;
   const ext = asset.split('.').pop()!;
   const input = await promptDialog({
-    title: '素材の名前を変える',
+    title: '画像の名前を変える',
     message: '使っている場所（HTML の src・CSS の url()）のパスも、まとめて書き換えます。拡張子は変えられません。',
     ok: '名前を変える',
     input: { label: 'パス', value: asset },
@@ -168,16 +168,16 @@ export async function deleteAsset(asset: string) {
   // 使っている素材と、元に戻す／やり直すで必要になる素材は消さない（AS-06）
   if (status === 'used') {
     await confirmDialog({
-      title: 'この素材は使われているため削除できません',
-      message: `${placeCount(refs)} か所に置いています。ページの画像を消す・別の画像に替えてから削除してください。置いた場所は、素材の詳しい情報から選べます。`,
+      title: 'この画像は使われているため削除できません',
+      message: `${placeCount(refs)} か所に置いています。ページの画像を消す・別の画像に替えてから削除してください。置いた場所は、画像の詳しい情報から選べます。`,
       ok: '閉じる',
     });
     return;
   }
   if (usedInHistory(asset)) {
     await confirmDialog({
-      title: 'この素材は元に戻すために必要なため削除できません',
-      message: '今は使っていませんが、元に戻す（Ctrl + Z）・やり直すと、この素材を使う状態に戻ります。プロジェクトを開き直して履歴がなくなると削除できます。',
+      title: 'この画像は元に戻すために必要なため削除できません',
+      message: '今は使っていませんが、元に戻す（Ctrl + Z）・やり直すと、この画像を使う状態に戻ります。プロジェクトを開き直して履歴がなくなると削除できます。',
       ok: '閉じる',
     });
     return;
@@ -190,15 +190,15 @@ export async function deleteAsset(asset: string) {
     unused: 'どのページでも使っていません。',
   };
   const ok = await confirmDialog({
-    title: `素材「${asset.split('/').pop()}」を削除しますか`,
-    message: `${note[status]}\n素材の削除は、元に戻す（Ctrl + Z）では戻せません。`,
+    title: `画像「${asset.split('/').pop()}」を削除しますか`,
+    message: `${note[status]}\n画像の削除は、元に戻す（Ctrl + Z）では戻せません。`,
     ok: '削除する',
     danger: true,
   });
   if (!ok) return;
   st().setAsset(asset, null);
   if (st().trayAsset === asset) st().set({ trayAsset: null });
-  toast(`素材 ${asset} を削除しました`);
+  toast(`画像 ${asset} を削除しました`);
 }
 
 // --- 壊れた素材を直す ---

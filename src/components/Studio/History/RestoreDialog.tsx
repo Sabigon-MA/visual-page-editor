@@ -24,7 +24,7 @@ export function RestoreDialog() {
   if (!p)
     return (
       <Shell title="復元" onClose={() => hv().set({ restoreAsk: null })}>
-        <p>この保存地点が見つかりません（ほかの画面で変わった可能性があります）。</p>
+        <p>この記録が見つかりません（ほかの画面で変わった可能性があります）。</p>
         <div className={h.dialogFoot}>
           <button type="button" className={s.btn} onClick={() => hv().set({ restoreAsk: null })}>
             閉じる
@@ -67,7 +67,7 @@ function SwitchGuide({ head, p }: { head: HistoryHead; p: PointInfo }) {
   return (
     <Shell title={`先に「${target.name}」へ切り替えてください`} onClose={close} busy={busy}>
       <p className={h.dialogLead}>
-        地点「{p.name}」は「{target.name}」の地点です。復元は、編集中の案に対して行います。先に「{target.name}」に切り替えてから、復元の確認に進みます。この時点では、まだ何も変わっていません。
+        記録「{p.name}」は「{target.name}」の記録です。復元は、編集中の案に対して行います。先に「{target.name}」に切り替えてから、復元の確認に進みます。この時点では、まだ何も変わっていません。
       </p>
       <div className={h.pair}>
         <figure>
@@ -116,7 +116,7 @@ function SwitchGuide({ head, p }: { head: HistoryHead; p: PointInfo }) {
 
 const STEPS: { id: Step; label: string }[] = [
   { id: 'save', label: '保存の状態を確かめる' },
-  { id: 'assets', label: '必要な素材を確かめる' },
+  { id: 'assets', label: '必要な画像を確かめる' },
   { id: 'space', label: '保存容量を確かめる' },
   { id: 'backup', label: 'いまの状態を退避する' },
   { id: 'restore', label: '復元して保存する' },
@@ -177,10 +177,10 @@ function RestoreForm({ head, p }: { head: HistoryHead; p: PointInfo }) {
   };
   const bkName = backupName(p.name);
   return (
-    <Shell title={`地点「${p.name}」に復元する`} onClose={close} busy={busy}>
+    <Shell title={`記録「${p.name}」に復元する`} onClose={close} busy={busy}>
       {phase === 'confirm' ? (
         <>
-          <p className={h.dialogLead}>いま編集中の「{plan.name}」の作業を、この地点の状態に戻します。ほかの案と地点は変わりません。</p>
+          <p className={h.dialogLead}>いま編集中の「{plan.name}」の作業を、この記録の状態に戻します。ほかの案と記録は変わりません。</p>
           <div className={h.pair}>
             <figure>
               <div className={h.pairThumb}>
@@ -217,9 +217,9 @@ function RestoreForm({ head, p }: { head: HistoryHead; p: PointInfo }) {
             </dd>
             <dt>退避</dt>
             <dd>{!ok ? '確かめています…' : ok.backup.need ? `する（「${bkName}」として残します）。${ok.backup.reason}` : `しない（${ok.backup.reason}）`}</dd>
-            <dt>残る地点</dt>
+            <dt>残る記録</dt>
             <dd>
-              すべての地点が残ります（この地点のあとの地点 {later} 件も残ります）。{ok?.backup.need ? '退避で 1 件増えます' : ''}
+              すべての記録が残ります（この記録のあとの記録 {later} 件も残ります）。{ok?.backup.need ? '退避で 1 件増えます' : ''}
             </dd>
             <dt>ほかの案</dt>
             <dd>変わりません。メインの案は「{main.name}」です</dd>
@@ -230,7 +230,7 @@ function RestoreForm({ head, p }: { head: HistoryHead; p: PointInfo }) {
               </>
             )}
             <dt>元に戻す</dt>
-            <dd>この案の「元に戻す・やり直す」の記録はリセットされます。復元の前に戻るときは、退避の地点から復元します</dd>
+            <dd>この案の「元に戻す・やり直す」の記録はリセットされます。復元の前に戻るときは、退避の記録から復元します</dd>
           </dl>
           {check && 'error' in check ? (
             <div className={h.error} role="alert">
@@ -239,7 +239,7 @@ function RestoreForm({ head, p }: { head: HistoryHead; p: PointInfo }) {
           ) : (
             <ul className={h.checks} aria-label="事前の確認">
               <CheckRow c={ok?.save ?? null} label="最新の変更が自動保存済みか" />
-              <CheckRow c={ok?.assets ?? null} label="素材がそろっているか" />
+              <CheckRow c={ok?.assets ?? null} label="画像がそろっているか" />
               <CheckRow c={ok?.space ?? null} label="退避と復元に必要な空きがあるか" />
             </ul>
           )}
@@ -253,7 +253,7 @@ function RestoreForm({ head, p }: { head: HistoryHead; p: PointInfo }) {
               </button>
             )}
             <button type="button" className={`${s.btn} ${s.primary}`} disabled={blocked} onClick={() => void start()} title={blocked ? '⚠ の項目があるため、復元できません' : undefined} data-primary>
-              <Icon path={HICON.restore} size={13} /> この地点に復元する
+              <Icon path={HICON.restore} size={13} /> この記録に復元する
             </button>
           </div>
         </>
@@ -261,7 +261,7 @@ function RestoreForm({ head, p }: { head: HistoryHead; p: PointInfo }) {
         <>
           {result && (
             <div className={result.ok ? h.okBox : h.error} role="alert" ref={(el) => el?.scrollIntoView({ block: 'nearest' })}>
-              {result.ok ? `地点「${p.name}」に戻しました。${result.backup ? `戻す前の作業は「${result.backup.name}」に退避しています。` : ''}この案の元に戻す・やり直すの記録は空になりました。` : result.message}
+              {result.ok ? `記録「${p.name}」に戻しました。${result.backup ? `戻す前の作業は「${result.backup.name}」に退避しています。` : ''}この案の元に戻す・やり直すの記録は空になりました。` : result.message}
             </div>
           )}
           <ol className={h.steps} aria-label="復元の手順">

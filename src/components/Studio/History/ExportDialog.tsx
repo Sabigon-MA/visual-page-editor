@@ -62,7 +62,7 @@ function ExportForm({ head }: { head: HistoryHead }) {
         }}
       >
         <h2>書き出す案を選ぶ</h2>
-        <p className={h.dialogLead}>選んだ案のファイル（HTML・CSS・JS）と、その案で使っている素材だけを zip にします。保存地点などの履歴は入りません。</p>
+        <p className={h.dialogLead}>選んだ案のファイル（HTML・CSS・JS）と、その案で使っている画像だけを zip にします。記録などの履歴は入りません。</p>
         <div className={h.exportList} role="radiogroup" aria-label="書き出す案">
           {plans.map((p) => {
             const editing = p.id === head.editingPlanId;
@@ -94,7 +94,7 @@ function ExportForm({ head }: { head: HistoryHead }) {
             );
           })}
         </div>
-        {archived > 0 && <span className={h.muted}>しまってある案（{archived} 件）は、ここには出ません。書き出すときは、先にデザイン案・履歴で「再表示」してください。</span>}
+        {archived > 0 && <span className={h.muted}>しまってある案（{archived} 件）は、ここには出ません。書き出すときは、先に別案と履歴で「再表示」してください。</span>}
         <div className={h.exportFile}>
           ファイル名：<b>{file}</b>
         </div>

@@ -508,16 +508,16 @@ export function AdoptButtons({ head, data, side, compact }: { head: HistoryHead;
     );
   return (
     <span style={{ position: 'relative' }}>
-      <button type="button" className={s.btn} aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen(!open)} onBlur={(e) => !e.currentTarget.parentElement?.contains(e.relatedTarget as Node) && setOpen(false)} title="この地点から別案を作る／新しい案を作ってメインにする">
-        <Icon path={HICON.branch} size={13} /> この地点を使う ▾
+      <button type="button" className={s.btn} aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen(!open)} onBlur={(e) => !e.currentTarget.parentElement?.contains(e.relatedTarget as Node) && setOpen(false)} title="この記録から別案を作る／新しい案を作ってメインにする">
+        <Icon path={HICON.branch} size={13} /> この記録を使う ▾
       </button>
       {open && (
         <div className={`${s.menu} ${h.useMenu}`} role="menu">
           <button type="button" role="menuitem" onClick={() => (setOpen(false), branch())}>
-            <Icon path={HICON.branch} size={13} /> この地点から別案を作る…
+            <Icon path={HICON.branch} size={13} /> この記録から別案を作る…
           </button>
           <button type="button" role="menuitem" onClick={() => (setOpen(false), newMain())}>
-            <Icon path={HICON.star} size={13} /> この地点から新しい案を作ってメインにする…
+            <Icon path={HICON.star} size={13} /> この記録から新しい案を作ってメインにする…
           </button>
         </div>
       )}
@@ -1033,7 +1033,7 @@ function PickDialog({ head, side, cur, other, onPick, onClose }: { head: History
         }}
       >
         <h2>比べるもの {L} を選ぶ</h2>
-        <p className={h.dialogLead}>いまの作業と保存地点から選べます。比べても制作物は変わりません。</p>
+        <p className={h.dialogLead}>いまの作業と記録から選べます。比べても制作物は変わりません。</p>
         <label className={m.field}>
           <input type="search" value={q} onChange={(e) => (setQ(e.target.value), setAt(-1))} placeholder="名前・メモ・案の名前で探す" aria-label="探す" autoFocus />
         </label>
@@ -1054,7 +1054,7 @@ function PickDialog({ head, side, cur, other, onPick, onClose }: { head: History
               [
                 ['all', 'すべて'],
                 ['work', 'いまの作業'],
-                ['point', '保存地点'],
+                ['point', '記録'],
                 ['backup', '復元前の退避'],
               ] as const
             ).map(([k, n]) => (

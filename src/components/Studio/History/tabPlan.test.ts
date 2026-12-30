@@ -105,7 +105,7 @@ describe('再現①：ほかのタブが B 案に切り替えたあと、この�
     expect(await exportPlan(A)).toContain('編集中の案が切り替わりました');
     await exportZip();
     expect(saved.length).toBe(0);
-    expect(toastText()).toContain('控えを zip で書き出してから');
+    expect(toastText()).toContain('バックアップ（続きを編集するためのZIP）を保存してから');
     // 控え：A 案の中身と、A 案の名前・ID
     exportBackup();
     expect(saved.length).toBe(1);

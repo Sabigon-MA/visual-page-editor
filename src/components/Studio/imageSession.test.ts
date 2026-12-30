@@ -194,7 +194,7 @@ describe('同じ制作物の中でページを切り替えたとき', () => {
     await job;
     expect(st().project!.files).toEqual(project('A').files);
     expect(Object.keys(st().project!.assets).sort()).toEqual(['images/a.png', 'images/new.png']);
-    expect(toasts.some((m) => m.includes('素材トレイに入れました'))).toBe(true);
+    expect(toasts.some((m) => m.includes('画像置き場に入れました'))).toBe(true);
   });
 
   it('挿入：切り替えた先のページに足さない', async () => {

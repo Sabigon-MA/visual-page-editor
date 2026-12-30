@@ -190,7 +190,7 @@ export function Home() {
     if (await hasHistory(p.id).catch(() => false)) {
       const ok = await confirmDialog({
         title: `「${p.name}」を複製します`,
-        message: '複製されるのは、編集中の案のいまの作業だけです。保存地点とほかの制作案は複製されません（元の制作物の履歴はそのまま残ります）。',
+        message: '複製されるのは、編集中の案のいまの作業だけです。記録とほかの制作案は複製されません（元の制作物の履歴はそのまま残ります）。',
         ok: '複製する',
       });
       if (!ok) return;
@@ -222,7 +222,7 @@ export function Home() {
     }
     const c = await choiceDialog({
       title: `「${p.name}」を削除しますか？`,
-      message: `${note}ブラウザの中から削除します。元に戻せません。必要なら先に書き出してください。${seen.history ? '\nこの制作物の保存地点と制作案（履歴）もすべて削除されます。' : ''}`,
+      message: `${note}ブラウザの中から削除します。元に戻せません。必要なら先に書き出してください。${seen.history ? '\nこの制作物の記録と制作案（履歴）もすべて削除されます。' : ''}`,
       ok: '削除',
       danger: true,
     });
@@ -235,7 +235,7 @@ export function Home() {
         reload();
         if (!e.latest.exists) return void setLoadError(`「${p.name}」は、ほかのタブ（または画面）ですでに削除されています`);
         // 最新の状態で、もう一度確かめる
-        return void remove(p, `確認しているあいだに、ほかのタブ（または画面）でこの制作物${e.latest.history && !seen.history ? 'に保存地点が作られました' : 'か履歴が変わりました'}。まだ削除していません。最新の状態で、もう一度確かめてください。\n\n`);
+        return void remove(p, `確認しているあいだに、ほかのタブ（または画面）でこの制作物${e.latest.history && !seen.history ? 'に記録が作られました' : 'か履歴が変わりました'}。まだ削除していません。最新の状態で、もう一度確かめてください。\n\n`);
       }
       setLoadError(`削除できませんでした：${classifySaveError(e).message}`);
       reload();
@@ -332,7 +332,7 @@ export function Home() {
         <button type="button" className={h.newBtn} onClick={() => create(STARTERS[0].make, '白紙')}>
           ＋ 新規作成
         </button>
-        <button type="button" className={h.navBtn} onClick={() => void openBackup()} title="編集用バックアップ（ZIP）を読み込んで、新しい制作物として続きを編集します">
+        <button type="button" className={h.navBtn} onClick={() => void openBackup()} title="続きを編集するためのZIPを読み込んで、新しい制作物として続きを編集します">
           <Icon path={ICONS.open} size={16} />
           バックアップから開く
         </button>
@@ -500,7 +500,7 @@ function Settings() {
           Code Focus：選択部分のコードを強調（コードのカーソル位置に対応する要素を、画面で琥珀色に示す）
         </label>
         <h3>保存</h3>
-        <p>制作物は、このブラウザの中に自動で保存します。ブラウザのデータを消すと消えることがあるので、大切なものは制作物の名前のメニューの「編集用バックアップ（ZIP）」で手元に残してください。ホームの「バックアップから開く」で、新しい制作物として続きを編集できます。</p>
+        <p>制作物は、このブラウザの中に自動で保存します。ブラウザのデータを消すと消えることがあるので、大切なものは制作物の名前のメニューの「続きを編集するためのZIP」で手元に残してください。ホームの「バックアップから開く」で、新しい制作物として続きを編集できます。</p>
         {PERSIST_TEXT[persist] && <p>{PERSIST_TEXT[persist]}</p>}
         <h3>以前のエディター</h3>
         <p>これまでの PageEdit（自由に配置するエディター）を開けます。以前のエディターで作ったプロジェクト（.vpe）は、そちらで開いてください。新しい PageEdit で作った制作物は、以前のエディターでは開けません。</p>

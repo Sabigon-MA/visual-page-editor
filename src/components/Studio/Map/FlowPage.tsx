@@ -128,7 +128,7 @@ export function FlowPage({ model }: { model: FlowModel }) {
           リンク {items.length}（✓ {counts.ok}・○ {counts.none}・⚠ {counts.broken}・? {counts.check}）
         </span>
         <span style={{ flex: 1 }} />
-        <span style={{ color: 'var(--s-text3)', fontSize: 11.5 }}>枠のある要素を押すと選びます（ここでは移動しません）</span>
+        <span style={{ color: 'var(--s-text3)', fontSize: 11.5 }}>枠のあるものを押すと選びます（ここでは移動しません）</span>
         <button type="button" className={s.btn} onClick={() => fv().patch({ mode: 'graph' })} title="全体図に戻る（G）">
           全体図に戻る
         </button>

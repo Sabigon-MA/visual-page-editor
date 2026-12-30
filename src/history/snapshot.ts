@@ -94,18 +94,18 @@ export type BodyCheck = { ok: true; state: PointState } | { ok: false; reason: s
 // 読み出した地点の本体を確かめる（形・展開・指紋）。expectFp：head に記録した指紋
 export async function checkBody(raw: unknown, expectFp: string): Promise<BodyCheck> {
   const b = raw as Partial<PointBody> | undefined;
-  if (!b || typeof b !== 'object') return { ok: false, reason: '地点の中身が見つかりません' };
-  if (typeof b.v !== 'number' || b.v > HISTORY_VERSION) return { ok: false, reason: '新しい版の PageEdit で保存した地点のため、読めません' };
-  if (b.enc !== 'deflate-json') return { ok: false, reason: '地点の中身の形式が読めません' };
+  if (!b || typeof b !== 'object') return { ok: false, reason: '記録の中身が見つかりません' };
+  if (typeof b.v !== 'number' || b.v > HISTORY_VERSION) return { ok: false, reason: '新しい版の PageEdit で保存した記録のため、読めません' };
+  if (b.enc !== 'deflate-json') return { ok: false, reason: '記録の中身の形式が読めません' };
   const files = unpackFiles(b.files);
-  if (!files) return { ok: false, reason: '地点のファイルが壊れています' };
+  if (!files) return { ok: false, reason: '記録のファイルが壊れています' };
   const assets = b.assets && typeof b.assets === 'object' ? (b.assets as Record<string, unknown>) : null;
-  if (!assets || Object.values(assets).some((h) => typeof h !== 'string')) return { ok: false, reason: '地点の素材の対応表が壊れています' };
+  if (!assets || Object.values(assets).some((h) => typeof h !== 'string')) return { ok: false, reason: '記録の画像の対応表が壊れています' };
   const meta = b.meta && typeof b.meta === 'object' && !Array.isArray(b.meta) ? (b.meta as SnapMeta) : null;
-  if (!meta) return { ok: false, reason: '地点の情報が壊れています' };
+  if (!meta) return { ok: false, reason: '記録の情報が壊れています' };
   const state: PointState = { files, assets: assets as Record<string, AssetHash>, meta };
   const fp = await fingerprint(state);
-  if (fp !== expectFp || b.fp !== expectFp) return { ok: false, reason: '地点の中身が、保存したときと一致しません（壊れている可能性があります）' };
+  if (fp !== expectFp || b.fp !== expectFp) return { ok: false, reason: '記録の中身が、保存したときと一致しません（壊れている可能性があります）' };
   return { ok: true, state };
 }
 

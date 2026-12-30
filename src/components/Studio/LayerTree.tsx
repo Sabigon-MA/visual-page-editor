@@ -68,7 +68,7 @@ export function LayerTree({ query = '', onPick }: { query?: string; onPick?: () 
   }, [doc, query]);
 
   if (!doc?.body) return <p className={s.empty}>このページには &lt;body&gt; がありません。</p>;
-  if (visible && !visible.size) return <p className={s.empty}>「{query}」に合う要素はありません。</p>;
+  if (visible && !visible.size) return <p className={s.empty}>「{query}」に合うものはありません。</p>;
 
   const st = useStudio.getState;
   const pick = (n: HNode, e: React.MouseEvent) => {
@@ -141,7 +141,7 @@ export function LayerTree({ query = '', onPick }: { query?: string; onPick?: () 
   };
 
   return (
-    <ul ref={listRef} className={s.tree} role="tree" aria-label="レイヤー">
+    <ul ref={listRef} className={s.tree} role="tree" aria-label="中身の一覧">
       {row(doc.body, 0)}
     </ul>
   );
