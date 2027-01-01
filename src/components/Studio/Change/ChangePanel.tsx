@@ -238,7 +238,7 @@ export function ChangePanel() {
   const where = img ? TERM.alt : '入力欄';
   return (
     <div className={c.panel}>
-      {editing && press ? <Head name="ボタンの文字を入れてください" sub="入れたら Enter。続けて、押したときの動きを決めます" tone="work" /> : editing ? <Head name="文字を書き換えています" sub="Enter で改行。終わったら下のボタンか Esc。ほかの所をクリックしても決まります" tone="work" /> : <Head name={friendly(node)} sub={press && plain ? undefined : excerpt(node, 22)} code={codeOpen ? nodeName(node) : undefined} />}
+      {editing && press ? <Head name="ボタンの文字を入れてください" sub="入れたら Enter。続けて、押したときの動きを決めます" tone="work" /> : editing ? <Head name="文字を書き換えています" sub={/^h[1-6]$/.test(node.tag) ? 'Enter で決まります。改行は Shift + Enter' : node.tag === 'p' ? 'Enter で段落を分ける。Shift + Enter で改行。終わったら下のボタンか Esc' : 'Enter で改行。終わったら下のボタンか Esc。ほかの所をクリックしても決まります'} tone="work" /> : <Head name={friendly(node)} sub={press && plain ? undefined : excerpt(node, 22)} code={codeOpen ? nodeName(node) : undefined} />}
       {editing ? (
         <button type="button" className={c.primary} onMouseDown={(e) => e.preventDefault()} onClick={finishTextEdit} title="書き換えを終える：入力した文字を決めます（Esc）">
           {press ? '次へ：押したときの動きを決める' : '書き換えを終える'}

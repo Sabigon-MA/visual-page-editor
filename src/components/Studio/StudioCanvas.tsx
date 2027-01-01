@@ -114,8 +114,11 @@ function rectOf(el: Element): Box {
   return { x: r.left, y: r.top, w: r.width, h: r.height };
 }
 
-function peOf(el: Element | null): Element | null {
-  return el?.closest('[data-pe]') ?? null;
+// Firefox は、ページの外までドラッグすると、できごとの相手（target）を要素ではなく document にする
+const elementOf = (t: EventTarget | null): Element | null => (t && typeof (t as Element).closest === 'function' ? (t as Element) : null);
+
+function peOf(t: EventTarget | null): Element | null {
+  return elementOf(t)?.closest('[data-pe]') ?? null;
 }
 
 // ドロップする場所（x, y は iframe の中の座標）
@@ -271,7 +274,7 @@ export function StudioCanvas() {
         setDrop(dropAt(d, e.clientX, e.clientY, down.el));
         return;
       }
-      const el0 = peOf(e.target as Element);
+      const el0 = peOf(e.target);
       // 独立した列の入れ物（案D-3 の内部のもの）は、エリアとして扱う
       const el = el0 && isWrapperEl(el0) ? el0.parentElement : el0;
       st().setHover(el?.getAttribute('data-pe') ?? null);
@@ -279,9 +282,9 @@ export function StudioCanvas() {
     d.addEventListener('mouseleave', () => st().setHover(null));
     d.addEventListener('mousedown', (e) => {
       closeCanvasMenu();
-      const target = e.target as Element;
+      const target = elementOf(e.target);
       const editing = st().editingText;
-      if (editing && target.closest('[data-pe-editing]')) return; // 文字の編集中はそのまま
+      if (editing && target?.closest('[data-pe-editing]')) return; // 文字の編集中はそのまま
       if (editing) finishEditing();
       e.preventDefault();
       if (e.button === 2) return; // 右クリックは、contextmenu で受ける（動かし始めない）
@@ -312,7 +315,7 @@ export function StudioCanvas() {
       setDrop(null);
     });
     d.addEventListener('click', (e) => {
-      if (!(e.target as Element).closest('[data-pe-editing]')) e.preventDefault();
+      if (!elementOf(e.target)?.closest('[data-pe-editing]')) e.preventDefault();
     });
     d.addEventListener('submit', (e) => e.preventDefault());
     // 右クリック：押したものを選んで、できることのメニューを出す（文字の書き換え中・切り抜き中・置く場所を選んでいる間は出さない）
@@ -320,7 +323,7 @@ export function StudioCanvas() {
       if (st().editingText) return;
       e.preventDefault();
       if (st().cropping || useFree.getState().tool !== 'select') return;
-      let el = peOf(e.target as Element);
+      let el = peOf(e.target);
       for (let c: Element | null = el; c; c = c.parentElement) if (isFreeEl(c)) { el = c; break; }
       if (el && isWrapperEl(el)) el = el.parentElement;
       const path = el?.getAttribute('data-pe');
@@ -332,7 +335,7 @@ export function StudioCanvas() {
       useCanvasMenu.setState({ at: { x: r.left + e.clientX * z, y: r.top + e.clientY * z } });
     });
     d.addEventListener('dblclick', (e) => {
-      const el = peOf(e.target as Element);
+      const el = peOf(e.target);
       if (el?.tagName === 'IMG') return startCrop(el.getAttribute('data-pe')!); // 画像はダブルクリックで切り抜き（IM-08）
       if (!el || !textEditable(el)) return;
       startTextEdit(el);
@@ -382,12 +385,14 @@ export function StudioCanvas() {
         if (e.key === 'Escape' || (e.key === 'Enter' && (e.ctrlKey || e.metaKey))) {
           e.preventDefault();
           finishEditing();
-        } else if (e.key === 'Enter' && !e.shiftKey && /^(A|BUTTON)$/.test(d.querySelector('[data-pe-editing]')?.tagName ?? '')) {
-          e.preventDefault(); // ボタン・リンクは 1 行がふつうなので、Enter で決める（改行は Shift + Enter）
+        } else if (e.key === 'Enter' && !e.shiftKey && /^(A|BUTTON|H[1-6])$/.test(d.querySelector('[data-pe-editing]')?.tagName ?? '')) {
+          e.preventDefault(); // ボタン・リンク・見出しは 1 行がふつうなので、Enter で決める（改行は Shift + Enter）
           finishEditing();
         } else if (e.key === 'Enter') {
           e.preventDefault();
           d.execCommand('insertLineBreak');
+          // 文章：Enter は段落を分ける（1 行あける）。Shift + Enter は改行だけ
+          if (!e.shiftKey && d.querySelector('[data-pe-editing]')?.tagName === 'P') d.execCommand('insertLineBreak');
         }
         return;
       }
