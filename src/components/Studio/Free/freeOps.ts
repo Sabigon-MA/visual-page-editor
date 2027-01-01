@@ -15,7 +15,7 @@ import { deviceOf, docOf, pageDoc, useStudio } from '../../../store/studio';
 import { toast } from '../../common/Toast';
 import { canEditPage, clearClip, mainSheet, needOf, sheetTarget } from '../actions';
 import { useFrame } from '../bridge';
-import { editTicket, importImages, pickImageFiles, samePage, stale, type ImageSource } from '../imageOps';
+import { editTicket, importImages, pickImageFiles, samePage, setStyleValues, stale, type ImageSource } from '../imageOps';
 import { LAYOUT_FILE, WRAP_CLASS } from '../../../doc/freeGrid';
 import { contentEdges, gridAreaHeight, gridInsert, gridInsertImage, gridMove, gridPaste, gridResize, gridZ, isGridPath, newGridSection, pageUsesGrid } from './gridOps';
 
@@ -331,10 +331,24 @@ function byArea(paths: string[]): Map<string, string[]> {
   return m;
 }
 
-export function commitResize(path: string, box: Box, how: { kind: FreeKind; edge: boolean; vertical: boolean }, key: string) {
+// from：変える前の大きさ（ドラッグ中は、画面の要素がもう変えたあとの大きさになっているので、画面から測れない）
+// padY：ボタンの高さを変えたときの、上下の余白（文字はまん中のまま）
+export interface ResizeHow {
+  kind: FreeKind;
+  edge: boolean;
+  vertical: boolean;
+  from?: Box;
+  padY?: number;
+}
+export function commitResize(path: string, box: Box, how: ResizeHow, key: string) {
   const area = areaPathOf(path);
   if (isGridPath(area)) {
-    if (gridWidthOk()) gridResize(area, path, box, how, key);
+    if (!gridWidthOk()) return;
+    if (how.vertical && how.padY !== undefined) {
+      const pad = `${Math.round(how.padY * 10) / 10}px`;
+      setStyleValues(path, [['padding-top', pad], ['padding-bottom', pad]], { key, scope: 'single' });
+    }
+    gridResize(area, path, box, how, key);
     return;
   }
   const e: FreeEdit = { path, box, width: true };

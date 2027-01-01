@@ -6,6 +6,7 @@ import { kindOf, type Box } from '../../../doc/free';
 import { useStudio } from '../../../store/studio';
 import { areaElOf, boxIn, commitResize, device, freeKids, innerOf, isAreaEl, overflowOf, setAreaHeight, splitOnPhone, useFree } from './freeOps';
 import { contentEdges, isGridAreaEl } from './gridOps';
+import { resizeModeOf, singleLineWidth, type ResizeMode } from './resizeMode';
 import f from './Free.module.css';
 
 type Sz = (b: { x: number; y: number; w: number; h: number }) => { left: number; top: number; width: number; height: number };
@@ -133,14 +134,22 @@ export function FreeHandles({ el, zoom, sz }: { el: HTMLElement; zoom: number; s
   const r = sz(rectBox(el));
   const tag = el.tagName.toLowerCase();
   const kind = kindOf(tag, !!el.textContent?.trim());
-  const onDown = (handle: Handle) => (e: React.PointerEvent) => {
+  // 高さの決まり方。文字は、高さを文字に合わせる（PowerPoint のテキストボックスと同じ）。離したあとに戻る高さを、ドラッグ中に見せない
+  const mode: ResizeMode = isGridAreaEl(area) ? resizeModeOf(el, kind, useStudio.getState().project?.files ?? {}) : 'free';
+  const onDown = (grip: Handle) => (e: React.PointerEvent) => {
     if (e.button !== 0) return;
     e.preventDefault();
     e.stopPropagation();
     (e.target as Element).setPointerCapture(e.pointerId);
+    const handle: Handle = mode === 'width' ? (grip.includes('l') ? 'lm' : 'rm') : grip;
     const inner = innerOf(area);
     const b0 = boxIn(el, inner);
     const keep = el.getAttribute('style');
+    const cs = el.ownerDocument.defaultView!.getComputedStyle(el);
+    const padY = parseFloat(cs.paddingTop) + parseFloat(cs.paddingBottom) || 0;
+    // ボタン：文字が 1 行で入る幅・文字の高さより小さくしない
+    const minW = mode === 'button' ? Math.min(b0.w, singleLineWidth(el)) : 8;
+    const minH = mode === 'button' ? Math.max(8, b0.h - padY) : 8;
     const others = freeKids(area).filter((c) => c !== el).map((c) => boxIn(c, inner));
     const xs = [0, inner.w / 2, inner.w, ...contentEdges(area), ...others.flatMap((o) => [o.x, o.x + o.w / 2, o.x + o.w])];
     const ys = [0, inner.h / 2, inner.h, ...others.flatMap((o) => [o.y, o.y + o.h / 2, o.y + o.h])];
@@ -172,7 +181,16 @@ export function FreeHandles({ el, zoom, sz }: { el: HTMLElement; zoom: number; s
           rr.h -= dy;
         }
       }
+      if (rr.w < minW) {
+        if (handle.includes('l')) rr.x -= minW - rr.w;
+        rr.w = minW;
+      }
+      if (rr.h < minH) {
+        if (handle[0] === 't') rr.y -= minH - rr.h;
+        rr.h = minH;
+      }
       last = rr;
+      el.style.boxSizing = 'border-box'; // 幅と高さは枠の外側で測っている
       el.style.translate = `${rr.x - b0.x}px ${rr.y - b0.y}px`;
       el.style.width = `${rr.w}px`;
       el.style.maxWidth = 'none';
@@ -181,10 +199,18 @@ export function FreeHandles({ el, zoom, sz }: { el: HTMLElement; zoom: number; s
           el.style.height = `${rr.h}px`;
           el.style.objectFit = 'cover';
         } else el.style.height = 'auto';
+      } else if (mode === 'width') {
+        /* 高さは文字に合わせる */
+      } else if (mode === 'button') {
+        if (handle !== 'lm' && handle !== 'rm') {
+          const pad = `${(rr.h - (b0.h - padY)) / 2}px`;
+          el.style.paddingTop = pad;
+          el.style.paddingBottom = pad;
+        }
       } else if (kind === 'text' || kind === 'button') {
         if (handle !== 'lm' && handle !== 'rm') el.style.minHeight = `${rr.h}px`;
       } else el.style.height = `${rr.h}px`;
-      setLabel(`${Math.round(rr.w)} × ${Math.round(kind === 'image' && corner && !ev.shiftKey ? el.getBoundingClientRect().height : rr.h)}`);
+      setLabel(`${Math.round(rr.w)} × ${Math.round((kind === 'image' && corner && !ev.shiftKey) || mode === 'width' ? el.getBoundingClientRect().height : rr.h)}`);
       useFree.getState().set({ dragging: true });
       useStudio.getState().bumpLayout();
     };
@@ -204,7 +230,7 @@ export function FreeHandles({ el, zoom, sz }: { el: HTMLElement; zoom: number; s
       if (!commit || !changed) return clear();
       const corner = !handle.includes('m');
       const edge = kind === 'image' && (!corner || Math.abs(last.w / last.h - b0.w / b0.h) > 0.01);
-      commitResize(el.getAttribute('data-pe')!, last, { kind, edge, vertical: handle !== 'lm' && handle !== 'rm' }, `resize:${Date.now()}`);
+      commitResize(el.getAttribute('data-pe')!, last, { kind, edge, vertical: handle !== 'lm' && handle !== 'rm', from: b0, padY: mode === 'button' ? (last.h - (b0.h - padY)) / 2 : undefined }, `resize:${Date.now()}`);
       requestAnimationFrame(() => requestAnimationFrame(clear));
     };
     const up = () => finish(true);
@@ -224,8 +250,8 @@ export function FreeHandles({ el, zoom, sz }: { el: HTMLElement; zoom: number; s
   });
   return (
     <>
-      {HANDLES.map((h) => (
-        <span key={h} className={f.handle} style={{ ...pos(h), cursor: CURSOR[h] }} onPointerDown={onDown(h)} title={kind === 'image' ? (h.includes('m') ? 'ドラッグで切り抜きの形を変える' : 'ドラッグで大きさを変える（縦横比はそのまま。Shift で形も変える）') : 'ドラッグで大きさを変える（Alt を押すと吸着しない）'} aria-label="大きさを変える" />
+      {HANDLES.filter((h) => mode !== 'width' || (h !== 'tm' && h !== 'bm')).map((h) => (
+        <span key={h} className={f.handle} style={{ ...pos(h), cursor: mode === 'width' ? 'ew-resize' : CURSOR[h] }} onPointerDown={onDown(h)} title={kind === 'image' ? (h.includes('m') ? 'ドラッグで切り抜きの形を変える' : 'ドラッグで大きさを変える（縦横比はそのまま。Shift で形も変える）') : mode === 'width' ? 'ドラッグで横幅を変える（高さは文字に合わせて決まります。Alt を押すと吸着しない）' : 'ドラッグで大きさを変える（Alt を押すと吸着しない）'} aria-label="大きさを変える" />
       ))}
       {label && (
         <span className={f.sizeLabel} style={{ left: r.left + r.width + 10, top: r.top + r.height - 10 }}>

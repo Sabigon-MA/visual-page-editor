@@ -537,7 +537,7 @@ export function gridSettle(areaPath: string, items: { id: string; dy: number }[]
   }, { key, label, select: 'keep', settle: false });
 }
 
-export function gridResize(areaPath: string, path: string, box: Box, how: { kind: string; edge: boolean; vertical: boolean }, key: string) {
+export function gridResize(areaPath: string, path: string, box: Box, how: { kind: string; edge: boolean; vertical: boolean; from?: Box }, key: string) {
   return gridCommit(areaPath, (c) => {
     const e = c.byPath(path);
     if (!e) {
@@ -545,7 +545,7 @@ export function gridResize(areaPath: string, path: string, box: Box, how: { kind
       return;
     }
     const el = elOf(path);
-    const cur = el ? boxIn(el, innerOf(c.areaEl)) : box;
+    const cur = how.from ?? (el ? boxIn(el, innerOf(c.areaEl)) : box);
     const x = c.vm.x(box.x);
     const w = Math.max(8, c.vm.x(box.x + box.w) - x);
     const oldW = e.w;
