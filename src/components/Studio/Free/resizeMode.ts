@@ -1,5 +1,5 @@
 // 大きさを変えたときの、高さの決まり方（自由に置くセクションの中）
-// free：高さも変えられる（四角形・画像）／button：上下の余白で高さを変える／width：横幅だけ（高さは中の文字に合わせる）
+// free：高さも変えられる（図形・画像）／button：上下の余白で高さを変える／width：横幅だけ（高さは中の文字に合わせる）
 import type { Box, FreeKind } from '../../../doc/free';
 import type { Handle } from '../../Canvas/interactions';
 import { LAYOUT_FILE } from '../../../doc/freeGrid';
@@ -12,7 +12,7 @@ export function hasFixedHeight(classes: string[], layoutCss: string): boolean {
 }
 
 export function resizeModeOf(el: Element, kind: FreeKind, files: Record<string, string>): ResizeMode {
-  if (kind === 'image' || hasFixedHeight([...el.classList], files[LAYOUT_FILE] ?? '')) return 'free';
+  if (kind === 'image' || el.hasAttribute('data-shape') || hasFixedHeight([...el.classList], files[LAYOUT_FILE] ?? '')) return 'free';
   return kind === 'button' ? 'button' : 'width';
 }
 

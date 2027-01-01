@@ -1,6 +1,6 @@
 // 「見た目を選ぶ」の見本（UX-04）：PowerPoint の「図形のスタイル」「図のスタイル」と同じく、押すだけで見た目がまとまる。
 // 書くのは、色・角の丸み・枠線・影などの普通の CSS だけ。大きさ・位置・文字の大きさは変えない
-export type LookKind = 'button' | 'text' | 'shape' | 'image';
+export type LookKind = 'button' | 'text' | 'shape' | 'figure' | 'image';
 export interface Look {
   id: string;
   name: string;
@@ -70,6 +70,11 @@ export function looksOf(kind: LookKind, accent: string, use: string): Look[] {
       x('warm', 'あたたかい色', '#fdf1dc', 'none'),
       x('dark', '黒', DARK, 'none'),
     ];
+  }
+  if (kind === 'figure') {
+    // 切り抜いて作る図形（三角・星など）と線：枠や影は形に沿わないので、色だけ
+    const x = (id: string, name: string, bg: string): Look => ({ id, name, css: [['background-color', bg], ['border', 'none'], ['box-shadow', 'none']] });
+    return [x('fill', 'サイトの色', use), x('half', '中くらい', tint(accent, 0.5)), x('pale', 'うすい色', pale), x('yellow', '黄色', '#f4b93e'), x('red', '赤', '#e2574c'), x('dark', '黒', DARK)];
   }
   const i = (id: string, name: string, radius: string, shadow = 'none', line = 'none'): Look => ({ id, name, css: [['border-radius', radius], ['box-shadow', shadow], ['border', line]] });
   return [

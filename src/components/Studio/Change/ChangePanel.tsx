@@ -19,11 +19,15 @@ import { finishTextEdit, startTextEditAt, textEditable } from '../StudioCanvas';
 import { effectiveScope, sharedInfo } from '../styleOps';
 import { StyleTrace } from '../StyleTrace';
 import { TB_ICON, TbMenu } from '../Toolbar/parts';
-import { excerpt, friendly, GUIDE, PLACE_NAME, STATE_WORD, TERM } from '../words';
+import { excerpt, friendly, GUIDE, placeName, STATE_WORD, TERM } from '../words';
 import { alignValue, BOLD, BORDER, Colors, doCopy, doDup, doPaste, FontSize, LINE, nearBorder, nearLine, nearShadow, Num, Seg, SHADOW, stateTip, useSel, type Sel } from './controls';
 import { Looks } from './LookPicker';
 import type { LookKind } from './looks';
+import { colorOnly, shapeOf } from '../../../doc/shapes';
+import { MdCard, useMdClose, WriteSwitch } from './MdCard';
+import { openMd, useWrite } from './mdWrite';
 import { askPress, PressCard } from './PressCard';
+import { ShapeCard } from './ShapeCard';
 import c from './Change.module.css';
 
 const st = () => useStudio.getState();
@@ -100,7 +104,7 @@ function FontPick({ sel }: { sel: Sel }) {
 function ScopeAsk({ sel }: { sel: Sel }) {
   useStudio((s) => s.scope);
   const info = sel.path ? sharedInfo(sel.path) : null;
-  if (!info?.selector || info.count < 2) return null;
+  if (!info?.selector || info.count < 2 || info.selector.startsWith('[data-md]')) return null;
   return (
     <div className={c.ask}>
       <span>同じ種類のものが、ほかに{info.count - 1}個あります。どこまで変えますか？</span>
@@ -140,12 +144,15 @@ export function ChangePanel() {
   const codeOpen = useStudio((s) => s.codeOpen);
   const crop = useCropItems(sel.kind === 'crop' ? sel.cropping : null);
   const { kind, node, el, cs, path } = sel;
+  const shapeId = useFree((f) => f.shape);
+  const mdPath = useWrite((w) => w.path);
+  useMdClose(path);
 
   // 置く場所を選んでいる間（左の「部品を足す」から）
   if (tool !== 'select' && kind !== 'edit' && kind !== 'crop')
     return (
       <div className={c.panel}>
-        <Head name={`「${PLACE_NAME[tool]}」を置きます`} sub={`ページの置きたい場所をクリックしてください。${TERM.freeSection}の中に置けます。`} tone="work" />
+        <Head name={`「${placeName(tool, shapeId)}」を置きます`} sub={`ページの置きたい場所をクリックしてください。${TERM.freeSection}の中に置けます。`} tone="work" />
         <button type="button" className={c.big} onClick={() => useFree.getState().set({ tool: 'select' })} title="やめる：置くのをやめて、選ぶ操作に戻ります（Esc）">
           やめる（Esc）
         </button>
@@ -229,17 +236,27 @@ export function ChangePanel() {
 
   const img = node.tag === 'img';
   const editing = kind === 'edit';
-  const text = node.hasText || editing;
+  const md = !editing && mdPath === path; // マークダウンで書いている
+  const many = node.attrs['data-md'] !== undefined; // マークダウンで書いた、見出しや一覧のまとまり
+  // まとまりの中の段落や見出しを選んだとき：書き方の切り替えは、まとまり全体に効く
+  let block = many ? null : node.parent;
+  while (block && block.attrs['data-md'] === undefined) block = block.parent;
+  const shape = shapeOf(node);
+  const text = node.hasText || editing || many;
   const bg = BG_TAGS.has(node.tag) && !img ? backgroundOf(path) : null;
   const press = canPress(node);
   const plain = !node.children.length && !!node.text.trim();
-  const look: LookKind | null = img ? 'image' : press ? (isButtonLook(node) ? 'button' : null) : friendly(node) === '四角形' ? 'shape' : /^(h[1-6]|p)$/.test(node.tag) ? 'text' : null;
+  const look: LookKind | null = img ? 'image' : press ? (isButtonLook(node) ? 'button' : null) : shape ? (colorOnly(shape) ? 'figure' : 'shape') : /^(h[1-6]|p)$/.test(node.tag) ? 'text' : null;
   const has = img || ['input', 'textarea', 'select'].includes(node.tag);
   const where = img ? TERM.alt : '入力欄';
   return (
     <div className={c.panel}>
-      {editing && press ? <Head name="ボタンの文字を入れてください" sub="入れたら Enter。続けて、押したときの動きを決めます" tone="work" /> : editing ? <Head name="文字を書き換えています" sub={/^h[1-6]$/.test(node.tag) ? 'Enter で決まります。改行は Shift + Enter' : node.tag === 'p' ? 'Enter で段落を分ける。Shift + Enter で改行。終わったら下のボタンか Esc' : 'Enter で改行。終わったら下のボタンか Esc。ほかの所をクリックしても決まります'} tone="work" /> : <Head name={friendly(node)} sub={press && plain ? undefined : excerpt(node, 22)} code={codeOpen ? nodeName(node) : undefined} />}
-      {editing ? (
+      {md ? <Head name="マークダウンで書いています" sub="書くと、ページの見た目がすぐに変わります" tone="work" /> : editing && press ? <Head name="ボタンの文字を入れてください" sub="入れたら Enter。続けて、押したときの動きを決めます" tone="work" /> : editing ? <Head name="文字を書き換えています" sub={/^h[1-6]$/.test(node.tag) ? 'Enter で決まります。改行は Shift + Enter' : node.tag === 'p' ? 'Enter で段落を分ける。Shift + Enter で改行。終わったら下のボタンか Esc' : 'Enter で改行。終わったら下のボタンか Esc。ほかの所をクリックしても決まります'} tone="work" /> : <Head name={friendly(node)} sub={press && plain ? undefined : excerpt(node, 22)} code={codeOpen ? nodeName(node) : undefined} />}
+      {(md || block || (text && !press && sel.free && /^(h[1-6]|p|div)$/.test(node.tag))) && <WriteSwitch path={block?.path ?? path} />}
+      {md && <MdCard key={`md-${path}`} path={path} />}
+      {md ? (
+        <Actions sel={sel} />
+      ) : editing ? (
         <button type="button" className={c.primary} onMouseDown={(e) => e.preventDefault()} onClick={finishTextEdit} title="書き換えを終える：入力した文字を決めます（Esc）">
           {press ? '次へ：押したときの動きを決める' : '書き換えを終える'}
         </button>
@@ -247,7 +264,15 @@ export function ChangePanel() {
         <>
           {press && plain && <WordInput key={path} path={path} value={node.text.trim()} what={friendly(node)} />}
           {press && <PressCard key={`press-${path}`} node={node} />}
-          {text && !(press && plain) && textEditable(el) && (
+          {many && (
+            <>
+              <button type="button" className={c.big} title="マークダウンで書き換える：見出し・段落・一覧を、まとめて書き直します" onClick={() => openMd(path)}>
+                マークダウンで書き換える
+              </button>
+              <small className={c.hintSmall}>「ふつう」で書き換えるときは、直したい段落をダブルクリックします。</small>
+            </>
+          )}
+          {text && !many && !(press && plain) && textEditable(el) && (
             <button type="button" className={c.big} title="文字を書き換える：ページの上で直接入力します。ダブルクリックでも始められます" onClick={() => startTextEditAt(path)}>
               文字を書き換える
             </button>
@@ -267,14 +292,15 @@ export function ChangePanel() {
       )}
       <DeviceNote />
       {!editing && <ScopeAsk sel={sel} />}
-      {!editing && look && <Looks path={path} kind={look} />}
+      {shape && <ShapeCard sel={sel} shape={shape} />}
+      {!editing && !md && look && <Looks path={path} kind={look} shape={shape} />}
       {has && !editing && (
         <Sec title={where}>
           <AttrPanel only />
         </Sec>
       )}
       {text && (
-        <Sec key={`text-${press}-${editing}`} title="文字" note={editing ? undefined : `${Math.round(parseFloat(sel.look('font-size')) || 0)}px・${parseInt(sel.look('font-weight'), 10) >= 600 ? '太い' : 'ふつう'}`} open={!press || editing}>
+        <Sec key={`text-${press}-${editing}-${md}`} title="文字" note={editing ? undefined : `${Math.round(parseFloat(sel.look('font-size')) || 0)}px・${parseInt(sel.look('font-weight'), 10) >= 600 ? '太い' : 'ふつう'}`} open={(!press || editing) && !md}>
           <Row label="大きさ">
             <FontSize sel={sel} />
           </Row>
@@ -292,7 +318,7 @@ export function ChangePanel() {
               <FontPick sel={sel} />
             </Row>
           )}
-          {!editing && (
+          {!editing && !many && !md && (
             <Row label="文字の種類">
               <HeadingKind path={path} />
             </Row>
@@ -364,7 +390,7 @@ export function ChangePanel() {
               </Row>
             )}
           </Sec>
-          <Sec key={`deco-${img}`} title="飾り" note="角の丸み・枠線・影" open={false}>
+          {(!shape || !colorOnly(shape)) && <Sec key={`deco-${img}`} title="飾り" note="角の丸み・枠線・影" open={false}>
             <Row label="角の丸み">
               <Num sel={sel} prop="border-radius" now={Math.round(parseFloat(sel.look('border-top-left-radius')) || 0)} label="角の丸み" tip="角の丸み：数字が大きいほど丸くなります" />
             </Row>
@@ -374,7 +400,7 @@ export function ChangePanel() {
             <Row label="影">
               <Seg label="影" options={SHADOW} value={nearShadow(sel)} onPick={(v) => applyStyle(path, 'box-shadow', v)} />
             </Row>
-          </Sec>
+          </Sec>}
           <CssDetail detail={detail} />
         </>
       )}

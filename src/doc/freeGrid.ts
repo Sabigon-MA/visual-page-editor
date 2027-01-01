@@ -11,6 +11,7 @@
 //   書き換えるルールが手で直されていたら、何も書かずに止める
 // - 帯の記憶（境目の近くで入れ物を作り直さないため）は、編集中のメモリーだけに持つ。ファイルには残さない
 import { classList, type HNode } from './html';
+import { keepsRatio } from './shapes';
 
 export const LAYOUT_FILE = 'css/pageedit-layout.css';
 export const REF_W = 1280;
@@ -35,6 +36,7 @@ export interface GEl {
   w: number;
   h: number;
   z: number;
+  keep?: boolean; // 縦横の比を保つ図形（丸・星など。kind は rect）
   user?: boolean; // 利用者が書いた HTML（入れ物に入れない・並べ替えない）
 }
 
@@ -324,7 +326,7 @@ export function generateGrid(area: string, page: GPage, prev: GPrev | null, newK
   const boxes: Box2[] = els.map((e) => ({ id: e.id, e, l: e.x, r: e.x + e.w, t: e.y, b: e.y + e.h }));
   const { wrappers, wrapped } = wrappersOf(boxes, prev, newKey);
   const cols = buildCols([...boxes.map((b) => ({ key: b.id, l: b.l, r: b.r })), ...wrappers.map((w) => ({ key: w.key, l: w.l, r: w.r }))]);
-  const fluid = (e: GEl) => e.kind === 'image' && !bgs.has(e.id);
+  const fluid = (e: GEl) => (e.kind === 'image' || !!e.keep) && !bgs.has(e.id);
   const direct = boxes.filter((b) => !wrapped.has(b.id));
   const rowItems: RowItem[] = [
     ...direct.map((b) => ({ key: b.id, t: b.t, b: b.b, text: TEXT_KINDS.has(b.e!.kind), fluid: fluid(b.e!) })),
@@ -346,6 +348,7 @@ export function generateGrid(area: string, page: GPage, prev: GPrev | null, newK
       d.push(['width', '100%'], ['align-self', 'stretch'], ['height', 'auto'], ['contain', 'size']);
       if (e.kind === 'image') d.push(['object-fit', 'cover']);
     } else if (e.kind === 'image') d.push(['width', '100%'], ['height', 'auto'], ['aspect-ratio', `${n1(e.w)} / ${n1(e.h)}`], ['object-fit', 'cover'], ['align-self', 'start']);
+    else if (e.keep) d.push(['width', '100%'], ['height', 'auto'], ['aspect-ratio', `${n1(e.w)} / ${n1(e.h)}`], ['align-self', 'start']);
     else if (e.kind === 'rect') d.push(['height', px(e.h)], ['align-self', 'start']);
     else d.push(['align-self', 'start']);
     if (overlapsAny(e, els)) d.push(['z-index', String(e.z)]);
@@ -399,12 +402,12 @@ function phoneRules(area: string, boxes: Box2[], bgs: Set<string>, wrappers: Wra
     const full = region(e) === 'full';
     if (u.items.length) {
       const n = u.items.length;
-      const d: [string, string][] = [['grid-row', `${k} / ${k + n + 2}`], ['grid-column', 'full']];
+      const d: [string, string][] = [['grid-row', `${k} / ${k + n + 2}`], ['grid-column', e.keep ? 'content' : 'full']];
       // 写真（背景の四角形）の高さ：PC の「大きさを中身で決めない（contain: size）」を外し、PC と同じ縦横の比にする。
       // 文字が多くて比の高さに入りきらないときは、文字に合わせて伸びる（align-self: stretch は PC のルールのまま）
       if (!oldPhoto) d.push(['contain', 'none'], ['height', 'auto'], ['aspect-ratio', `${Math.round(e.w)} / ${Math.round(e.h)}`]);
       R.push({ media: SP, sel: `.${e.id}`, decls: d });
-      u.items.forEach((it, i) => R.push({ media: SP, sel: `.${it.id}`, decls: phoneItem(it.e!, k + 1 + i, false) }));
+      u.items.forEach((it, i) => R.push({ media: SP, sel: `.${it.id}`, decls: [...phoneItem(it.e!, k + 1 + i, false), ...(e.keep ? insideShape(it.e!, e) : [])] }));
       k += n + 2;
     } else {
       R.push({ media: SP, sel: `.${e.id}`, decls: phoneItem(e, k, full) });
@@ -413,9 +416,15 @@ function phoneRules(area: string, boxes: Box2[], bgs: Set<string>, wrappers: Wra
   }
   return R;
 }
+// 図形の上の文字：スマホでも、図形の中の同じ場所に収める（左右のすき間を、図形の幅に対する割合で写す）
+function insideShape(it: GEl, host: GEl): [string, string][] {
+  const side = (v: number) => `${n1(Math.max(0, Math.min(40, (v / host.w) * 100)))}%`;
+  return [['margin-left', side(it.x - host.x)], ['margin-right', side(host.x + host.w - it.x - it.w)]];
+}
 function phoneItem(e: GEl, row: number, full: boolean): [string, string][] {
   const d: [string, string][] = [['grid-row', `${row} / ${row + 1}`], ['grid-column', full ? 'full' : 'content']];
   if (e.kind === 'image') d.push(['width', '100%'], ['height', 'auto'], ['aspect-ratio', `${Math.round(e.w)} / ${Math.round(e.h)}`]);
+  else if (e.keep) d.push(['width', `min(100%, ${px(e.w)})`], ['height', 'auto'], ['aspect-ratio', `${Math.round(e.w)} / ${Math.round(e.h)}`]);
   else if (e.kind === 'rect') d.push(['width', '100%'], ['height', px(Math.min(e.h, 200))]);
   else if (e.kind === 'button') d.push(['width', 'auto'], ['justify-self', 'start']);
   else d.push(['width', 'auto'], ['justify-self', 'stretch']);
@@ -877,13 +886,16 @@ function lineMapRows(v: string, autoSize: (names: string[], map: Map<string, num
 
 // 生成したと見なせる HTML（利用者が書いた HTML でない）：PageEdit が足す形の要素
 const GEN_TAGS = new Set(['h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'p', 'a', 'img', 'div', 'button']);
-const GEN_ATTRS = new Set(['class', 'src', 'alt', 'href', 'width', 'height', 'loading', 'decoding', 'srcset', 'sizes']);
+const GEN_ATTRS = new Set(['class', 'data-shape', 'data-md', 'src', 'alt', 'href', 'width', 'height', 'loading', 'decoding', 'srcset', 'sizes']);
 const INLINE = new Set(['br', 'strong', 'em', 'b', 'i', 'u', 's', 'small', 'span', 'a', 'mark', 'sup', 'sub', 'code']);
+const MD_BLOCKS = new Set(['h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'p', 'ul', 'ol', 'li', 'blockquote', 'hr', 'pre']);
 export function looksGenerated(n: HNode): boolean {
   if (!GEN_TAGS.has(n.tag)) return false;
   if (Object.keys(n.attrs).some((a) => !GEN_ATTRS.has(a))) return false;
   if (!classList(n).every((c) => ID5.test(c))) return false;
-  const inl = (x: HNode): boolean => x.children.every((c) => INLINE.has(c.tag) && inl(c));
+  // マークダウンで書いた文章（data-md）は、見出し・段落・箇条書きなどをまとめて持つ
+  const md = n.attrs['data-md'] !== undefined;
+  const inl = (x: HNode): boolean => x.children.every((c) => (INLINE.has(c.tag) || (md && MD_BLOCKS.has(c.tag))) && inl(c));
   return inl(n);
 }
 export function gridKindOf(n: HNode): GKind {
@@ -1011,7 +1023,8 @@ export function parseGridArea(area: HNode, areaCls: string, layout: string, src:
     const e: GEl = { id, kind, x: n1(l), w: n1(r - l), y: n1(t), h: n1(b - t), z: d.has('z-index') ? +d.get('z-index')! : NaN };
     const k = ratio(id);
     if (kind === 'image' && k !== null) e.h = n1(e.w * k);
-    if (kind === 'rect' && /px$/.test(d.get('height') ?? '')) e.h = parseFloat(d.get('height')!);
+    if (kind === 'rect' && k !== null) e.h = n1(e.w * k);
+    else if (kind === 'rect' && /px$/.test(d.get('height') ?? '')) e.h = parseFloat(d.get('height')!);
     return e;
   };
   for (const it of items) {
@@ -1021,6 +1034,7 @@ export function parseGridArea(area: HNode, areaCls: string, layout: string, src:
       problems.push(`「.${it.id}」の線がセクションにありません`);
       continue;
     }
+    if (kind === 'rect' && keepsRatio(it.n.attrs['data-shape'])) e.keep = true;
     if (!looksGenerated(it.n)) e.user = true;
     out.page.els.push(e);
     out.nodeOf.set(it.id, it.n);
@@ -1035,9 +1049,11 @@ export function parseGridArea(area: HNode, areaCls: string, layout: string, src:
     const id = m[1];
     if (d.get('grid-row') !== `${id}-t / ${id}-b` || !rowNames.has(`${id}-t`)) continue;
     const spd = new Map(rules.find((r) => r.media && r.sel === sel)?.decls ?? []);
-    const kind: GKind = d.has('aspect-ratio') || d.get('object-fit') ? 'image' : /px$/.test(d.get('height') ?? '') ? 'rect' : spd.get('justify-self') === 'start' ? 'button' : 'text';
+    const shape = d.has('aspect-ratio') && !d.has('object-fit');
+    const kind: GKind = shape ? 'rect' : d.has('aspect-ratio') || d.get('object-fit') ? 'image' : /px$/.test(d.get('height') ?? '') ? 'rect' : spd.get('justify-self') === 'start' ? 'button' : 'text';
     const e = elOf(id, kind);
     if (!e) continue;
+    if (shape) e.keep = true;
     for (const [key, rr] of wrapRows) if (rr.map.has(`${id}-t`)) out.wrapOf.set(id, key);
     // 入れ物の中にあったものは PageEdit が作った要素（入れ物に入るのはそれだけ）。外にあったものは、分からないので利用者の要素として扱う
     if (!out.wrapOf.has(id)) e.user = true;

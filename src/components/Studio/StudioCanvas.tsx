@@ -24,6 +24,8 @@ import css from './Canvas.module.css';
 import { PlaceHint } from './Add/PlaceHint';
 import { friendly } from './words';
 import { freeMouseDown } from './Free/freeGestures';
+import { useLesson } from './Guide/lessonSteps';
+import { mdPathOf, openMd, useWrite } from './Change/mdWrite';
 import { areaPathOf, boxIn, dropFresh, innerOf, insertFreeSection, insertImageAt, isAreaEl, isFreeEl, isFreshText, isWrapperEl, overflowOf, setAreaHeight, useFree } from './Free/freeOps';
 import { gridFitButton, gridSettle, isGridPath, lineCount } from './Free/gridOps';
 import { AreaHandle, FreeHandles, FreeOverlay, useFreeCursor } from './Free/FreeOverlay';
@@ -149,6 +151,13 @@ function dropAt(doc: Document, x: number, y: number, dragging: Element | null): 
   const line = horizontal ? { x: after ? r.x + r.w : r.x, y: r.y, w: 0, h: r.h } : { x: r.x, y: after ? r.y + r.h : r.y, w: r.w, h: 0 };
   return { parent: parent.getAttribute('data-pe')!, index: after ? i + 1 : i, line, label: `${name(parent)} の中` };
 }
+
+// once：「マークダウン」の部品で置いたばかりの文字だけ
+const writesMd = (el: Element) => {
+  if (useLesson.getState().projectId) return false; // チュートリアルでは、いつも「ふつう」で書く
+  const w = useWrite.getState();
+  return w.mode === 'md' || (w.once && useFree.getState().fresh === el.getAttribute('data-pe'));
+};
 
 // 上部固定ツールバーから文字の編集を始める・終える（UX-02.3-02）。キャンバスが開いている間だけ使える
 let textEdit: ((path: string) => void) | null = null;
@@ -337,7 +346,7 @@ export function StudioCanvas() {
     d.addEventListener('dblclick', (e) => {
       const el = peOf(e.target);
       if (el?.tagName === 'IMG') return startCrop(el.getAttribute('data-pe')!); // 画像はダブルクリックで切り抜き（IM-08）
-      if (!el || !textEditable(el)) return;
+      if (!el || (!textEditable(el) && !(writesMd(el) && mdPathOf(el)))) return;
       startTextEdit(el);
     });
     // 画像ファイルのドラッグ・ドロップ（IM-03〜05）。Esc やキャンバスの外で離したときは何も変えない
@@ -508,6 +517,12 @@ export function StudioCanvas() {
 
   // 文字の直接編集を始める
   const startTextEdit = (el: Element) => {
+    // 書き方が「マークダウン」なら、右のパネルで書く（使えない文章は、いつもどおりページの上で）
+    if (writesMd(el)) {
+      const md = mdPathOf(el);
+      useWrite.setState({ once: false });
+      if (md) return openMd(md);
+    }
     const path = el.getAttribute('data-pe')!;
     // 書き換える前に 1 行のボタンだったか（もともと 2 行以上のボタンは、幅を変えない）
     oneLineButton = isFreeEl(el) && /^(A|BUTTON)$/.test(el.tagName) && lineCount(el) === 1 ? path : null;
@@ -527,7 +542,7 @@ export function StudioCanvas() {
   useEffect(() => {
     textEdit = (path) => {
       const el = frameRef.current?.contentDocument?.querySelector(`[data-pe="${path}"]`);
-      if (el && textEditable(el)) startTextEdit(el);
+      if (el && (textEditable(el) || (writesMd(el) && mdPathOf(el)))) startTextEdit(el);
     };
     return () => {
       textEdit = null;

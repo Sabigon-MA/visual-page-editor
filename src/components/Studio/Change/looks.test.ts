@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { contrast, looksOf, onColor, tint, type LookKind } from './looks';
 
-const KINDS: LookKind[] = ['button', 'text', 'shape', 'image'];
+const KINDS: LookKind[] = ['button', 'text', 'shape', 'figure', 'image'];
 describe('見た目の見本', () => {
   it('どの見本からどの見本へ替えても、前の見本が残らない（同じ項目を書く）', () => {
     for (const k of KINDS) {

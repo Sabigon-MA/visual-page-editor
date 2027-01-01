@@ -1,5 +1,6 @@
 // 画面の言葉を 1 か所にまとめる（UX-03）。同じ意味のものは、どの画面でも同じ言葉にする
 // label：画面に出す名前／tip：説明カードの文（「名前：説明（ショートカット）」の形。Guide/TipLayer が読み分ける）
+import { shapeById, shapeOf } from '../../doc/shapes';
 import { FREE_CLASS } from '../../doc/free';
 import { classList, type HNode } from '../../doc/html';
 
@@ -81,6 +82,7 @@ export const PART: Record<string, { name: string; desc: string }> = {
   p: { name: '文章', desc: 'ふつうの文章' },
   a: { name: 'リンク', desc: '押すと移動する文字' },
   button: { name: 'ボタン', desc: '押すと開く' },
+  md: { name: 'マークダウン', desc: '記号でまとめて書く' },
   ul: { name: '箇条書き', desc: '「・」の付く一覧' },
   hr: { name: '区切り線', desc: '話題を分ける線' },
   img: { name: '画像', desc: '写真やイラスト' },
@@ -104,7 +106,8 @@ export const PART_GROUP: Record<string, { name: string; desc: string }> = {
 export const partOf = (id: string, fallback: { name: string; hint: string }) => PART[id] ?? { name: fallback.name, desc: fallback.hint };
 
 // 置くもの（押してから、ページの置きたい場所をクリックする）
-export const PLACE_NAME: Record<string, string> = { text: '文章', heading: '見出し', image: '画像', button: 'ボタン', shape: '四角形' };
+export const PLACE_NAME: Record<string, string> = { text: '文章', heading: '見出し', image: '画像', button: 'ボタン', shape: '図形' };
+export const placeName = (tool: string, shape: string) => (tool === 'shape' ? shapeById(shape).name : PLACE_NAME[tool]);
 
 // 「押したら、どうする？」（UX-04）
 export const PRESS = {
@@ -146,7 +149,9 @@ export function friendly(n: HNode | null | undefined): string {
   const cls = classList(n);
   if (cls.includes(FREE_CLASS)) return `セクション（${TERM.free}）`;
   if (n.tag === 'a' && cls.some((c) => /btn|button/i.test(c) || c.startsWith('pe-'))) return 'ボタン';
-  if (n.tag === 'div' && cls.some((c) => c.startsWith('pe-')) && !n.children.length && !n.text.trim()) return '四角形';
+  const shape = shapeOf(n);
+  if (shape) return shape.name;
+  if (n.attrs['data-md'] !== undefined) return '文章のまとまり';
   return NAME[n.tag] ?? n.tag;
 }
 // 中の文字の先頭（名前の下に添える）

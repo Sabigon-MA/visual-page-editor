@@ -107,3 +107,45 @@
   outline: 2px solid var(--s-focus);
   outline-offset: 1px;
 }
+
+/* 図形（UX-06） */
+.shapes {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 6px;
+  padding: 0 4px;
+}
+.shape {
+  display: grid;
+  justify-items: center;
+  gap: 2px;
+  min-width: 0;
+  padding: 7px 1px 5px;
+  border: 1px solid var(--s-line);
+  border-radius: 9px;
+  background: #fff;
+  color: #5b52d6;
+  cursor: pointer;
+}
+.shape i {
+  display: grid;
+  place-items: center;
+  height: 32px;
+}
+.shape small {
+  font-size: 11px;
+  line-height: 1.3;
+  color: var(--s-text);
+}
+.shape:hover {
+  border-color: var(--s-accent);
+}
+.shape[aria-pressed='true'] {
+  border-color: var(--s-accent);
+  box-shadow: 0 0 0 1px var(--s-accent);
+  background: var(--s-accent-bg);
+}
+.shape:focus-visible {
+  outline: 2px solid var(--s-accent);
+  outline-offset: 1px;
+}
