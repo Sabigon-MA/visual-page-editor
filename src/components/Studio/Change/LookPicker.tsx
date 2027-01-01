@@ -2,29 +2,16 @@
 import type { CSSProperties } from 'react';
 import { useStudio } from '../../../store/studio';
 import { frameElement } from '../bridge';
+import { mainColor } from '../siteColor';
 import { setStyleValues } from '../imageOps';
-import { themeVars } from '../StyleTrace';
-import { hexOf } from '../Toolbar/toolbarModel';
 import { looksOf, type Look, type LookKind } from './looks';
 import c from './Looks.module.css';
 
-// サイトの主役の色。「サイトの色」に主役らしい名前のものがなければ、決まった青を使う
-function mainColor(path: string): { hex: string; use: string } {
-  const v = themeVars().find((x) => /accent|primary|main|brand|key/i.test(x.name));
-  const doc = frameElement(path)?.ownerDocument;
-  if (v && doc?.defaultView) {
-    const ctx = doc.createElement('canvas').getContext('2d');
-    if (ctx) ctx.fillStyle = v.value;
-    const hex = hexOf(v.value) ?? (ctx && typeof ctx.fillStyle === 'string' ? hexOf(ctx.fillStyle) : null);
-    if (hex) return { hex, use: `var(${v.name})` };
-  }
-  return { hex: '#3b4cca', use: '#3b4cca' };
-}
 const camel = (p: string) => p.replace(/-([a-z])/g, (_m, x: string) => x.toUpperCase());
 const styleOf = (l: Look, hex: string) => Object.fromEntries(l.css.map(([p, v]) => [camel(p), v.replace(/var\([^)]*\)/g, hex)])) as CSSProperties;
 
 export function Looks({ path, kind }: { path: string; kind: LookKind }) {
-  const { hex, use } = mainColor(path);
+  const { hex, use } = mainColor(frameElement(path)?.ownerDocument);
   const pick = (l: Look) => {
     const s = useStudio.getState();
     if (s.styleState !== 'default') s.set({ styleState: 'default' }); // 見本は、ふだんの見た目を変える

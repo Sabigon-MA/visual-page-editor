@@ -208,7 +208,7 @@
 }
 .starters {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(190px, 1fr));
   gap: 16px;
 }
 .starter {
@@ -224,19 +224,20 @@
   box-shadow: 0 1px 2px rgba(20, 16, 60, 0.06);
   font-weight: 600;
 }
+.starter small {
+  margin-top: -7px;
+  font-size: 12.5px;
+  font-weight: 400;
+  color: #5f5b72;
+}
 .starter:hover {
   box-shadow: 0 0 0 2px #4338ca;
 }
 .art {
   position: relative;
-  aspect-ratio: 4 / 3;
+  aspect-ratio: 1 / 0.62;
   border-radius: 8px;
   overflow: hidden;
-}
-.art i {
-  position: absolute;
-  left: 10%;
-  border-radius: 3px;
 }
 .art[data-blank] {
   display: grid;

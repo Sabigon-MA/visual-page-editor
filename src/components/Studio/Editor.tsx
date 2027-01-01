@@ -27,6 +27,7 @@ import { ChangePanel, Crumbs } from './Change/ChangePanel';
 import { TbBtn } from './Toolbar/parts';
 import { useHistoryTip } from './undoToast';
 import { PROJECT_MENU, RAIL_WORD, SAVE_WORD, TERM, TOP } from './words';
+import { useHelp } from './Guide/Help';
 import s from './Studio.module.css';
 
 // コードエディタ（Monaco）は大きいので、コードを開いたときに読み込む
@@ -41,7 +42,7 @@ export function TopBar() {
   const assets = useStudio((st) => st.project!.assets);
   const bad = Object.keys(brokenAssets(assets));
   const workspace = useStudio((st) => st.workspace);
-  const guideOpen = useStudio((st) => st.guideOpen);
+  const helpOpen = useHelp((x) => x.open);
   const [menu, setMenu] = useState(false);
   const st = useStudio.getState;
   const rename = async () => {
@@ -134,7 +135,7 @@ export function TopBar() {
       )}
       {workspace === 'editor' && (
         <>
-          <button type="button" className={s.btn} aria-pressed={guideOpen} onClick={() => st().set({ guideOpen: !guideOpen })} title={TOP.guide.tip}>
+          <button type="button" className={s.btn} aria-pressed={helpOpen} onClick={() => useHelp.setState({ open: !helpOpen })} title={TOP.guide.tip}>
             {TOP.guide.label}
           </button>
           <button type="button" className={s.btn} onClick={() => st().set({ preview: true })} title={TOP.test.tip}>

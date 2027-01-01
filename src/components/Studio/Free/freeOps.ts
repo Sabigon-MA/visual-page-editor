@@ -15,6 +15,8 @@ import { deviceOf, docOf, pageDoc, useStudio } from '../../../store/studio';
 import { toast } from '../../common/Toast';
 import { canEditPage, clearClip, mainSheet, needOf, sheetTarget } from '../actions';
 import { useFrame } from '../bridge';
+import { onColor, tint } from '../Change/looks';
+import { mainColor } from '../siteColor';
 import { editTicket, importImages, pickImageFiles, samePage, setStyleValues, stale, type ImageSource } from '../imageOps';
 import { LAYOUT_FILE, WRAP_CLASS } from '../../../doc/freeGrid';
 import { contentEdges, gridAreaHeight, gridInsert, gridInsertImage, gridMove, gridPaste, gridResize, gridZ, isGridPath, newGridSection, pageUsesGrid } from './gridOps';
@@ -446,10 +448,14 @@ function html(kind: FreeTool, cls: string): string {
   }
 }
 
-const LOOK: Partial<Record<FreeTool, [string, string][]>> = {
-  button: [['display', 'inline-block'], ['padding', '12px 28px'], ['border-radius', '999px'], ['background', '#3b4cca'], ['color', '#fff'], ['text-decoration', 'none'], ['text-align', 'center']],
-  shape: [['background', '#e8ebff'], ['border-radius', '12px']],
-};
+// 置いたときの見た目。色は、サイトの主役の色に合わせる
+function lookOf(kind: FreeTool, areaPath: string): [string, string][] | undefined {
+  if (kind !== 'button' && kind !== 'shape') return undefined;
+  const { hex, use } = mainColor(elOf(areaPath)?.ownerDocument);
+  return kind === 'button'
+    ? [['display', 'inline-block'], ['padding', '12px 28px'], ['border-radius', '999px'], ['background', use], ['color', onColor(hex)], ['text-decoration', 'none'], ['text-align', 'center']]
+    : [['background', tint(hex, 0.88)], ['border-radius', '12px']];
+}
 
 // エリアの中の、box の位置に要素を足す（box.w が 0 なら幅は文字に合わせる）
 export function insertAt(kind: Exclude<FreeTool, 'select' | 'image'>, areaPath: string, box: Box) {
@@ -458,7 +464,7 @@ export function insertAt(kind: Exclude<FreeTool, 'select' | 'image'>, areaPath: 
   const s = st();
   if (isGridPath(areaPath)) {
     if (!gridWidthOk()) return;
-    const path = gridInsert(areaPath, kind, box, (c) => html(kind, c), LOOK[kind], `insert:${Date.now()}`);
+    const path = gridInsert(areaPath, kind, box, (c) => html(kind, c), lookOf(kind, areaPath), `insert:${Date.now()}`);
     if (path && (kind === 'text' || kind === 'heading' || kind === 'button')) useFree.getState().set({ fresh: path, editAfter: path });
     return;
   }
@@ -475,7 +481,7 @@ export function insertAt(kind: Exclude<FreeTool, 'select' | 'image'>, areaPath: 
   const shape = kind === 'shape';
   const b: Box = shape ? { ...box, w: box.w || 240, h: box.h || 160 } : { ...box, h: box.h || (kind === 'heading' ? 56 : 40) };
   const z = topZ(areaPath) + 1;
-  const ok = writeFree(areaPath, [{ path, box: b, width: b.w > 0, height: shape ? 'fixed' : box.h > 30 && kind !== 'button' ? 'min' : 'none', z, extra: LOOK[kind] }], { html: r.html, select: [path], newBoxes: { [path]: b }, key: `insert:${cls}` });
+  const ok = writeFree(areaPath, [{ path, box: b, width: b.w > 0, height: shape ? 'fixed' : box.h > 30 && kind !== 'button' ? 'min' : 'none', z, extra: lookOf(kind, areaPath) }], { html: r.html, select: [path], newBoxes: { [path]: b }, key: `insert:${cls}` });
   if (ok && (kind === 'text' || kind === 'heading' || kind === 'button')) useFree.getState().set({ fresh: path, editAfter: path });
 }
 
