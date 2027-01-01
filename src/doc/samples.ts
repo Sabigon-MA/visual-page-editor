@@ -330,9 +330,3 @@ ${footer}`),
     'script.js': `// KOMOREBI COFFEE — script.js\ndocument.querySelectorAll('.card').forEach((card) => {\n  card.addEventListener('click', () => card.classList.toggle('is-open'));\n});\n`,
   });
 }
-
-// ホームの「新規作成」に並べるひな形
-export const STARTERS: { id: string; name: string; make: () => DocProject; colors: [string, string, string] }[] = [
-  { id: 'blank', name: '白紙', make: () => blankProject(), colors: ['#ffffff', '#ffffff', '#ffffff'] },
-  { id: 'cafe', name: 'お店・カフェ', make: coffeeProject, colors: ['#f4f1ea', '#203f3b', '#e6dcc6'] },
-];

@@ -3,7 +3,8 @@
 import { useEffect, useMemo, useState } from 'react';
 import { assetUrlFor, homeScope, releaseAssetUrls } from '../../doc/assetUrls';
 import { renderPage } from '../../doc/render';
-import { coffeeProject, newId, STARTERS } from '../../doc/samples';
+import { blankProject, coffeeProject, newId } from '../../doc/samples';
+import { TEMPLATES } from '../../doc/templates';
 import { pageList, type DocProject } from '../../doc/types';
 import { loadProjectBound } from '../../history/historyDB';
 import { DeleteChangedError, deleteProject, getProject, hasHistory, listProjects, loadActivity, logActivity, onStorageBlocked, putProject, readDeleteState, renameProject, type Activity, type DeleteState } from '../../store/docStorage';
@@ -17,6 +18,8 @@ import { classifySaveError } from '../../store/saveQueue';
 import { APP_ICON, ICONS } from '../Shell/icons';
 import { Icon } from '../common/Fields';
 import { choiceDialog, confirmDialog, promptDialog } from '../Dialog/confirm';
+import { HelpBody, Welcome } from './Guide/Help';
+import { seenWelcome } from './Guide/lessonSteps';
 import h from './Home.module.css';
 
 // 以前のエディターの自動保存が、このブラウザに残っているか（読むだけ。変換も削除もしない）
@@ -41,13 +44,14 @@ export async function openOldEditor() {
   if (ok) switchEngine(false);
 }
 
-type View = 'home' | 'projects' | 'templates' | 'samples' | 'activity' | 'settings';
+type View = 'home' | 'projects' | 'templates' | 'samples' | 'help' | 'activity' | 'settings';
 
 const NAV: { id: View; label: string; icon: string }[] = [
   { id: 'home', label: 'ホーム', icon: ICONS.home },
   { id: 'projects', label: '制作物', icon: '<rect x="2" y="2" width="5" height="5" rx="1"/><rect x="9" y="2" width="5" height="5" rx="1"/><rect x="2" y="9" width="5" height="5" rx="1"/><rect x="9" y="9" width="5" height="5" rx="1"/>' },
   { id: 'templates', label: 'テンプレート', icon: '<rect x="2" y="2.5" width="12" height="11" rx="1.2"/><path d="M2 6h12M6 6v7.5"/>' },
   { id: 'samples', label: 'サンプル', icon: ICONS.newFile },
+  { id: 'help', label: '使い方', icon: '<circle cx="8" cy="8" r="6"/><path d="M6.2 6.3a1.8 1.8 0 1 1 2.5 1.7c-.5.3-.7.6-.7 1.2M8 11.3v.1"/>' },
   { id: 'activity', label: '活動履歴', icon: '<circle cx="8" cy="8" r="6"/><path d="M8 4.5V8l2.5 1.5"/>' },
 ];
 
@@ -95,22 +99,12 @@ function Thumb({ project, width = 1280 }: { project: DocProject; width?: number 
   );
 }
 
-// ひな形の見た目（簡単な図）
-function StarterArt({ colors, blank }: { colors: [string, string, string]; blank?: boolean }) {
-  if (blank)
-    return (
-      <div className={h.art} data-blank>
-        <span>＋</span>
-      </div>
-    );
-  return (
-    <div className={h.art} style={{ background: colors[0] }}>
-      <i style={{ background: colors[1], width: '48%', height: 9, top: '24%' }} />
-      <i style={{ background: colors[1], opacity: 0.35, width: '36%', height: 5, top: '42%' }} />
-      <i style={{ background: colors[1], width: '20%', height: 9, top: '58%', borderRadius: 9 }} />
-      <i style={{ background: colors[2], width: '30%', height: '56%', top: '18%', left: 'auto', right: '10%', borderRadius: 4 }} />
-    </div>
-  );
+interface Starter {
+  id: string;
+  name: string;
+  desc: string;
+  make: () => DocProject;
+  look?: DocProject; // 一覧に出す絵のもと
 }
 
 export function Home() {
@@ -125,6 +119,7 @@ export function Home() {
   const [loadError, setLoadError] = useState('');
   const [blocked, setBlocked] = useState(false);
   const [oldWork, setOldWork] = useState(hasOldWork);
+  const [welcome, setWelcome] = useState(() => !seenWelcome()); // 初めて来た人にだけ、1 回
   useEffect(() => onStorageBlocked(setBlocked), []);
 
   const reload = () =>
@@ -245,12 +240,15 @@ export function Home() {
     reload();
   };
 
+  // 一覧の絵は、本物のテンプレートを縮めて見せる（選ぶと、新しく作り直したものを開く）
+  const starterList = useMemo<Starter[]>(() => [{ id: 'blank', name: '白紙', desc: '何もない所から作る', make: () => blankProject() }, ...TEMPLATES.map((t) => ({ ...t, look: t.make() }))], []);
+  const sample = useMemo<Starter>(() => ({ id: 'coffee', name: 'KOMOREBI COFFEE', desc: 'コードで書いたお店のサイト', make: coffeeProject, look: coffeeProject() }), []);
   const q = query.trim().toLowerCase();
   const list = (projects ?? [])
     .filter((p) => !q || p.name.toLowerCase().includes(q))
     .sort((a, b) => (sort === 'name' ? a.name.localeCompare(b.name, 'ja') : sort === 'created' ? b.meta.createdAt - a.meta.createdAt : b.meta.updatedAt - a.meta.updatedAt));
   const shown = view === 'home' && filter === 'recent' && !q ? list.slice(0, 8) : list;
-  const starters = STARTERS.filter((x) => !q || x.name.toLowerCase().includes(q));
+  const starters = starterList.filter((x) => !q || `${x.name} ${x.desc}`.toLowerCase().includes(q));
 
   const projectGrid = (
     <>
@@ -271,14 +269,11 @@ export function Home() {
         <p className={h.muted}>読み込み中…</p>
       ) : !list.length ? (
         <div className={h.emptyState}>
-          <p>{q ? `「${query}」に合う制作物はありません。` : 'まだ制作物はありません。白紙から始めるか、サンプルを開いてみましょう。'}</p>
+          <p>{q ? `「${query}」に合う制作物はありません。` : 'まだ制作物はありません。上のテンプレートを選ぶか、白紙から始めてみましょう。'}</p>
           {!q && (
             <div className={h.failedBtns}>
-              <button type="button" onClick={() => create(STARTERS[0].make, '白紙')}>
+              <button type="button" onClick={() => create(() => blankProject(), '白紙')}>
                 白紙から作る
-              </button>
-              <button type="button" onClick={() => create(coffeeProject, 'サンプル')}>
-                サンプルを開く
               </button>
             </div>
           )}
@@ -311,12 +306,19 @@ export function Home() {
     </>
   );
 
-  const starterRow = (items: typeof STARTERS) => (
+  const starterRow = (items: Starter[]) => (
     <div className={h.starters}>
       {items.map((x) => (
         <button key={x.id} type="button" className={h.starter} onClick={() => create(x.make, x.name)}>
-          <StarterArt colors={x.colors} blank={x.id === 'blank'} />
+          {x.look ? (
+            <Thumb project={x.look} />
+          ) : (
+            <div className={h.art} data-blank>
+              <span>＋</span>
+            </div>
+          )}
           <span>{x.name}</span>
+          <small>{x.desc}</small>
         </button>
       ))}
     </div>
@@ -324,12 +326,13 @@ export function Home() {
 
   return (
     <div className={h.home}>
+      {welcome && projects?.length === 0 && !oldWork && <Welcome close={() => setWelcome(false)} />}
       <nav className={h.nav} aria-label="ホームのメニュー">
         <div className={h.brand}>
           <img src={APP_ICON} alt="" />
           PageEdit
         </div>
-        <button type="button" className={h.newBtn} onClick={() => create(STARTERS[0].make, '白紙')}>
+        <button type="button" className={h.newBtn} onClick={() => create(() => blankProject(), '白紙')}>
           ＋ 新規作成
         </button>
         <button type="button" className={h.navBtn} onClick={() => void openBackup()} title="続きを編集するためのZIPを読み込んで、新しい制作物として続きを編集します">
@@ -421,15 +424,21 @@ export function Home() {
           {view === 'templates' && (
             <>
               <h2 className={h.h2}>テンプレート</h2>
-              <p className={h.muted}>HTML と CSS でできたひな形から始めます。中身はコードでも画面でも自由に変えられます。</p>
+              <p className={h.muted}>近いものを選んで、文字と画像を自分のものに変えるだけで始められます。</p>
               {starterRow(starters)}
             </>
           )}
           {view === 'samples' && (
             <>
               <h2 className={h.h2}>サンプル</h2>
-              <p className={h.muted}>できあがったサイトの例です。開くと自分の制作物としてコピーされるので、自由に試せます。</p>
-              {starterRow(STARTERS.filter((x) => x.id !== 'blank'))}
+              <p className={h.muted}>コードで書いたサイトの例です。HTML と CSS の中身を見たいときに開きます。自分の制作物としてコピーされるので、自由に試せます。</p>
+              {starterRow([sample])}
+            </>
+          )}
+          {view === 'help' && (
+            <>
+              <h2 className={h.h2}>使い方</h2>
+              <HelpBody />
             </>
           )}
           {view === 'activity' && (

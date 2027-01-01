@@ -23,6 +23,9 @@ import { setStudioGuard, setStudioTitle } from './engine';
 import { leaveForOldEditor, protectWork, studioWindowTitle } from './saveUi';
 import { requestPersist } from './persist';
 import { TipLayer } from './Guide/TipLayer';
+import { HelpPanel } from './Guide/Help';
+import { Lesson } from './Guide/Lesson';
+import { useLesson } from './Guide/lessonSteps';
 import { Tour } from './Guide/Tour';
 import { TERM } from './words';
 
@@ -63,7 +66,7 @@ export default function StudioRoot() {
   useEffect(() => {
     if (!projectId) return;
     void requestPersist().then((r) => {
-      if (r === 'denied' && !persistNoted) {
+      if (r === 'denied' && !persistNoted && !useLesson.getState().projectId) {
         persistNoted = true;
         toast.warn(`このブラウザは、容量が足りないときに保存した制作物を消すことがあります。大切な制作物は、制作物の名前のメニューの「${TERM.backupZip}を保存」で手元に残してください`);
       }
@@ -91,6 +94,8 @@ export default function StudioRoot() {
           {workspace === 'map' && <MapWorkspace />}
           {workspace === 'history' && <HistoryWorkspace />}
           {workspace === 'editor' && <Tour />}
+          {workspace === 'editor' && <HelpPanel />}
+          <Lesson />
           {dialog && projectId && <SavePointDialog />}
           {branchFrom && projectId && <BranchDialog />}
           {exportOpen && projectId && <ExportDialog />}

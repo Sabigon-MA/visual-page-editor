@@ -39,7 +39,7 @@ export const TOP: Record<'editor' | 'map' | 'history' | 'record' | 'guide' | 'te
   map: { label: TERM.map, tip: `${TERM.map}：ページの一覧・ページどうしのつながり・共通の部品・ファイルを見渡します` },
   history: { label: TERM.history, tip: `${TERM.history}：記録した状態を見たり戻したり、別のデザイン案を作って比べたりします` },
   record: { label: TERM.record, tip: `${TERM.record}：名前を付けて、今の状態を残します。あとでこの状態と比べたり、戻したりできます（自動保存とは別です）` },
-  guide: { label: '？ 画面の見方', tip: '画面の見方：どこで何ができるかを、画面の上に重ねて見せます。もう一度押すか Esc で閉じます' },
+  guide: { label: '？ 使い方', tip: '使い方：やりたいことから、操作のしかたを探せます。チュートリアルと「画面の見方」もここから開きます' },
   test: { label: TERM.test, tip: `${TERM.test}：完成したサイトと同じ状態で、リンクやボタンを押して確かめます（F5）` },
   export: { label: TERM.exportSite, tip: `${TERM.exportSite}：${TERM.siteZip}をパソコンにダウンロードします。インターネットへの公開は、このZIPを公開サービスに置いて行います` },
   undo: { label: '元に戻す', tip: '元に戻す：1つ前の状態に戻します（Ctrl + Z）' },

@@ -1,0 +1,153 @@
+/* チュートリアル（UX-05）。編集の画面なので、動きは付けない */
+.ring {
+  position: fixed;
+  z-index: 60;
+  border: 3px solid #e39b2d;
+  border-radius: 12px;
+  box-shadow: 0 0 0 3px rgba(227, 155, 45, 0.28);
+  pointer-events: none;
+}
+.card {
+  position: fixed;
+  z-index: 65;
+  left: 50%;
+  bottom: 52px;
+  transform: translateX(-50%);
+  box-sizing: border-box;
+  width: min(430px, calc(100vw - 32px));
+  padding: 13px 16px 12px;
+  border-radius: 14px;
+  background: #1d1b29;
+  color: #fff;
+  box-shadow: 0 12px 34px rgba(20, 16, 60, 0.34);
+  font: 14px/1.7 'Noto Sans JP', system-ui, sans-serif;
+}
+.head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.head b {
+  flex: 1;
+  font-size: 16px;
+}
+.count {
+  flex: none;
+  padding: 1px 9px;
+  border-radius: 999px;
+  background: #e39b2d;
+  color: #2a1a00;
+  font-size: 12.5px;
+  font-weight: 700;
+}
+.card ol {
+  margin: 8px 0 10px;
+  padding-left: 22px;
+}
+.foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.bar {
+  display: flex;
+  gap: 5px;
+}
+.bar i {
+  width: 22px;
+  height: 5px;
+  border-radius: 5px;
+  background: #4b4763;
+}
+.bar i[data-done] {
+  background: #9d94f0;
+}
+.bar i[data-now] {
+  background: #e39b2d;
+}
+.quiet {
+  flex: none;
+  padding: 3px 8px;
+  border: 0;
+  border-radius: 7px;
+  background: none;
+  color: #d9d6ea;
+  font: inherit;
+  font-size: 12.5px;
+  cursor: pointer;
+}
+.quiet:hover {
+  background: #37334c;
+  color: #fff;
+}
+.back {
+  position: fixed;
+  inset: 0;
+  z-index: 190;
+  display: grid;
+  place-items: center;
+  padding: 16px;
+  background: rgba(29, 27, 41, 0.45);
+}
+.done {
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+  width: min(440px, 100%);
+  max-height: calc(100vh - 32px);
+  overflow: auto;
+  padding: 26px 28px;
+  border-radius: 18px;
+  background: #fff;
+  color: #1d1b29;
+  box-shadow: 0 20px 60px rgba(20, 16, 60, 0.3);
+  font: 14px/1.8 'Noto Sans JP', system-ui, sans-serif;
+}
+.done h2 {
+  margin: 0;
+  font-size: 23px;
+  line-height: 1.5;
+}
+.done p {
+  margin: 0 0 6px;
+}
+.done ul {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 0 0 8px;
+  padding: 0;
+  list-style: none;
+}
+.done li {
+  padding: 9px 12px;
+  border-radius: 10px;
+  background: #f4f3f9;
+}
+.done li b {
+  display: block;
+}
+.done button {
+  min-height: 42px;
+  border: 1px solid #d6d3e2;
+  border-radius: 10px;
+  background: #fff;
+  color: #1d1b29;
+  font: inherit;
+  cursor: pointer;
+}
+.done button:hover {
+  border-color: #4338ca;
+}
+.done .main {
+  border-color: #4338ca;
+  background: #4338ca;
+  color: #fff;
+  font-weight: 700;
+}
+.card button:focus-visible,
+.done button:focus-visible {
+  outline: 2px solid #e39b2d;
+  outline-offset: 2px;
+}
