@@ -6,7 +6,7 @@ import { kindOf, type Box } from '../../../doc/free';
 import { useStudio } from '../../../store/studio';
 import { areaElOf, boxIn, commitResize, device, freeKids, innerOf, isAreaEl, overflowOf, setAreaHeight, splitOnPhone, useFree } from './freeOps';
 import { contentEdges, isGridAreaEl } from './gridOps';
-import { resizeModeOf, singleLineWidth, type ResizeMode } from './resizeMode';
+import { resizeModeOf, singleLineWidth, snapAspect, type ResizeMode } from './resizeMode';
 import f from './Free.module.css';
 
 type Sz = (b: { x: number; y: number; w: number; h: number }) => { left: number; top: number; width: number; height: number };
@@ -156,6 +156,7 @@ export function FreeHandles({ el, zoom, sz }: { el: HTMLElement; zoom: number; s
     const x0 = e.clientX;
     const y0 = e.clientY;
     let last: Box = b0;
+    let locked = false; // 縦横比を保って動かしているか
     let done = false;
     const restore = () => {
       if (keep === null) el.removeAttribute('style');
@@ -165,8 +166,13 @@ export function FreeHandles({ el, zoom, sz }: { el: HTMLElement; zoom: number; s
       let rr = resizeRect(b0, handle, (ev.clientX - x0) / zoom, (ev.clientY - y0) / zoom);
       // 画像は角で縦横比を保つ（辺で動かすと、切り抜きの形を変える）。Shift で反対に
       const corner = !handle.includes('m');
-      if (corner && (kind === 'image') !== ev.shiftKey) rr = aspectBox(b0, rr, handle);
-      if (!ev.altKey) {
+      locked = corner && (kind === 'image') !== ev.shiftKey;
+      if (locked) rr = aspectBox(b0, rr, handle);
+      if (locked && !ev.altKey) {
+        const dx = handle.includes('l') ? -snap([rr.x], xs, zoom).diff : snap([rr.x + rr.w], xs, zoom).diff;
+        const dy = handle[0] === 't' ? -snap([rr.y], ys, zoom).diff : snap([rr.y + rr.h], ys, zoom).diff;
+        rr = snapAspect(b0, rr, handle, dx, dy);
+      } else if (!ev.altKey) {
         // 動かしている辺を、エリアやほかの要素の端・中央に吸着させる
         if (handle.includes('r')) rr.w += snap([rr.x + rr.w], xs, zoom).diff;
         if (handle.includes('l')) {
@@ -195,10 +201,8 @@ export function FreeHandles({ el, zoom, sz }: { el: HTMLElement; zoom: number; s
       el.style.width = `${rr.w}px`;
       el.style.maxWidth = 'none';
       if (kind === 'image') {
-        if (!corner || ev.shiftKey) {
-          el.style.height = `${rr.h}px`;
-          el.style.objectFit = 'cover';
-        } else el.style.height = 'auto';
+        el.style.height = `${rr.h}px`;
+        el.style.objectFit = 'cover';
       } else if (mode === 'width') {
         /* 高さは文字に合わせる */
       } else if (mode === 'button') {
@@ -210,7 +214,7 @@ export function FreeHandles({ el, zoom, sz }: { el: HTMLElement; zoom: number; s
       } else if (kind === 'text' || kind === 'button') {
         if (handle !== 'lm' && handle !== 'rm') el.style.minHeight = `${rr.h}px`;
       } else el.style.height = `${rr.h}px`;
-      setLabel(`${Math.round(rr.w)} × ${Math.round((kind === 'image' && corner && !ev.shiftKey) || mode === 'width' ? el.getBoundingClientRect().height : rr.h)}`);
+      setLabel(`${Math.round(rr.w)} × ${Math.round(mode === 'width' ? el.getBoundingClientRect().height : rr.h)}`);
       useFree.getState().set({ dragging: true });
       useStudio.getState().bumpLayout();
     };
@@ -228,8 +232,7 @@ export function FreeHandles({ el, zoom, sz }: { el: HTMLElement; zoom: number; s
         useStudio.getState().bumpLayout();
       };
       if (!commit || !changed) return clear();
-      const corner = !handle.includes('m');
-      const edge = kind === 'image' && (!corner || Math.abs(last.w / last.h - b0.w / b0.h) > 0.01);
+      const edge = kind === 'image' && !locked;
       commitResize(el.getAttribute('data-pe')!, last, { kind, edge, vertical: handle !== 'lm' && handle !== 'rm', from: b0, padY: mode === 'button' ? (last.h - (b0.h - padY)) / 2 : undefined }, `resize:${Date.now()}`);
       requestAnimationFrame(() => requestAnimationFrame(clear));
     };

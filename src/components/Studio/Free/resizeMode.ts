@@ -1,6 +1,7 @@
 // 大きさを変えたときの、高さの決まり方（自由に置くセクションの中）
 // free：高さも変えられる（四角形・画像）／button：上下の余白で高さを変える／width：横幅だけ（高さは中の文字に合わせる）
-import type { FreeKind } from '../../../doc/free';
+import type { Box, FreeKind } from '../../../doc/free';
+import type { Handle } from '../../Canvas/interactions';
 import { LAYOUT_FILE } from '../../../doc/freeGrid';
 
 export type ResizeMode = 'free' | 'button' | 'width';
@@ -24,4 +25,13 @@ export function singleLineWidth(el: HTMLElement): number {
   const w = Math.ceil(tmp.getBoundingClientRect().width) + 1;
   tmp.remove();
   return w;
+}
+
+// 縦横比を保ったままの吸着。縦と横を別々に吸着させると比が崩れるので、近い方の 1 つだけに合わせ、もう片方は比から決める
+export function snapAspect(orig: Box, r: Box, handle: Handle, dx: number, dy: number): Box {
+  if (!dx && !dy) return r;
+  const byX = !!dx && (!dy || Math.abs(dx) <= Math.abs(dy));
+  const w = Math.max(16, byX ? r.w + dx : ((r.h + dy) * orig.w) / orig.h);
+  const h = (w * orig.h) / orig.w;
+  return { x: handle.includes('l') ? orig.x + orig.w - w : orig.x, y: handle[0] === 't' ? orig.y + orig.h - h : orig.y, w, h };
 }
