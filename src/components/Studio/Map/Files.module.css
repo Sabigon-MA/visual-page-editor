@@ -14,19 +14,19 @@
   line-height: 1;
 }
 .t_html {
-  background: #d4553a;
+  background: var(--t-bg-d4553a);
 }
 .t_css {
-  background: #3b6fd8;
+  background: var(--t-bg-3b6fd8);
 }
 .t_js {
-  background: #c99400;
+  background: var(--t-bg-c99400);
 }
 .t_image {
-  background: #2f9d6e;
+  background: var(--t-bg-2f9d6e);
 }
 .t_other {
-  background: #8a87a0;
+  background: var(--t-bg-8a87a0);
 }
 
 /* 状態の札 */

@@ -164,6 +164,11 @@
 .item[data-status='retired'] {
   opacity: 0.6;
 }
+/* 暗い画面では、薄くした行の札の文字が読めなくならないように、札の文字を濃くする */
+:global(:root[data-theme='dark']) .item[data-status='history'] .badge,
+:global(:root[data-theme='dark']) .item[data-status='retired'] .badge {
+  color: var(--s-text);
+}
 .thumb {
   display: block;
   height: 64px;
