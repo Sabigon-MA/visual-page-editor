@@ -58,7 +58,7 @@ function BranchForm({ head, p, main }: { head: HistoryHead; p: PointInfo; main: 
     else hv().set({ branchFrom: null, branchMain: false });
   };
   return (
-    <div className={`${s.studio} ${h.overlay}`} style={{ background: 'rgba(20, 16, 60, 0.32)', flexDirection: 'row', alignItems: 'center', justifyContent: 'center', zIndex: 200 }} onMouseDown={(e) => e.target === e.currentTarget && close()}>
+    <div className={`${s.studio} ${h.overlay}`} style={{ background: 'var(--t-bg-14103c-32)', flexDirection: 'row', alignItems: 'center', justifyContent: 'center', zIndex: 200 }} onMouseDown={(e) => e.target === e.currentTarget && close()}>
       <form
         className={h.dialog}
         role="dialog"

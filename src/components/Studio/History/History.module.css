@@ -14,8 +14,8 @@
   flex: none;
 }
 .main {
-  background: #fdf3d8;
-  color: #8a5a00;
+  background: var(--t-bg-fdf3d8);
+  color: var(--t-ink-8a5a00);
 }
 .editing {
   background: var(--s-accent-bg);
@@ -165,7 +165,7 @@
 .meter i {
   display: block;
   height: 100%;
-  background: var(--s-accent);
+  background: var(--s-fill);
 }
 
 /* 中央 */
@@ -185,8 +185,8 @@
   min-height: 0;
   overflow: auto;
   padding: 24px;
-  background-color: #faf9fd;
-  background-image: radial-gradient(#dcd9e8 1px, transparent 1px);
+  background-color: var(--t-bg-faf9fd);
+  background-image: radial-gradient(var(--t-bg-dcd9e8) 1px, transparent 1px);
   background-size: 18px 18px;
 }
 .lane {
@@ -195,7 +195,7 @@
   gap: 10px;
   padding: 10px 14px 14px;
   border-radius: 12px;
-  background: rgba(47, 127, 134, 0.07);
+  background: var(--t-bg-2f7f86-7);
   min-width: 100%;
   box-sizing: border-box;
 }
@@ -249,7 +249,7 @@
   flex-direction: column;
 }
 .pcard:hover {
-  border-color: #b8b2ee;
+  border-color: var(--t-line-b8b2ee);
 }
 .pcard[aria-selected='true'] {
   outline: 2px solid var(--s-accent);
@@ -292,7 +292,7 @@
   position: absolute;
   left: 6px;
   top: 6px;
-  background: var(--s-accent);
+  background: var(--s-fill);
   color: #fff;
 }
 .legendBar {
@@ -586,9 +586,9 @@
 .lookWarn {
   flex: none;
   padding: 8px 12px;
-  background: #fdeee6;
+  background: var(--t-bg-fdeee6);
   color: var(--s-warn);
-  border-bottom: 1px solid #f3c7b1;
+  border-bottom: 1px solid var(--t-line-f3c7b1);
   line-height: 1.6;
 }
 .codeLayout {
@@ -630,7 +630,7 @@
   font-family: var(--s-mono);
   font-size: 12px;
   line-height: 1.6;
-  background: #fbfbfd;
+  background: var(--t-bg-fbfbfd);
   white-space: pre;
   tab-size: 2;
 }
@@ -691,7 +691,7 @@
 .overlay {
   position: fixed;
   inset: 0;
-  background: rgba(20, 16, 60, 0.32);
+  background: var(--t-bg-14103c-32);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -705,7 +705,7 @@
   overflow: auto;
   background: var(--s-panel);
   border-radius: 14px;
-  box-shadow: 0 20px 60px rgba(0, 0, 0, 0.25);
+  box-shadow: 0 20px 60px var(--t-shadow-000000-25);
   padding: 18px 20px;
   display: flex;
   flex-direction: column;
@@ -722,16 +722,16 @@
 .first {
   padding: 10px 12px;
   border-radius: 8px;
-  background: #e5f6ef;
-  color: #155e48;
+  background: var(--t-bg-e5f6ef);
+  color: var(--t-ink-155e48);
   line-height: 1.6;
 }
 .draftNote {
   padding: 10px 12px;
   border-radius: 8px;
-  background: #fff7e6;
-  border: 1px solid #f1dfb5;
-  color: #7a5200;
+  background: var(--t-bg-fff7e6);
+  border: 1px solid var(--t-line-f1dfb5);
+  color: var(--t-ink-7a5200);
   line-height: 1.6;
 }
 .summary {
@@ -781,9 +781,9 @@
 .error {
   padding: 8px 10px;
   border-radius: 8px;
-  background: #fdeee6;
+  background: var(--t-bg-fdeee6);
   color: var(--s-warn);
-  border: 1px solid #f3c7b1;
+  border: 1px solid var(--t-line-f3c7b1);
   line-height: 1.6;
 }
 .live {
@@ -809,7 +809,7 @@
   gap: 4px;
   padding: 8px 10px;
   border-radius: 8px;
-  background: #f7f6fb;
+  background: var(--t-bg-f7f6fb);
   border: 1px solid var(--s-line);
   line-height: 1.6;
   overflow-wrap: anywhere;
@@ -834,7 +834,7 @@
   color: inherit;
 }
 .planChipBtn:hover {
-  border-color: #b8b2ee;
+  border-color: var(--t-line-b8b2ee);
 }
 .planChipBtn[aria-expanded='true'] {
   border-color: var(--s-accent);
@@ -930,7 +930,7 @@
   background: var(--s-panel);
 }
 .planIdle:hover {
-  border-color: #b8b2ee;
+  border-color: var(--t-line-b8b2ee);
 }
 .planCard[aria-pressed='true'] {
   outline: 2px solid var(--s-accent);
@@ -995,7 +995,7 @@
   position: absolute;
   right: 6px;
   top: 6px;
-  background: #fff;
+  background: var(--t-bg-fff);
   color: var(--s-text);
   border: 1px solid var(--s-line2);
 }
@@ -1028,7 +1028,7 @@
   border-color: var(--s-accent);
 }
 .idleWork {
-  background: #fcfcfe;
+  background: var(--t-bg-fcfcfe);
 }
 .holdOverlay {
   position: fixed;
@@ -1039,7 +1039,7 @@
   align-items: flex-start;
   justify-content: center;
   padding-top: 72px;
-  background: rgba(250, 249, 253, 0.55);
+  background: var(--t-bg-faf9fd-55);
   cursor: progress;
 }
 .holdBox {
@@ -1052,7 +1052,7 @@
   border: 1px solid var(--s-line);
   border-radius: 12px;
   background: var(--s-panel);
-  box-shadow: 0 10px 30px rgba(20, 16, 60, 0.16);
+  box-shadow: 0 10px 30px var(--t-shadow-14103c-16);
   text-align: center;
 }
 .holdBox small {
@@ -1161,9 +1161,9 @@
   gap: 8px;
   flex-wrap: wrap;
   padding: 8px 12px;
-  background: #fff4e5;
-  color: #7a4100;
-  border-bottom: 1px solid #f3c58a;
+  background: var(--t-bg-fff4e5);
+  color: var(--t-ink-7a4100);
+  border-bottom: 1px solid var(--t-line-f3c58a);
   font-size: 12px;
   line-height: 1.5;
 }
@@ -1172,9 +1172,9 @@
   min-width: 260px;
 }
 .staleTag {
-  background: #fff4e5;
-  color: #7a4100;
-  border: 1px solid #f3c58a;
+  background: var(--t-bg-fff4e5);
+  color: var(--t-ink-7a4100);
+  border: 1px solid var(--t-line-f3c58a);
 }
 
 /* 履歴マップの折りたたみ（DH-10）。折りたたんだ案は、カードの代わりに小さな点を同じ横の位置に並べる */
@@ -1308,7 +1308,7 @@
   width: 20px;
   height: 20px;
   border-radius: 5px;
-  background: var(--s-text);
+  background: var(--s-chip);
   color: #fff;
   font-size: 11px;
   flex: none;
@@ -1426,7 +1426,7 @@
 .pv {
   overflow: auto;
   position: relative;
-  background: #e9e8ef;
+  background: var(--t-bg-e9e8ef);
   min-height: 0;
 }
 .pvrow {
@@ -1464,11 +1464,11 @@
 }
 .gb[data-on] {
   opacity: 1;
-  box-shadow: 0 0 0 3px rgba(227, 155, 45, 0.32);
+  box-shadow: 0 0 0 3px var(--t-shadow-e39b2d-32);
 }
 .gbMiss {
-  background: #fff;
-  color: #a2660b;
+  background: var(--t-bg-fff);
+  color: var(--t-ink-a2660b);
   border: 1.5px dashed #e39b2d;
   line-height: 19px;
 }
@@ -1476,9 +1476,9 @@
   position: relative;
   flex: none;
   margin: 0 auto;
-  background: #fff;
+  background: var(--t-bg-fff);
   overflow: hidden;
-  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.12);
+  box-shadow: 0 1px 3px var(--t-shadow-000000-12);
 }
 .pvsize iframe {
   position: absolute;
@@ -1493,8 +1493,8 @@
   padding: 40px 16px;
   border: 2px dashed #e39b2d;
   border-radius: 10px;
-  background: #fffaf0;
-  color: #a2660b;
+  background: var(--t-bg-fffaf0);
+  color: var(--t-ink-a2660b);
   font-weight: 700;
   text-align: center;
 }
@@ -1517,7 +1517,7 @@
 }
 .csplit:hover::before,
 .csplit:focus-visible::before {
-  background: var(--s-accent);
+  background: var(--s-fill);
 }
 .ccode {
   display: grid;
@@ -1562,7 +1562,7 @@
   overflow: auto;
   position: relative;
   font: 12px/1.65 var(--s-mono);
-  background: #fff;
+  background: var(--t-bg-fff);
   min-height: 0;
 }
 .fold {
@@ -1577,7 +1577,7 @@
   align-items: center;
   gap: 8px;
   padding: 4px 10px;
-  background: #f4f3f8;
+  background: var(--t-bg-f4f3f8);
   border-left: 3px solid transparent;
   font-family: system-ui, sans-serif;
   font-size: 12px;
@@ -1601,7 +1601,7 @@
   background: var(--s-line2);
 }
 .hh[data-on] {
-  background: var(--s-focus-bg, #fdf1dc);
+  background: var(--s-focus-bg, var(--t-bg-fdf1dc));
   border-left-color: #e39b2d;
 }
 .dl {
@@ -1626,20 +1626,20 @@
   user-select: none;
 }
 .dlAdd {
-  background: #e8f6ef;
+  background: var(--t-bg-e8f6ef);
 }
 .dlAdd .lm {
-  color: #127152;
+  color: var(--t-ink-127152);
 }
 .dlDel {
-  background: #fdecea;
+  background: var(--t-bg-fdecea);
 }
 .dlDel .lm {
-  color: #a83a1d;
+  color: var(--t-ink-a83a1d);
 }
 .dlDel code {
   text-decoration: line-through;
-  text-decoration-color: rgba(168, 58, 29, 0.45);
+  text-decoration-color: var(--t-ink-a83a1d-45);
 }
 .dl[data-on] {
   border-left-color: #e39b2d;
@@ -1673,8 +1673,8 @@
 }
 .chgItem[aria-pressed='true'] {
   border-color: #e39b2d;
-  background: #fffaf0;
-  box-shadow: 0 0 0 2px rgba(227, 155, 45, 0.18);
+  background: var(--t-bg-fffaf0);
+  box-shadow: 0 0 0 2px var(--t-shadow-e39b2d-18);
 }
 .chgN {
   display: inline-grid;
@@ -1699,7 +1699,7 @@
 }
 .chgMiss {
   grid-column: 2;
-  color: #a2660b;
+  color: var(--t-ink-a2660b);
   font-size: 11px;
 }
 .swr {
@@ -1736,7 +1736,7 @@
   width: 16px;
   height: 16px;
   border-radius: 4px;
-  border: 1px solid rgba(0, 0, 0, 0.18);
+  border: 1px solid var(--t-line-000000-18);
   flex: none;
 }
 .fs {
@@ -1768,7 +1768,7 @@
   display: flex;
   align-items: center;
   gap: 6px;
-  background: #faf9fd;
+  background: var(--t-bg-faf9fd);
   padding: 5px 10px;
   font-weight: 700;
   font-size: 11.5px;
@@ -1825,7 +1825,7 @@
   background: var(--s-panel);
   border: 1px solid var(--s-line2);
   border-radius: 12px;
-  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.14);
+  box-shadow: 0 8px 24px var(--t-shadow-000000-14);
   z-index: 20;
   white-space: nowrap;
 }
@@ -1838,7 +1838,7 @@
   text-overflow: ellipsis;
 }
 .abTag {
-  background: var(--s-text);
+  background: var(--s-chip);
   color: #fff;
 }
 /* 採用・復元・削除の確認（段階 6-6B・C） */
@@ -1939,15 +1939,15 @@
   color: var(--s-text2);
 }
 .checks li[data-state='ok'] > b {
-  background: #e5f6ef;
-  color: #127152;
+  background: var(--t-bg-e5f6ef);
+  color: var(--t-ink-127152);
 }
 .checks li[data-state='warn'] {
-  border-color: #f3c7b1;
-  background: #fdf6f2;
+  border-color: var(--t-line-f3c7b1);
+  background: var(--t-bg-fdf6f2);
 }
 .checks li[data-state='warn'] > b {
-  background: #fdeee6;
+  background: var(--t-bg-fdeee6);
   color: var(--s-warn);
 }
 .steps {
@@ -1982,22 +1982,22 @@
   color: var(--s-text);
 }
 .steps li[data-state='ok'] > b {
-  background: #e5f6ef;
-  color: #127152;
+  background: var(--t-bg-e5f6ef);
+  color: var(--t-ink-127152);
 }
 .steps li[data-state='skip'] {
   border-style: dashed;
 }
 .steps li[data-state='fail'] {
-  border-color: #f3c7b1;
-  background: #fdf6f2;
+  border-color: var(--t-line-f3c7b1);
+  background: var(--t-bg-fdf6f2);
   color: var(--s-warn);
 }
 .okBox {
   padding: 10px 12px;
   border-radius: 8px;
-  background: #e5f6ef;
-  color: #155e48;
+  background: var(--t-bg-e5f6ef);
+  color: var(--t-ink-155e48);
   line-height: 1.6;
 }
 .dangerBtn {
@@ -2013,8 +2013,8 @@
   align-items: center;
   gap: 10px;
   padding: 8px 12px;
-  background: #fdf6f2;
-  border-bottom: 1px solid #f3c7b1;
+  background: var(--t-bg-fdf6f2);
+  border-bottom: 1px solid var(--t-line-f3c7b1);
   color: var(--s-warn);
   font-size: 12px;
 }

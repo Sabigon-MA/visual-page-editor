@@ -24,7 +24,7 @@
   min-height: 0;
   overflow: auto;
   padding: 12px 14px 18px;
-  background: #f7f6fa;
+  background: var(--t-bg-f7f6fa);
 }
 .secLabel {
   display: flex;
@@ -47,7 +47,7 @@
   padding: 8px 8px 10px;
   border: 1px solid var(--s-line2);
   border-radius: 10px;
-  background: #fff;
+  background: var(--t-bg-fff);
   text-align: left;
   cursor: pointer;
   font: inherit;
@@ -99,23 +99,23 @@
   color: var(--s-accent);
 }
 .k_style {
-  background: #e3f5ee;
-  color: #11795a;
+  background: var(--t-bg-e3f5ee);
+  color: var(--t-ink-11795a);
 }
 .unused {
-  background: #fdece4;
+  background: var(--t-bg-fdece4);
   color: var(--s-warn);
 }
 .unknown {
-  background: #fff4e0;
-  color: #8a5a00;
-  border: 1px dashed #e8c27a;
+  background: var(--t-bg-fff4e0);
+  color: var(--t-ink-8a5a00);
+  border: 1px dashed var(--t-line-e8c27a);
 }
 .thumb {
   position: relative;
   height: 104px;
   border-radius: 7px;
-  background: #f3f2f8;
+  background: var(--t-bg-f3f2f8);
   overflow: hidden;
 }
 .thumb iframe {
@@ -157,7 +157,7 @@
   gap: 6px;
 }
 .stats div {
-  background: #f7f6fa;
+  background: var(--t-bg-f7f6fa);
   border-radius: 8px;
   padding: 7px 8px;
   font-size: 11px;
@@ -183,7 +183,7 @@
   margin-top: 6px;
   padding-top: 6px;
   border-top: 1px dashed var(--s-line2);
-  color: #5b4fd1;
+  color: var(--t-ink-5b4fd1);
 }
 .useGroup {
   border: 1px solid var(--s-line);
@@ -196,7 +196,7 @@
   align-items: center;
   gap: 6px;
   padding: 6px 8px;
-  background: #faf9fc;
+  background: var(--t-bg-faf9fc);
   font-size: 12px;
   font-weight: 700;
 }
@@ -214,7 +214,7 @@
   padding: 5px 8px;
   border: 0;
   border-top: 1px solid var(--s-line);
-  background: #fff;
+  background: var(--t-bg-fff);
   font: inherit;
   font-size: 12px;
   text-align: left;
@@ -248,7 +248,7 @@
   padding: 5px 8px;
   border: 1px solid var(--s-line);
   border-radius: 7px;
-  background: #fff;
+  background: var(--t-bg-fff);
   font: inherit;
   font-size: 12px;
   text-align: left;
@@ -300,7 +300,7 @@
   border-radius: 8px;
   padding: 0 8px;
   font: inherit;
-  background: #fff;
+  background: var(--t-bg-fff);
 }
 .chips {
   display: flex;
@@ -312,7 +312,7 @@
   padding: 0 10px;
   border: 1px solid var(--s-line2);
   border-radius: 13px;
-  background: #fff;
+  background: var(--t-bg-fff);
   font: inherit;
   font-size: 11.5px;
   cursor: pointer;
@@ -396,7 +396,7 @@
   gap: 2px;
   margin: 4px -2px 0;
   padding: 4px 2px 0;
-  background: #fff;
+  background: var(--t-bg-fff);
   border-bottom: 1px solid var(--s-line);
 }
 .detailTabs button {
@@ -440,7 +440,7 @@
   z-index: 1;
   padding: 1px 6px;
   border-radius: 999px;
-  background: rgba(30, 27, 60, 0.72);
+  background: var(--t-bg-1e1b3c-72);
   color: #fff;
   font-size: 10.5px;
   line-height: 16px;

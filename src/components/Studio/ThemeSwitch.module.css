@@ -1,0 +1,33 @@
+/* 置く場所（メニュー・設定）のボタンの見た目に負けないよう、要素名を重ねて強くする */
+.wrap {
+  display: inline-flex;
+  align-self: flex-start;
+  gap: 2px;
+  padding: 3px;
+  border-radius: 9px;
+  background: var(--t-bg-f1f0f6);
+}
+div.wrap button[role='radio'] {
+  align-self: auto;
+  padding: 5px 11px;
+  border: 1px solid transparent;
+  border-radius: 7px;
+  background: none;
+  font-size: 12.5px;
+  white-space: nowrap;
+  color: var(--t-ink-5f5b72);
+  cursor: pointer;
+}
+div.wrap button[role='radio']:hover {
+  color: var(--t-ink-1d1b29);
+}
+div.wrap button[role='radio'][aria-checked='true'] {
+  border-color: var(--t-line-d6d3e2);
+  background: var(--t-bg-fff);
+  color: var(--t-ink-1d1b29);
+  font-weight: 700;
+}
+div.wrap button[role='radio']:focus-visible {
+  outline: 2px solid var(--t-line-4338ca);
+  outline-offset: 1px;
+}

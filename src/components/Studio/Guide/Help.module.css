@@ -7,27 +7,27 @@
   display: flex;
   flex-direction: column;
   width: min(390px, calc(100vw - 20px));
-  border: 1px solid #d6d3e2;
+  border: 1px solid var(--t-line-d6d3e2);
   border-radius: 14px;
-  background: #fff;
-  box-shadow: 0 16px 44px rgba(20, 16, 60, 0.24);
-  color: #1d1b29;
+  background: var(--t-bg-fff);
+  box-shadow: 0 16px 44px var(--t-shadow-14103c-24);
+  color: var(--t-ink-1d1b29);
 }
 .panel header {
   display: flex;
   align-items: center;
   justify-content: space-between;
   padding: 11px 12px 11px 18px;
-  border-bottom: 1px solid #e6e4ee;
+  border-bottom: 1px solid var(--t-line-e6e4ee);
 }
 .panel header b {
   font-size: 16.5px;
 }
 .panel header button {
   padding: 5px 12px;
-  border: 1px solid #d6d3e2;
+  border: 1px solid var(--t-line-d6d3e2);
   border-radius: 8px;
-  background: #fff;
+  background: var(--t-bg-fff);
   cursor: pointer;
 }
 .panel .body {
@@ -49,7 +49,7 @@
   gap: 8px;
   padding: 14px 16px;
   border-radius: 12px;
-  background: #ebe9fb;
+  background: var(--t-bg-ebe9fb);
 }
 .start > div {
   flex: 1 1 240px;
@@ -64,34 +64,35 @@
   padding: 0 16px;
   border: 0;
   border-radius: 10px;
-  background: #4338ca;
+  background: var(--t-bg-4338ca);
   color: #fff;
   font-weight: 700;
   cursor: pointer;
 }
 .body .start button[data-sub] {
-  background: #fff;
-  color: #4338ca;
+  background: var(--t-bg-fff);
+  color: var(--t-ink-4338ca);
 }
 .find {
+  flex: none;
   height: 40px;
   padding: 0 13px;
-  border: 1px solid #d6d3e2;
+  border: 1px solid var(--t-line-d6d3e2);
   border-radius: 10px;
-  background: #fff;
+  background: var(--t-bg-fff);
   font: inherit;
 }
 .none {
   margin: 0;
-  color: #5f5b72;
+  color: var(--t-ink-5f5b72);
 }
 .group h3 {
   margin: 4px 0 4px;
   font-size: 14px;
-  color: #4338ca;
+  color: var(--t-ink-4338ca);
 }
 .group details {
-  border-bottom: 1px solid #e6e4ee;
+  border-bottom: 1px solid var(--t-line-e6e4ee);
 }
 .group summary {
   padding: 9px 2px;
@@ -99,7 +100,7 @@
   cursor: pointer;
 }
 .group summary:hover {
-  color: #4338ca;
+  color: var(--t-ink-4338ca);
 }
 .group ol {
   margin: 0;
@@ -113,12 +114,12 @@
   display: block;
   padding: 0 4px 11px;
   font-size: 13px;
-  color: #5f5b72;
+  color: var(--t-ink-5f5b72);
 }
 .body button:focus-visible,
 .body input:focus-visible,
 .body summary:focus-visible,
 .panel header button:focus-visible {
-  outline: 2px solid #4338ca;
+  outline: 2px solid var(--t-line-4338ca);
   outline-offset: 2px;
 }

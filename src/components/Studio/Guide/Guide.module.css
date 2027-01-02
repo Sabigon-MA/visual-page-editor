@@ -6,7 +6,7 @@
   max-width: 288px;
   padding: 10px 12px;
   border-radius: 10px;
-  background: #1d1b29;
+  background: var(--t-bg-1d1b29);
   color: #fff;
   box-shadow: 0 8px 24px rgba(20, 16, 60, 0.28);
   font: 13px/1.6 'Noto Sans JP', system-ui, sans-serif;
@@ -32,7 +32,7 @@
   margin-top: 2px;
   padding: 1px 7px;
   border-radius: 5px;
-  background: #46425f;
+  background: var(--t-bg-46425f);
   font: 12px 'DM Mono', ui-monospace, monospace;
 }
 
@@ -40,11 +40,11 @@
   position: fixed;
   inset: 0;
   z-index: 180;
-  background: rgba(29, 27, 41, 0.5);
+  background: var(--t-bg-1d1b29-50);
 }
 .tourBox {
   position: fixed;
-  border: 2px solid #ffc861;
+  border: 2px solid var(--t-line-ffc861);
   border-radius: 12px;
   display: grid;
   place-items: center;
@@ -54,8 +54,8 @@
   width: min(330px, calc(100% - 12px));
   padding: 12px 14px;
   border-radius: 12px;
-  background: #fff;
-  color: #1d1b29;
+  background: var(--t-bg-fff);
+  color: var(--t-ink-1d1b29);
   font: 13.5px/1.65 'Noto Sans JP', system-ui, sans-serif;
   display: flex;
   flex-direction: column;
@@ -85,12 +85,12 @@
   border: 0;
   border-radius: 10px;
   padding: 11px 26px;
-  background: #4338ca;
+  background: var(--t-bg-4338ca);
   color: #fff;
   font: 700 14.5px 'Noto Sans JP', system-ui, sans-serif;
   cursor: pointer;
 }
 .tourClose:focus-visible {
-  outline: 3px solid #ffc861;
+  outline: 3px solid var(--t-line-ffc861);
   outline-offset: 2px;
 }

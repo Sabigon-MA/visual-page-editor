@@ -184,7 +184,7 @@ export function ChangePanel() {
       <div className={c.panel}>
         <div className={c.empty}>
           <svg viewBox="0 0 72 52" aria-hidden>
-            <rect x="8" y="6" width="56" height="34" rx="4" fill="#fff" stroke="currentColor" strokeDasharray="4 3" />
+            <rect x="8" y="6" width="56" height="34" rx="4" fill="var(--t-bg-fff)" stroke="currentColor" strokeDasharray="4 3" />
             <path d="m34 22 17 9-7 2-3 7z" fill="currentColor" />
           </svg>
           <b>{GUIDE.emptyTitle}</b>

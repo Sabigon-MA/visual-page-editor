@@ -300,7 +300,7 @@ function PageSettings() {
         ))}
         {unlinked.map((f) => (
           <div key={f} className={i.source}>
-            <span className={i.mono} style={{ color: '#9a96ab' }}>
+            <span className={i.mono} style={{ color: 'var(--t-ink-9a96ab)' }}>
               {f}
             </span>
             <button type="button" className={i.toCode} onClick={() => write(appendToHead(src, doc, `<link rel="stylesheet" href="${relativePath(page, f)}">`))}>

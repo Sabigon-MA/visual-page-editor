@@ -6,7 +6,7 @@
   padding: 11px 11px 12px;
   border: 1.5px solid var(--s-accent);
   border-radius: 12px;
-  background: #fff;
+  background: var(--t-bg-fff);
 }
 .card[data-undecided] {
   border-color: #e39b2d;
@@ -26,7 +26,7 @@
   margin: 0;
   font-size: 12.5px;
   line-height: 1.5;
-  color: #7a4a00;
+  color: var(--t-ink-7a4a00);
 }
 .todo i {
   flex: none;
@@ -58,7 +58,7 @@
   width: 100%;
   padding: 7px 10px;
   border: 0;
-  background: #fff;
+  background: var(--t-bg-fff);
   text-align: left;
   color: var(--s-text);
   cursor: pointer;
@@ -103,7 +103,7 @@
   padding: 4px 4px 5px;
   border: 1px solid var(--s-line2);
   border-radius: 8px;
-  background: #fff;
+  background: var(--t-bg-fff);
   color: var(--s-text);
   text-align: center;
   cursor: pointer;
@@ -133,7 +133,7 @@
   margin: 0 auto 2px;
   overflow: hidden;
   border-radius: 4px;
-  background: #fff;
+  background: var(--t-bg-fff);
   box-shadow: 0 0 0 1px var(--s-line);
   pointer-events: none;
 }
@@ -162,7 +162,7 @@
 .make em {
   font-style: normal;
   line-height: 1.5;
-  color: #b42318;
+  color: var(--t-ink-b42318);
 }
 .put {
   display: flex;
@@ -179,22 +179,22 @@
   font-size: 13px;
 }
 .put input[aria-invalid] {
-  border-color: #b42318;
+  border-color: var(--t-line-b42318);
 }
 .put button {
   flex: none;
   padding: 0 11px;
   border: 0;
   border-radius: 8px;
-  background: var(--s-accent);
+  background: var(--s-fill);
   color: #fff;
   font-size: 12.5px;
   font-weight: 700;
   cursor: pointer;
 }
 .put button:disabled {
-  background: #dcd9e8;
-  color: #5f5b72;
+  background: var(--t-bg-dcd9e8);
+  color: var(--t-ink-5f5b72);
   cursor: default;
 }
 .places {
@@ -210,7 +210,7 @@
   padding: 4px 9px;
   border: 1px solid var(--s-line2);
   border-radius: 8px;
-  background: #fff;
+  background: var(--t-bg-fff);
   color: var(--s-text);
   font-size: 13px;
   text-align: left;
@@ -244,11 +244,11 @@
   color: var(--s-accent);
 }
 .now[data-broken] {
-  background: #fdecec;
-  color: #8f1c13;
+  background: var(--t-bg-fdecec);
+  color: var(--t-ink-8f1c13);
 }
 .now[data-broken] svg {
-  color: #b42318;
+  color: var(--t-ink-b42318);
 }
 .two {
   display: grid;
@@ -259,7 +259,7 @@
   min-height: 34px;
   border: 1px solid var(--s-line2);
   border-radius: 9px;
-  background: #fff;
+  background: var(--t-bg-fff);
   color: var(--s-text);
   font-size: 13px;
   cursor: pointer;

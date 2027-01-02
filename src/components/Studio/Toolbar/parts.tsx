@@ -16,7 +16,7 @@ export const TB_ICON = {
   section: '<rect x="2" y="2.5" width="12" height="5" rx="1"/><path d="M8 9.5v4.5M5.8 11.8h4.4"/>',
   align: '<path d="M2.5 2v12"/><rect x="4.5" y="4" width="8" height="3" rx=".7"/><rect x="4.5" y="9" width="5" height="3" rx=".7"/>',
   dist: '<rect x="1.5" y="5" width="3" height="6" rx=".6"/><rect x="6.5" y="5" width="3" height="6" rx=".6"/><rect x="11.5" y="5" width="3" height="6" rx=".6"/>',
-  z: '<rect x="2" y="2" width="8" height="8" rx="1"/><rect x="6" y="6" width="8" height="8" rx="1" fill="#fff"/>',
+  z: '<rect x="2" y="2" width="8" height="8" rx="1"/><rect x="6" y="6" width="8" height="8" rx="1" fill="var(--t-bg-fff)"/>',
   detail: '<path d="M2 4h7M12 4h2M2 8h3M8 8h6M2 12h8M13 12h1"/><circle cx="10.5" cy="4" r="1.4"/><circle cx="6.5" cy="8" r="1.4"/><circle cx="11.5" cy="12" r="1.4"/>',
   edit: '<path d="M3 13h3L13.5 5.5l-3-3L3 10z"/>',
   bold: '<path d="M4.5 3h4.2a2.4 2.4 0 0 1 0 4.8H4.5zM4.5 7.8h4.8a2.6 2.6 0 0 1 0 5.2H4.5z"/>',

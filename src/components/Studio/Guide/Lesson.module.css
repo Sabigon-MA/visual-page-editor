@@ -4,7 +4,7 @@
   z-index: 60;
   border: 3px solid #e39b2d;
   border-radius: 12px;
-  box-shadow: 0 0 0 3px rgba(227, 155, 45, 0.28);
+  box-shadow: 0 0 0 3px var(--t-shadow-e39b2d-28);
   pointer-events: none;
 }
 .card {
@@ -17,7 +17,7 @@
   width: min(430px, calc(100vw - 32px));
   padding: 13px 16px 12px;
   border-radius: 14px;
-  background: #1d1b29;
+  background: var(--t-bg-1d1b29);
   color: #fff;
   box-shadow: 0 12px 34px rgba(20, 16, 60, 0.34);
   font: 14px/1.7 'Noto Sans JP', system-ui, sans-serif;
@@ -87,7 +87,7 @@
   display: grid;
   place-items: center;
   padding: 16px;
-  background: rgba(29, 27, 41, 0.45);
+  background: var(--t-bg-1d1b29-45);
 }
 .done {
   box-sizing: border-box;
@@ -99,9 +99,9 @@
   overflow: auto;
   padding: 26px 28px;
   border-radius: 18px;
-  background: #fff;
-  color: #1d1b29;
-  box-shadow: 0 20px 60px rgba(20, 16, 60, 0.3);
+  background: var(--t-bg-fff);
+  color: var(--t-ink-1d1b29);
+  box-shadow: 0 20px 60px var(--t-shadow-14103c-30);
   font: 14px/1.8 'Noto Sans JP', system-ui, sans-serif;
 }
 .done h2 {
@@ -123,26 +123,26 @@
 .done li {
   padding: 9px 12px;
   border-radius: 10px;
-  background: #f4f3f9;
+  background: var(--t-bg-f4f3f9);
 }
 .done li b {
   display: block;
 }
 .done button {
   min-height: 42px;
-  border: 1px solid #d6d3e2;
+  border: 1px solid var(--t-line-d6d3e2);
   border-radius: 10px;
-  background: #fff;
-  color: #1d1b29;
+  background: var(--t-bg-fff);
+  color: var(--t-ink-1d1b29);
   font: inherit;
   cursor: pointer;
 }
 .done button:hover {
-  border-color: #4338ca;
+  border-color: var(--t-line-4338ca);
 }
 .done .main {
-  border-color: #4338ca;
-  background: #4338ca;
+  border-color: var(--t-line-4338ca);
+  background: var(--t-bg-4338ca);
   color: #fff;
   font-weight: 700;
 }

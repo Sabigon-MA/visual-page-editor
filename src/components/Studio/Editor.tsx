@@ -29,6 +29,7 @@ import { useHistoryTip } from './undoToast';
 import { PROJECT_MENU, RAIL_WORD, SAVE_WORD, TERM, TOP } from './words';
 import { useHelp } from './Guide/Help';
 import s from './Studio.module.css';
+import { ThemeSwitch } from './ThemeSwitch';
 
 // コードエディタ（Monaco）は大きいので、コードを開いたときに読み込む
 const CodePanel = lazy(() => import('./CodePanel').then((m) => ({ default: m.CodePanel })));
@@ -75,6 +76,10 @@ export function TopBar() {
             <button type="button" onClick={() => { setMenu(false); void backupWithNotice('backup'); }} title={PROJECT_MENU.backupZip.tip}>
               {PROJECT_MENU.backupZip.label}
             </button>
+            <div className={s.menuTheme}>
+              <small>画面の明るさ</small>
+              <ThemeSwitch />
+            </div>
           </div>
         )}
       </div>

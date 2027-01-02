@@ -49,7 +49,7 @@
   border-radius: 7px;
   font: inherit;
   font-size: 11.5px;
-  background: #fff;
+  background: var(--t-bg-fff);
   max-width: 170px;
 }
 .spacer {
@@ -64,7 +64,7 @@
   padding: 0 10px;
   border: 1px solid var(--s-line2);
   border-radius: 7px;
-  background: #fff;
+  background: var(--t-bg-fff);
   cursor: pointer;
   font-size: 12px;
   white-space: nowrap;
@@ -85,7 +85,7 @@
   cursor: default;
 }
 .primary {
-  background: var(--s-accent);
+  background: var(--s-fill);
   border-color: var(--s-accent);
   color: #fff !important;
   font-weight: 700;
@@ -94,8 +94,8 @@
   color: var(--s-warn) !important;
 }
 .brokenBtn {
-  border-color: #f0b38f;
-  background: #fff3ec;
+  border-color: var(--t-line-f0b38f);
+  background: var(--t-bg-fff3ec);
   color: var(--s-warn) !important;
   font-weight: 700;
 }
@@ -147,7 +147,7 @@
   padding: 5px;
   border: 1px solid var(--s-line);
   border-radius: 9px;
-  background: #fff;
+  background: var(--t-bg-fff);
   cursor: grab;
   text-align: left;
   min-width: 0;
@@ -163,6 +163,11 @@
 .item[data-status='history'],
 .item[data-status='retired'] {
   opacity: 0.6;
+}
+/* 暗い画面では、薄くした行の札の文字が読めなくならないように、札の文字を濃くする */
+:global(:root[data-theme='dark']) .item[data-status='history'] .badge,
+:global(:root[data-theme='dark']) .item[data-status='retired'] .badge {
+  color: var(--s-text);
 }
 .thumb {
   display: block;
@@ -194,21 +199,21 @@
   white-space: nowrap;
 }
 .badge[data-status='used'] {
-  background: #e3f5ee;
-  color: #13795b;
+  background: var(--t-bg-e3f5ee);
+  color: var(--t-ink-13795b);
 }
 .badge[data-status='unknown'] {
-  background: #fff4dc;
-  color: #8a5a00;
+  background: var(--t-bg-fff4dc);
+  color: var(--t-ink-8a5a00);
 }
 .badge[data-status='broken'] {
-  background: #fde8e6;
-  color: var(--s-warn, #c0392b);
+  background: var(--t-bg-fde8e6);
+  color: var(--s-warn, var(--t-ink-c0392b));
   font-weight: 700;
 }
 .badge[data-status='history'],
 .badge[data-status='retired'] {
-  background: #eeedf3;
+  background: var(--t-bg-eeedf3);
   color: var(--s-text2);
 }
 .detail {
@@ -328,7 +333,7 @@
   overflow: auto;
   padding: 6px 10px;
   border-bottom: 1px solid var(--s-line);
-  background: #fff8f3;
+  background: var(--t-bg-fff8f3);
 }
 .brokenRow {
   position: relative;
@@ -351,7 +356,7 @@
   padding: 3px 8px 3px 3px;
   border: 1px solid var(--s-line2);
   border-radius: 8px;
-  background: #fff;
+  background: var(--t-bg-fff);
   cursor: pointer;
   font-size: 11px;
 }
@@ -370,18 +375,18 @@
   width: 100%;
   height: 100%;
   font-size: 10.5px;
-  color: var(--s-warn, #c0392b);
-  background: #fdf1ef;
+  color: var(--s-warn, var(--t-ink-c0392b));
+  background: var(--t-bg-fdf1ef);
 }
 .item[data-broken] {
-  outline: 1px solid #f3c4bd;
+  outline: 1px solid var(--t-line-f3c4bd);
 }
 .brokenNote {
   margin: 0;
   font-size: 11px;
   line-height: 1.6;
-  color: #7a2318;
-  background: #fde8e6;
+  color: var(--t-ink-7a2318);
+  background: var(--t-bg-fde8e6);
   border-radius: 8px;
   padding: 6px 8px;
 }

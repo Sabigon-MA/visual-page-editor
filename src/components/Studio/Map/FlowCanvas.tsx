@@ -30,7 +30,7 @@ const fv = () => useFlowView.getState();
 export const MARK: Record<LinkItem['status'], string> = { ok: '✓', none: '○', broken: '⚠', check: '?' };
 
 export function StatusMark({ l, tent }: { l: LinkItem; tent?: boolean }) {
-  if (tent) return <span className={`${f.st} ${f.st_none}`} title="構想へ仮接続（「サイト全体」の中だけ）" style={{ color: '#5b4fd1' }}>◌</span>;
+  if (tent) return <span className={`${f.st} ${f.st_none}`} title="構想へ仮接続（「サイト全体」の中だけ）" style={{ color: 'var(--t-ink-5b4fd1)' }}>◌</span>;
   return <span className={`${f.st} ${f[`st_${l.status}`]}`} title={l.note} aria-label={l.note}>{MARK[l.status]}</span>;
 }
 
@@ -300,13 +300,13 @@ export function FlowCanvas({ model }: { model: FlowModel }) {
     if (!d) continue;
     const hot = l.id === sel || (hotPage !== null && (l.file === hotPage || to === hotPage));
     lines.push(
-      <path key={l.id} d={d} fill="none" stroke={tent ? '#7c6fe0' : hot ? '#4338ca' : '#c9c5dc'} strokeWidth={hot ? 2 : 1.2} strokeDasharray={tent ? '6 4' : undefined} markerEnd={`url(#${tent ? 'fArrowTent' : hot ? 'fArrowHot' : 'fArrow'})`} opacity={sel && !hot ? 0.55 : 1} />,
+      <path key={l.id} d={d} fill="none" stroke={tent ? 'var(--t-line-7c6fe0)' : hot ? 'var(--t-line-4338ca)' : 'var(--t-line-c9c5dc)'} strokeWidth={hot ? 2 : 1.2} strokeDasharray={tent ? '6 4' : undefined} markerEnd={`url(#${tent ? 'fArrowTent' : hot ? 'fArrowHot' : 'fArrow'})`} opacity={sel && !hot ? 0.55 : 1} />,
     );
   }
   // ドラッグ中の線
   if (drag?.moved && srcItem) {
     const a = anchorPt(srcItem);
-    if (a) lines.push(<path key="drag" d={`M${a.x},${a.y} L${drag.x},${drag.y}`} stroke="#4338ca" strokeWidth={2} strokeDasharray="4 3" fill="none" markerEnd="url(#fArrowHot)" />);
+    if (a) lines.push(<path key="drag" d={`M${a.x},${a.y} L${drag.x},${drag.y}`} stroke="var(--t-line-4338ca)" strokeWidth={2} strokeDasharray="4 3" fill="none" markerEnd="url(#fArrowHot)" />);
   }
 
   const srcTo = srcItem ? model.tentOf.get(srcItem.id)?.to ?? srcItem.to : null;
@@ -325,9 +325,9 @@ export function FlowCanvas({ model }: { model: FlowModel }) {
         <svg className={m.lines} width={1} height={1}>
           <defs>
             {[
-              ['fArrow', '#c9c5dc'],
-              ['fArrowHot', '#4338ca'],
-              ['fArrowTent', '#7c6fe0'],
+              ['fArrow', 'var(--t-line-c9c5dc)'],
+              ['fArrowHot', 'var(--t-line-4338ca)'],
+              ['fArrowTent', 'var(--t-line-7c6fe0)'],
             ].map(([id, c]) => (
               <marker key={id} id={id} viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
                 <path d="M0,0 L10,5 L0,10 z" fill={c} />
@@ -576,10 +576,10 @@ function FlowZoomBar({ onFit, vpRef }: { onFit(): void; vpRef: React.RefObject<H
       <span className={m.vsep} />
       <span className={m.legend} title="線は HTML の href から読み取ったもの。点線は構想への仮接続（「サイト全体」の中だけ）">
         <span>
-          <i style={{ borderTop: '2px solid #4338ca' }} />リンク
+          <i style={{ borderTop: '2px solid var(--t-line-4338ca)' }} />リンク
         </span>
         <span>
-          <i style={{ borderTop: '2px dashed #7c6fe0' }} />仮接続
+          <i style={{ borderTop: '2px dashed var(--t-line-7c6fe0)' }} />仮接続
         </span>
         <span>✓ 接続済み　○ 未接続　⚠ リンク切れ　? 要確認</span>
       </span>

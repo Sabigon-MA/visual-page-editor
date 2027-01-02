@@ -30,7 +30,7 @@
   padding: 3px 3px 5px;
   border: 1px solid var(--s-line2);
   border-radius: 9px;
-  background: #fff;
+  background: var(--t-bg-fff);
   color: var(--s-text);
   cursor: pointer;
 }
@@ -51,7 +51,8 @@
   width: 100%;
   height: 40px;
   border-radius: 6px;
-  background: #f6f5fa;
+  background: #f6f5fa; /* 見本は、ページの上で見える色のまま見せる（ダークモードでも明るい台に置く） */
+  color: #1d1b29;
   overflow: hidden;
 }
 .sample {

@@ -12,12 +12,15 @@ import { Icon } from '../common/Fields';
 import { ICONS } from '../Shell/icons';
 import { traceOf, useFrame } from './bridge';
 import { LayerTree } from './LayerTree';
+import { useTheme } from '../../store/theme';
 import { QuickOpen } from './QuickOpen';
 import c from './Code.module.css';
 import s from './Studio.module.css';
 
 const WRITE_DELAY = 200;
 const langOf = (f: string) => (isHtml(f) ? 'html' : isCss(f) ? 'css' : isJs(f) ? 'javascript' : f.endsWith('.json') ? 'json' : 'plaintext');
+// 暗い画面のコード：vs-dark のままだと HTML の記号（< > =）が #808080 で、後ろの色との差が 4.5:1 に届かないので、そこだけ明るくする
+monaco.editor.defineTheme('pageedit-dark', { base: 'vs-dark', inherit: true, rules: [{ token: 'delimiter.html', foreground: 'a0a0a0' }, { token: 'delimiter.xml', foreground: 'a0a0a0' }], colors: {} });
 const uriOf = (f: string) => monaco.Uri.parse(`file:///pe/${f}`);
 
 // ファイルごとのモデル（タブを切り替えても、入力の途中・取り消しの記録・カーソル位置が残る）
@@ -55,6 +58,7 @@ export function CodePanel() {
   const reveal = useStudio((st) => st.reveal);
   const selected = useStudio((st) => st.selected);
   const pin = useStudio((st) => st.pin);
+  const dark = useTheme((t) => t.dark);
   const setting = useStudio((st) => st.codeMode);
   const lay = useStudio(useShallow(codeLayoutOf));
   const codeMode = lay.mode; // 画面が狭いときは、設定と違う置き方になる
@@ -405,7 +409,7 @@ export function CodePanel() {
         <div className={c.editorCol}>
           <div className={c.editor} ref={editorBoxRef}>
             <Editor
-              theme="vs"
+              theme={dark ? 'pageedit-dark' : 'vs'}
               onMount={onMount}
               loading={<div className={s.loading}>コードエディタを読み込み中…</div>}
               options={{ minimap: { enabled: false }, fontSize: 13, lineHeight: 21, tabSize: 2, scrollBeyondLastLine: false, wordWrap: 'on', automaticLayout: false, renderLineHighlight: 'all', fixedOverflowWidgets: true }}

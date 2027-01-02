@@ -17,7 +17,7 @@ import s from '../Studio.module.css';
 import a from './Add.module.css';
 
 const T = (x: number, y: number, w: number, o = 1, h = 4) => `<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="${h / 2}" fill="currentColor" opacity="${o}"/>`;
-const B = (x: number, y: number, w: number, h: number, extra = '') => `<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="3" fill="#fff" stroke="currentColor" stroke-width="1.5" ${extra}/>`;
+const B = (x: number, y: number, w: number, h: number, extra = '') => `<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="3" fill="var(--t-bg-fff)" stroke="currentColor" stroke-width="1.5" ${extra}/>`;
 const PIC: Record<string, string> = {
   h2: T(14, 14, 44, 1, 9) + T(14, 30, 30, 0.35),
   h3: T(14, 12, 28, 1, 6) + T(14, 24, 44, 0.35) + T(14, 32, 36, 0.35),
