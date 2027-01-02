@@ -10,7 +10,8 @@ import {
   areaInnerHtml, BASE_RULES, BLANK_H, editedRule, emptyAreaRules, generateGrid, gridDiff, inferBands, isWrapNode, LAYOUT_FILE, orderIds, overlapBox, parseGridArea, patchGridCss,
   REF_W, structureOf, TEXT_KINDS, widenButton, WRAP_CLASS, type GEl, type GKind, type GOut, type GPage, type GPrev, type GRule, type ParsedArea,
 } from '../../../doc/freeGrid';
-import { classList, insertNode, removeNode, type HNode } from '../../../doc/html';
+import { classList, insertNode, removeNode, setAttr, type HNode } from '../../../doc/html';
+import { shapeById, shapeCss, shapeOf, shapeTraits, traitsOf, type Shape } from '../../../doc/shapes';
 import { docOf, useStudio } from '../../../store/studio';
 import { isHtml } from '../../../doc/types';
 import { toast } from '../../common/Toast';
@@ -236,6 +237,7 @@ export interface GridCtx {
   byPath(path: string): GEl | null;
   pathOf(id: string): string | null;
   add(e: GEl, raw: string): void;
+  rewrite(id: string, f: (raw: string) => string): void; // 置いてある要素の HTML を書き換える（タグの属性など）
   remove(id: string): void;
   drop(path: string): void; // 配置のない手書きの要素を消す（削除のとき）
   newClass(): string;
@@ -339,6 +341,7 @@ export function gridCommit(areaPath: string, mutate: (c: GridCtx) => void, o: Co
   for (const [id, n] of parsed.nodeOf) raw.set(id, src.slice(n.start, n.end));
   const removed = new Set<string>(parsed.ghosts);
   const added: string[] = [];
+  const rewrites: { id: string; f: (raw: string) => string }[] = [];
   const dropped = new Set<HNode>(); // 消す、配置のない手書きの要素
   const sheetName = mainSheet();
   const wants: { id: string; vy: number }[] = [];
@@ -354,6 +357,7 @@ export function gridCommit(areaPath: string, mutate: (c: GridCtx) => void, o: Co
       raw.set(e.id, text);
       added.push(e.id);
     },
+    rewrite: (id, f) => void rewrites.push({ id, f }),
     remove: (id) => {
       page.els = page.els.filter((e) => e.id !== id);
       removed.add(id);
@@ -435,6 +439,12 @@ export function gridCommit(areaPath: string, mutate: (c: GridCtx) => void, o: Co
   }
   if (frozen && (removed.size || added.length || dropped.size)) html = build(after, true);
   else if (frozen) html = src;
+  // 置いてある要素の HTML の書き換え（形を変えた図形の属性など。並びや入れ物は変えない）
+  for (const w of rewrites) {
+    const a3 = docOf(html).byPath.get(areaPath);
+    const n = a3 ? findIn(a3, w.id) : null;
+    if (n) html = html.slice(0, n.start) + w.f(html.slice(n.start, n.end)) + html.slice(n.end);
+  }
   // 配置の CSS：変わったルールだけを書く
   const p = patchGridCss(layout, before.rules, after.rules);
   if (p.conflict !== undefined) {
@@ -547,7 +557,7 @@ export function gridResize(areaPath: string, path: string, box: Box, how: { kind
     const el = elOf(path);
     const cur = how.from ?? (el ? boxIn(el, innerOf(c.areaEl)) : box);
     const x = c.vm.x(box.x);
-    const w = Math.max(8, c.vm.x(box.x + box.w) - x);
+    const w = Math.max(e.kind === 'rect' ? 1 : 8, c.vm.x(box.x + box.w) - x);
     const oldW = e.w;
     e.x = r1(clampX(x, w));
     e.w = r1(Math.min(REF_W, w));
@@ -556,7 +566,7 @@ export function gridResize(areaPath: string, path: string, box: Box, how: { kind
       e.h = r1(Math.max(8, how.edge ? e.h + (box.h - cur.h) : e.h * (e.w / Math.max(1, oldW))));
       e.y = r1(Math.max(0, c.vm.y(box.y, box.x + box.w / 2)));
     } else if (e.kind === 'rect') {
-      e.h = r1(Math.max(8, e.h + (box.h - cur.h)));
+      e.h = r1(Math.max(1, e.keep && !e.hug ? e.w * (box.h / Math.max(1, box.w)) : e.h + (box.h - cur.h)));
       e.y = r1(Math.max(0, c.vm.y(box.y, box.x + box.w / 2)));
     } else if (how.vertical) {
       // 文字：縦に変えたら、その高さを置いたときの高さにする（文字より低くはならない）
@@ -565,6 +575,30 @@ export function gridResize(areaPath: string, path: string, box: Box, how: { kind
     }
     if (e.kind === 'image' || e.kind === 'rect' || how.vertical) c.want(e.id, box.y);
   }, { key, label: '大きさの変更', select: 'keep', layout: true, paths: [path] });
+}
+
+// 図形を、ほかの形に変える。位置と大きさ・色はそのまま（線との入れ替えは、太さが違うので、その形の大きさにする）
+export function gridReshape(areaPath: string, path: string, id: string) {
+  const to = shapeById(id);
+  return gridCommit(areaPath, (c) => {
+    const e = c.byPath(path);
+    const from = shapeOf([...c.parsed.nodeOf.values()].find((n) => n.path === path));
+    if (!e || e.kind !== 'rect' || !from) return void (c.why = 'この図形は、形を変えられません');
+    if (!c.styleCss) return void (c.why = '見た目を書く CSS が見つかりません');
+    if (from.line || to.line) {
+      e.w = to.w;
+      e.h = to.h;
+      e.x = r1(clampX(e.x, e.w));
+    }
+    delete e.keep;
+    delete e.hug;
+    Object.assign(e, shapeTraits(to));
+    c.styleCss.css = upsertRule(c.styleCss.css, `.${e.id}`, null, shapeCss(to));
+    c.rewrite(e.id, (raw) => {
+      const n = docOf(`<body>${raw}</body>`).body!.children[0];
+      return setAttr(`<body>${raw}</body>`, n, 'data-shape', to.id === 'rect' ? null : to.id).slice(6, -7);
+    });
+  }, { key: `shape:${path}:${Date.now()}`, label: '形の変更', select: 'keep', layout: true, paths: [path] });
 }
 
 // 文字の行の数（表示の行の上端を数える。<br> や <strong> の中も含む）
@@ -656,7 +690,7 @@ function measureText(areaEl: HTMLElement, raw: string, w: number | null, look?: 
   return { w: r.width, h: r.height };
 }
 
-export function gridInsert(areaPath: string, kind: 'text' | 'heading' | 'button' | 'shape', box: Box, raw: (cls: string) => string, look: [string, string][] | undefined, key: string, extraFiles?: Record<string, string>): string | null {
+export function gridInsert(areaPath: string, kind: 'text' | 'heading' | 'button' | 'shape', box: Box, raw: (cls: string) => string, look: [string, string][] | undefined, key: string, extraFiles?: Record<string, string>, shape?: Shape): string | null {
   let made: string | null = null;
   const r = gridCommit(areaPath, (c) => {
     const id = c.newClass();
@@ -668,8 +702,10 @@ export function gridInsert(areaPath: string, kind: 'text' | 'heading' | 'button'
     let w: number;
     let h: number;
     if (kind === 'shape') {
-      w = box.w > 8 ? c.vm.scaleX(vx, box.w) : 240;
-      h = box.h > 8 ? box.h : 160;
+      // ドラッグで大きさを決めたとき。線は、太さを変えずに長さだけを決める
+      const drawn = Math.max(box.w, box.h) > 8;
+      w = drawn && box.w > 8 && shape?.line !== 'y' ? c.vm.scaleX(vx, box.w) : shape?.w ?? 240;
+      h = drawn && box.h > 8 && shape?.line !== 'x' ? box.h : shape?.h ?? 160;
     } else {
       const defW = kind === 'heading' ? 480 : kind === 'text' ? 420 : 0;
       const vw = box.w > 8 ? box.w : null;
@@ -678,13 +714,16 @@ export function gridInsert(areaPath: string, kind: 'text' | 'heading' | 'button'
         w = Math.ceil(m.w) + 2;
         h = m.h;
       } else {
-        w = vw ? c.vm.scaleX(vx, vw) : Math.min(defW, REF_W - x);
+        // 図形の上をクリックして置いた文字は、図形の右端までの幅にする（枠が図形より広いと、狭い画面で文字がはみ出す）
+        const host = c.page.els.filter((e) => e.kind === 'rect' && e.h > 30 && x >= e.x && x <= e.x + e.w && y >= e.y && y <= e.y + e.h).sort((p, q) => q.z - p.z)[0];
+        const room = host ? Math.max(80, host.x + host.w - x - 12) : defW;
+        w = vw ? c.vm.scaleX(vx, vw) : Math.min(defW, REF_W - x, room);
         const m = measureText(c.areaEl, text, w, look);
         h = Math.max(m.h, box.h > 30 ? box.h : 0);
       }
     }
     if (look?.length && c.styleCss) c.styleCss.css = upsertRule(c.styleCss.css, `.${id}`, null, look);
-    c.add({ id, kind: gk, x: r1(clampX(x, w)), y: r1(Math.max(0, y)), w: r1(Math.min(REF_W, w)), h: r1(h), z: Math.max(0, ...c.page.els.map((e) => e.z)) + 1 }, text);
+    c.add({ id, kind: gk, ...shapeTraits(shape), x: r1(clampX(x, w)), y: r1(Math.max(0, y)), w: r1(Math.min(REF_W, w)), h: r1(h), z: Math.max(0, ...c.page.els.map((e) => e.z)) + 1 }, text);
     c.want(id, box.y);
     made = id;
   }, { key, label: '部品の追加', select: [], extraFiles });
@@ -716,14 +755,14 @@ export function gridInsertImage(areaPath: string, box: Box, raw: (cls: string) =
 }
 
 // 貼り付け・複製：items の HTML（新しい配置用のクラスが付いたもの）を、box の位置（表示の位置）に足す
-export function gridPaste(areaPath: string, items: { html: string; cls: string; box: Box; tag: string; empty: boolean }[], extraFiles: Record<string, string>, key: string) {
+export function gridPaste(areaPath: string, items: { html: string; cls: string; box: Box; tag: string; empty: boolean; shape?: string }[], extraFiles: Record<string, string>, key: string) {
   return gridCommit(areaPath, (c) => {
     let z = Math.max(0, ...c.page.els.map((e) => e.z));
     for (const it of items) {
       const x = c.vm.x(it.box.x);
       const w = c.vm.scaleX(it.box.x, it.box.w);
       const kind: GKind = it.tag === 'img' || it.tag === 'picture' || it.tag === 'video' ? 'image' : /^h[1-6]$/.test(it.tag) ? 'heading' : it.tag === 'a' || it.tag === 'button' ? 'button' : it.tag === 'div' && it.empty ? 'rect' : 'text';
-      c.add({ id: it.cls, kind, x: r1(clampX(x, w)), y: r1(Math.max(0, c.vm.y(it.box.y, it.box.x))), w: r1(Math.min(REF_W, w)), h: r1(Math.max(8, it.box.h * (kind === 'image' ? w / Math.max(1, it.box.w) : 1))), z: ++z }, it.html);
+      c.add({ id: it.cls, kind, ...(kind === 'rect' ? traitsOf(it.shape) : {}), x: r1(clampX(x, w)), y: r1(Math.max(0, c.vm.y(it.box.y, it.box.x))), w: r1(Math.min(REF_W, w)), h: r1(Math.max(1, it.box.h * (kind === 'image' ? w / Math.max(1, it.box.w) : 1))), z: ++z }, it.html);
       c.want(it.cls, it.box.y);
     }
   }, { key, label: '貼り付け', select: items.map((i) => i.cls), extraFiles });

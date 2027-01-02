@@ -9,6 +9,9 @@ import { ICONS } from '../../Shell/icons';
 import { boxIn, frameDoc, innerOf, insertAt, insertImageAt, useFree, type FreeTool } from '../Free/freeOps';
 import { insertSnippetAuto } from '../Free/freeSnippets';
 import { startSnippetDrag } from '../StudioCanvas';
+import { SHAPES, type Shape } from '../../../doc/shapes';
+import { useWrite } from '../Change/mdWrite';
+import { ShapeIcon } from '../Change/ShapeCard';
 import { GUIDE, PART_GROUP, partOf, TERM } from '../words';
 import s from '../Studio.module.css';
 import a from './Add.module.css';
@@ -21,6 +24,7 @@ const PIC: Record<string, string> = {
   p: T(14, 11, 44, 0.45) + T(14, 19, 44, 0.45) + T(14, 27, 44, 0.45) + T(14, 35, 24, 0.45),
   a: T(18, 18, 36, 1, 5) + '<path d="M18 28h36" stroke="currentColor" stroke-width="1.5"/>',
   button: '<rect x="14" y="14" width="44" height="18" rx="9" fill="currentColor"/><rect x="25" y="21" width="22" height="4" rx="2" fill="#fff"/>',
+  md: '<text x="12" y="21" font-size="15" font-weight="700" fill="currentColor" font-family="monospace">#</text>' + T(25, 13, 30, 1, 6) + T(14, 28, 5, 1) + T(25, 28, 32, 0.45) + T(14, 36, 5, 1) + T(25, 36, 24, 0.45),
   ul: [11, 21, 31].map((y) => `<circle cx="18" cy="${y + 2}" r="2.5" fill="currentColor"/>${T(25, y, 32, 0.45)}`).join(''),
   hr: T(14, 10, 44, 0.35) + '<path d="M10 23h52" stroke="currentColor" stroke-width="2"/>' + T(14, 32, 44, 0.35),
   img: B(16, 8, 40, 30) + '<circle cx="28" cy="18" r="3.5" fill="currentColor"/><path d="m18 36 11-10 8 7 7-9 10 12z" fill="currentColor" opacity=".55"/>',
@@ -37,7 +41,7 @@ const PIC: Record<string, string> = {
 const PartPic = ({ id }: { id: string }) => <svg viewBox="0 0 72 46" aria-hidden dangerouslySetInnerHTML={{ __html: PIC[id] ?? '' }} />;
 
 // 押してから置きたい場所をクリックする部品
-const AS_TOOL: Record<string, Exclude<FreeTool, 'select'>> = { h2: 'heading', p: 'text', button: 'button', img: 'image', shape: 'shape' };
+const AS_TOOL: Record<string, Exclude<FreeTool, 'select'>> = { h2: 'heading', p: 'text', button: 'button', img: 'image', shape: 'shape', md: 'text' };
 const FIRST = ['h2', 'p', 'img', 'button', 'shape', 'free-section'];
 
 // キーボードで押したとき：置く場所をクリックできないので、選んでいる（なければ最初の）自由に置けるセクションの、
@@ -59,11 +63,14 @@ function placeByKey(tl: Exclude<FreeTool, 'select'>) {
 
 // 部品を押したとき：自由に置けるセクションがあれば、置く場所を決めてもらう（キーボードのときは、空いた所に置く）。
 // 置けないときは理由と、次にすることを知らせる
-function tapPart(id: string, sn: Snippet | undefined, byKey = false) {
+function tapPart(id: string, sn: Snippet | undefined, byKey = false, shape = 'rect') {
   const tl = AS_TOOL[id];
   const free = useFree.getState();
   if (tl) {
-    if (free.tool === tl) return free.set({ tool: 'select' });
+    const again = free.tool === tl && (tl !== 'shape' || free.shape === shape) && (id === 'md') === useWrite.getState().once;
+    useWrite.setState({ once: id === 'md' && !again });
+    if (again) return free.set({ tool: 'select' });
+    free.set({ shape });
     const hasFree = !!frameDoc()?.querySelector('.pe-free[data-pe]');
     const phone = deviceOf(useStudio.getState().viewWidth) === 'sp';
     if (hasFree && !phone && byKey) return placeByKey(tl);
@@ -79,7 +86,8 @@ function tapPart(id: string, sn: Snippet | undefined, byKey = false) {
 }
 
 function Tile({ sn, id, tool }: { sn?: Snippet; id: string; tool?: boolean }) {
-  const active = useFree((f) => f.tool);
+  const active = useFree((f) => (f.tool === 'shape' && f.shape !== 'rect' ? null : f.tool));
+  const once = useWrite((x) => x.once);
   const w = partOf(id, sn ?? { name: id, hint: '' });
   const tl = tool ? AS_TOOL[id] : undefined;
   const tap = (byKey = false) => (tool ? tapPart(id, sn, byKey) : sn && insertSnippetAuto(sn));
@@ -88,7 +96,7 @@ function Tile({ sn, id, tool }: { sn?: Snippet; id: string; tool?: boolean }) {
     <button
       type="button"
       className={a.tile}
-      aria-pressed={tl ? active === tl : undefined}
+      aria-pressed={tl ? active === tl && (tl !== 'text' || (id === 'md') === once) : undefined}
       title={`${w.name}：${w.desc}。${how}`}
       aria-label={`${w.name}（${w.desc}）`}
       onPointerDown={(e) => e.button === 0 && sn && startSnippetDrag(sn, e.nativeEvent, () => tap())}
@@ -101,6 +109,23 @@ function Tile({ sn, id, tool }: { sn?: Snippet; id: string; tool?: boolean }) {
   );
 }
 
+// 図形：押してから、ページの置きたい場所をクリックする（UX-06）
+function ShapeTiles({ list }: { list: Shape[] }) {
+  const on = useFree((f) => (f.tool === 'shape' ? f.shape : null));
+  return (
+    <div className={a.shapes}>
+      {list.map((x) => (
+        <button key={x.id} type="button" className={a.shape} aria-pressed={on === x.id} title={`${x.name}：押してから、ページの置きたい場所をクリックします`} onClick={(e) => tapPart('shape', undefined, e.detail === 0, x.id)}>
+          <i aria-hidden>
+            <ShapeIcon shape={x} />
+          </i>
+          <small>{x.name}</small>
+        </button>
+      ))}
+    </div>
+  );
+}
+
 export function AddPanel() {
   const [q, setQ] = useState('');
   const hit = (x: Snippet) => {
@@ -108,6 +133,9 @@ export function AddPanel() {
     return !q || `${w.name}${w.desc}${x.name}`.toLowerCase().includes(q.toLowerCase());
   };
   const list = SNIPPETS.filter(hit);
+  const word = q.trim().toLowerCase();
+  const shapes = SHAPES.filter((x) => !word || `${x.name}図形`.includes(word));
+  const md = !word || 'マークダウン markdown 記号でまとめて書く'.includes(word);
   return (
     <>
       <label className={s.search}>
@@ -128,6 +156,20 @@ export function AddPanel() {
             </div>
           </div>
         )}
+        {!!shapes.length && (
+          <div>
+            <div className={a.groupHead}>
+              <b>図形</b>
+              <small>押す → 置く場所をクリック</small>
+            </div>
+            <ShapeTiles list={shapes} />
+          </div>
+        )}
+        {md && q && (
+          <div className={a.tiles} style={{ marginTop: 10 }}>
+            <Tile id="md" tool />
+          </div>
+        )}
         {SNIPPET_GROUPS.map((g) => {
           const items = list.filter((x) => x.group === g.id && !(!q && FIRST.includes(x.id)));
           if (!items.length) return null;
@@ -138,6 +180,7 @@ export function AddPanel() {
                 <small>{partGroupDesc(g.id)}</small>
               </div>
               <div className={a.tiles}>
+                {g.id === 'text' && !q && <Tile id="md" tool />}
                 {items.map((x) => (
                   <Tile key={x.id} id={x.id} sn={x} tool={!!AS_TOOL[x.id]} />
                 ))}
@@ -145,7 +188,7 @@ export function AddPanel() {
             </div>
           );
         })}
-        {!list.length && <p className={a.lead}>「{q}」に合う部品はありません。ほかの言葉で探してください。</p>}
+        {!list.length && !shapes.length && !md && <p className={a.lead}>「{q}」に合う部品はありません。ほかの言葉で探してください。</p>}
         <p className={a.lead}>画像ファイルは、ページへ直接ドラッグする・コピーして貼り付ける（Ctrl + V）ことでも足せます。画像の上に落とすと差し替え、Shift を押しながら落とすと背景になります。</p>
       </div>
     </>

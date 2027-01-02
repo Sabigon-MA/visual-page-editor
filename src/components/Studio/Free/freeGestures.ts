@@ -3,6 +3,7 @@
 import { snap, spacingSnap } from '../../Canvas/interactions';
 import type { PageElement } from '../../../types/element';
 import type { Box } from '../../../doc/free';
+import { shapeById } from '../../../doc/shapes';
 import { useStudio } from '../../../store/studio';
 import { toast } from '../../common/Toast';
 import { areaElOf, boxIn, commitMove, device, freeKids, innerOf, insertAt, insertImageAt, isAreaEl, isFreeEl, isWrapperEl, useFree, type FreeTool } from './freeOps';
@@ -195,6 +196,15 @@ function startPlace(d: Document, e: MouseEvent, area: HTMLElement, tool: Exclude
   });
 }
 
+const NEAR = 9;
+export function lineNear(area: Element, x: number, y: number): HTMLElement | null {
+  return (freeKids(area) as HTMLElement[]).find((k) => {
+    if (!shapeById(k.getAttribute('data-shape')).line) return false;
+    const r = k.getBoundingClientRect();
+    return x >= r.left - NEAR && x <= r.right + NEAR && y >= r.top - NEAR && y <= r.bottom + NEAR;
+  }) ?? null;
+}
+
 // iframe の中で押したとき。自由配置の操作として受けたら true（キャンバスのふつうの操作はしない）
 export function freeMouseDown(d: Document, e: MouseEvent, el: Element | null): boolean {
   if (e.button !== 0) return false;
@@ -205,6 +215,11 @@ export function freeMouseDown(d: Document, e: MouseEvent, el: Element | null): b
   // 入れ物（案D-3 の独立した列）は内部のもの：押したら、エリアの空いているところを押したのと同じにする
   const wrap = el && isWrapperEl(el) ? el : null;
   const area = isAreaEl(el) ? (el as HTMLElement) : wrap ? (wrap.parentElement as HTMLElement) : child ? areaElOf(child) : null;
+  // 細い線は、ぴったり押すのが難しい：すぐ近くを押したら、線を押したことにする
+  if (tool === 'select' && !child && area && !(e.shiftKey || e.ctrlKey || e.metaKey)) {
+    child = lineNear(area, e.clientX, e.clientY);
+    if (child) el = child;
+  }
   if (tool !== 'select') {
     if (!area) {
       toast.info('テキストや画像は、自由に置けるセクションの中に置けます。左の「部品を足す」の「自由に置く」でセクションを足せます');
@@ -227,6 +242,13 @@ export function freeMouseDown(d: Document, e: MouseEvent, el: Element | null): b
   }
   const path = child.getAttribute('data-pe')!;
   const sel = st().selected;
+  // マークダウンのまとまり：選んだあとに中の文字の上から引っぱっても、まとまり全体が動く。動かさずに離したら、中の段落を選ぶ
+  const inner = el?.getAttribute('data-pe');
+  if (child.hasAttribute('data-md') && inner && el !== child && !(e.shiftKey || e.ctrlKey || e.metaKey) && device() !== 'sp' && sel.length === 1 && (sel[0] === path || sel[0].startsWith(`${path}.`))) {
+    st().select([path]);
+    startMove(d, e, [child as HTMLElement], () => st().select([inner]));
+    return true;
+  }
   // 選んだ箱の中をもう一度押したら、中の要素を選ぶ（ふつうの操作に任せる）
   if (sel.length === 1 && sel[0] === path && el !== child) return false;
   if (sel.length === 1 && el && sel[0] === el.getAttribute('data-pe') && el !== child) return false;

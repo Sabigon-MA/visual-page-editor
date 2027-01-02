@@ -10,6 +10,7 @@ import {
 import { addRules, cloneItems, copyRules, ctxForPage, makeCtx, missingAssets, onlyOurShapes, placementClass, shapeOf, sharedPlacement, type CopiedRule, type Role } from '../../../doc/freeCopy';
 import { appendToHead, classList, insertNode, nodeHtml, parseHtml, setAttr, type HDoc, type HNode } from '../../../doc/html';
 import { imgHtml } from '../../../doc/images';
+import { shapeAttr, shapeById, shapeCss, type Shape } from '../../../doc/shapes';
 import { relativePath, urlPath } from '../../../doc/types';
 import { deviceOf, docOf, pageDoc, useStudio } from '../../../store/studio';
 import { toast } from '../../common/Toast';
@@ -19,7 +20,7 @@ import { onColor, tint } from '../Change/looks';
 import { mainColor } from '../siteColor';
 import { editTicket, importImages, pickImageFiles, samePage, setStyleValues, stale, type ImageSource } from '../imageOps';
 import { LAYOUT_FILE, WRAP_CLASS } from '../../../doc/freeGrid';
-import { contentEdges, gridAreaHeight, gridInsert, gridInsertImage, gridMove, gridPaste, gridResize, gridZ, isGridPath, newGridSection, pageUsesGrid } from './gridOps';
+import { contentEdges, gridAreaHeight, gridInsert, gridInsertImage, gridMove, gridPaste, gridReshape, gridResize, gridZ, isGridPath, newGridSection, pageUsesGrid } from './gridOps';
 
 const st = () => useStudio.getState();
 
@@ -33,6 +34,7 @@ export interface Guide {
 
 interface FreeState {
   tool: FreeTool;
+  shape: string; // 置く図形（tool が shape のとき）
   fresh: string | null; // 置いたばかりの文字（空のまま確定したら置かない）
   editAfter: string | null; // 描き直したあと、文字の入力を始める要素
   guides: Guide | null;
@@ -45,7 +47,7 @@ interface FreeState {
   set(p: Partial<FreeState>): void;
 }
 
-export const useFree = create<FreeState>()((set) => ({ tool: 'select', fresh: null, editAfter: null, guides: null, marquee: null, dragging: false, draft: null, autoFit: null, widen: null, settle: null, set: (p) => set(p) }));
+export const useFree = create<FreeState>()((set) => ({ tool: 'select', shape: 'rect', fresh: null, editAfter: null, guides: null, marquee: null, dragging: false, draft: null, autoFit: null, widen: null, settle: null, set: (p) => set(p) }));
 
 export const TOOL_LABEL: Record<FreeTool, string> = { select: '選択', text: 'テキスト', heading: '見出し', image: '画像', button: 'ボタン', shape: '四角形' };
 
@@ -443,10 +445,13 @@ function html(kind: FreeTool, cls: string): string {
   switch (kind) {
     case 'heading': return `<h2 class="${cls}">見出しを入力</h2>`;
     case 'button': return `<a class="${cls}" href="#">ボタン</a>`;
-    case 'shape': return `<div class="${cls}"></div>`;
+    case 'shape': return `<div class="${cls}"${shapeAttr(useFree.getState().shape)}></div>`;
     default: return `<p class="${cls}">${FRESH_TEXT}</p>`;
   }
 }
+
+// 図形の色：四角形は、文字の下に敷くことが多いので、うすい色。ほかは、はっきり見える主役の色
+const shapeLook = (s: Shape, hex: string, use: string): [string, string][] => [['background', s.id === 'rect' || s.id === 'bubble' ? tint(hex, 0.88) : use], ...(s.id === 'rect' ? [['border-radius', '12px'] as [string, string]] : shapeCss(s))];
 
 // 置いたときの見た目。色は、サイトの主役の色に合わせる
 function lookOf(kind: FreeTool, areaPath: string): [string, string][] | undefined {
@@ -454,7 +459,7 @@ function lookOf(kind: FreeTool, areaPath: string): [string, string][] | undefine
   const { hex, use } = mainColor(elOf(areaPath)?.ownerDocument);
   return kind === 'button'
     ? [['display', 'inline-block'], ['padding', '12px 28px'], ['border-radius', '999px'], ['background', use], ['color', onColor(hex)], ['text-decoration', 'none'], ['text-align', 'center']]
-    : [['background', tint(hex, 0.88)], ['border-radius', '12px']];
+    : shapeLook(shapeById(useFree.getState().shape), hex, use);
 }
 
 // エリアの中の、box の位置に要素を足す（box.w が 0 なら幅は文字に合わせる）
@@ -464,7 +469,7 @@ export function insertAt(kind: Exclude<FreeTool, 'select' | 'image'>, areaPath: 
   const s = st();
   if (isGridPath(areaPath)) {
     if (!gridWidthOk()) return;
-    const path = gridInsert(areaPath, kind, box, (c) => html(kind, c), lookOf(kind, areaPath), `insert:${Date.now()}`);
+    const path = gridInsert(areaPath, kind, box, (c) => html(kind, c), lookOf(kind, areaPath), `insert:${Date.now()}`, undefined, kind === 'shape' ? shapeById(useFree.getState().shape) : undefined);
     if (path && (kind === 'text' || kind === 'heading' || kind === 'button')) useFree.getState().set({ fresh: path, editAfter: path });
     return;
   }
@@ -479,7 +484,7 @@ export function insertAt(kind: Exclude<FreeTool, 'select' | 'image'>, areaPath: 
   if (!r) return;
   const path = `${areaPath}.${at}`;
   const shape = kind === 'shape';
-  const b: Box = shape ? { ...box, w: box.w || 240, h: box.h || 160 } : { ...box, h: box.h || (kind === 'heading' ? 56 : 40) };
+  const b: Box = shape ? { ...box, w: box.w || shapeById(useFree.getState().shape).w, h: box.h || shapeById(useFree.getState().shape).h } : { ...box, h: box.h || (kind === 'heading' ? 56 : 40) };
   const z = topZ(areaPath) + 1;
   const ok = writeFree(areaPath, [{ path, box: b, width: b.w > 0, height: shape ? 'fixed' : box.h > 30 && kind !== 'button' ? 'min' : 'none', z, extra: lookOf(kind, areaPath) }], { html: r.html, select: [path], newBoxes: { [path]: b }, key: `insert:${cls}` });
   if (ok && (kind === 'text' || kind === 'heading' || kind === 'button')) useFree.getState().set({ fresh: path, editAfter: path });
@@ -573,6 +578,22 @@ export function dropFresh(path: string): boolean {
   return true;
 }
 export const isFreshText = (text: string) => !text.trim() || text.trim() === FRESH_TEXT;
+
+// --- 図形（UX-06） ---
+
+export function reshape(path: string, id: string) {
+  const area = areaPathOf(path);
+  if (!canEditPage() || !isGridPath(area) || !gridWidthOk()) return;
+  gridReshape(area, path, id);
+}
+// 線の太さ（長さは変えない）
+export function setLineWidth(path: string, line: 'x' | 'y', v: number) {
+  const el = elOf(path);
+  const area = areaElOf(el);
+  if (!el || !area || !canEditPage()) return;
+  const b = boxIn(el, innerOf(area));
+  commitResize(path, line === 'x' ? { ...b, h: v } : { ...b, w: v }, { kind: 'shape', edge: true, vertical: true, from: b }, `line:${path}:${Date.now()}`);
+}
 
 // --- 複製・コピー・貼り付け ---
 // 要素の HTML と、その要素の配置のルールを写す。写した方には新しい配置用のクラスを付ける（元の要素と CSS は変えない）。
@@ -669,7 +690,7 @@ function pasteItems(from: Clip, areaPath: string, offset: number, why: 'dup' | '
   if (toGrid) {
     const items = from.items.map((it, i) => {
       const n = parseHtml(`<body>${out.parts[i].html}</body>`).body?.children[0];
-      return { html: out.parts[i].html, cls: out.parts[i].root, box: { ...it.box, x: it.box.x + offset, y: it.box.y + offset }, tag: n?.tag ?? 'div', empty: !!n && !n.children.length && !n.hasText };
+      return { html: out.parts[i].html, cls: out.parts[i].root, box: { ...it.box, x: it.box.x + offset, y: it.box.y + offset }, tag: n?.tag ?? 'div', empty: !!n && !n.children.length && !n.hasText, shape: n?.attrs['data-shape'] };
     });
     gridPaste(areaPath, items, css, `${why}:${Date.now()}`);
     return;

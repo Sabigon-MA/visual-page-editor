@@ -558,3 +558,117 @@
 .todo button:hover {
   border-color: var(--s-accent);
 }
+
+/* 図形の形（UX-06） */
+.shapes {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  padding-top: 4px;
+}
+.shapes > b {
+  font-size: 14.5px;
+}
+.shapeGrid {
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  gap: 5px;
+}
+.shapeGrid button {
+  display: grid;
+  place-items: center;
+  height: 38px;
+  border: 1px solid var(--s-line2);
+  border-radius: 8px;
+  background: #fff;
+  color: #5b52d6;
+  cursor: pointer;
+}
+.shapeGrid button:hover:not([aria-disabled]) {
+  border-color: var(--s-accent);
+}
+.shapeGrid button[aria-pressed='true'] {
+  border-color: var(--s-accent);
+  box-shadow: 0 0 0 1px var(--s-accent);
+  background: var(--s-accent-bg);
+}
+.shapeGrid button:focus-visible,
+.mdTools button:focus-visible {
+  outline: 2px solid var(--s-accent);
+  outline-offset: 1px;
+}
+
+/* マークダウンで書く（UX-06） */
+.writeRow {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  font-size: 12.5px;
+  color: var(--s-text2);
+}
+.md {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.mdTools {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 4px;
+}
+.mdTools button {
+  min-height: 30px;
+  padding: 0 4px;
+  border: 1px solid var(--s-line2);
+  border-radius: 7px;
+  background: #fff;
+  font-size: 12.5px;
+  color: var(--s-text);
+  cursor: pointer;
+}
+.mdTools button:hover {
+  border-color: var(--s-accent);
+  color: var(--s-accent);
+}
+.mdText {
+  width: 100%;
+  box-sizing: border-box;
+  padding: 10px 11px;
+  border: 1px solid var(--s-accent);
+  border-radius: 9px;
+  background: #fff;
+  font-family: inherit;
+  font-size: 14px;
+  line-height: 1.75;
+  color: var(--s-text);
+  resize: vertical;
+}
+.mdText:focus-visible {
+  outline: 2px solid var(--s-accent);
+  outline-offset: 0;
+}
+.mdHelp {
+  font-size: 12.5px;
+}
+.mdHelp summary {
+  padding: 3px 0;
+  color: var(--s-accent);
+  cursor: pointer;
+}
+.mdHelp dl {
+  margin: 4px 0 0;
+}
+.mdHelp dl > div {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  padding: 4px 0;
+  border-top: 1px solid var(--s-line);
+}
+.mdHelp dt {
+  font-family: var(--s-mono);
+}
+.mdHelp dd {
+  margin: 0;
+  color: var(--s-text2);
+}

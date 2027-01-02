@@ -15,7 +15,7 @@ function Modal({ title, onClose, children, footer, width = 420 }: { title: strin
   close.current = onClose;
   useEffect(() => {
     const prev = document.activeElement as HTMLElement | null;
-    // 最初の入力欄、なければ主ボタンにフォーカス
+    // 最初の入力欄、なければ主ボタンにフォーカス。消すなど、元に戻せないことの確認では「キャンセル」（Enter を押しただけで消えないように）
     const first = ref.current?.querySelector<HTMLElement>('[data-autofocus]') ?? ref.current?.querySelector<HTMLElement>('button[data-primary]');
     first?.focus();
     const onKey = (e: KeyboardEvent) => {
@@ -61,7 +61,7 @@ function ConfirmBody({ c }: { c: NonNullable<ReturnType<typeof useConfirm.getSta
       footer={
         <>
           {c.extra && <button className={`${styles.btn} ${styles.extra}`} style={nw} onClick={() => c.resolve('extra')}>{c.extra}</button>}
-          <button className={styles.btn} style={nw} onClick={() => c.resolve('cancel')}>{c.cancel ?? 'キャンセル'}</button>
+          <button className={styles.btn} style={nw} data-autofocus={(c.danger && !c.input) || undefined} onClick={() => c.resolve('cancel')}>{c.cancel ?? 'キャンセル'}</button>
           {c.alt && <button className={styles.btn} style={nw} onClick={() => c.resolve('alt')}>{c.alt}</button>}
           <button className={`${styles.btn} ${c.danger ? styles.danger : styles.primary}`} style={nw} data-primary disabled={!!c.input && !value.trim()} onClick={ok}>{c.ok ?? 'OK'}</button>
         </>

@@ -4,13 +4,14 @@ import { useStudio } from '../../../store/studio';
 import { frameElement } from '../bridge';
 import { mainColor } from '../siteColor';
 import { setStyleValues } from '../imageOps';
+import type { Shape } from '../../../doc/shapes';
 import { looksOf, type Look, type LookKind } from './looks';
 import c from './Looks.module.css';
 
 const camel = (p: string) => p.replace(/-([a-z])/g, (_m, x: string) => x.toUpperCase());
 const styleOf = (l: Look, hex: string) => Object.fromEntries(l.css.map(([p, v]) => [camel(p), v.replace(/var\([^)]*\)/g, hex)])) as CSSProperties;
 
-export function Looks({ path, kind }: { path: string; kind: LookKind }) {
+export function Looks({ path, kind, shape }: { path: string; kind: LookKind; shape?: Shape | null }) {
   const { hex, use } = mainColor(frameElement(path)?.ownerDocument);
   const pick = (l: Look) => {
     const s = useStudio.getState();
@@ -25,9 +26,11 @@ export function Looks({ path, kind }: { path: string; kind: LookKind }) {
       </div>
       <div className={c.grid}>
         {looksOf(kind, hex, use).map((l) => (
-          <button key={l.id} type="button" className={c.look} data-kind={kind} title={`${l.name}：${kind === 'image' ? '角・影・ふち' : '色・角・枠・影'}を、この見本と同じにします。気に入らなければ「元に戻す」で戻せます`} onClick={() => pick(l)}>
+          <button key={l.id} type="button" className={c.look} data-kind={kind} title={`${l.name}：${kind === 'image' ? '角・影・ふち' : kind === 'figure' ? '色' : '色・角・枠・影'}を、この見本と同じにします。気に入らなければ「元に戻す」で戻せます`} onClick={() => pick(l)}>
             <span className={c.stage} aria-hidden>
-              {kind === 'image' ? (
+              {kind === 'figure' && shape ? (
+                <span style={{ ...styleOf(l, hex), display: 'block', width: shape.line ? 34 : Math.min(40, (26 * shape.w) / shape.h), height: shape.line ? 5 : 26, clipPath: shape.clip }} />
+              ) : kind === 'image' ? (
                 <span className={c.photo} style={styleOf(l, hex)}>
                   <svg viewBox="0 0 48 34" preserveAspectRatio="xMidYMid slice">
                     <rect width="48" height="34" fill="#bcd3ea" />

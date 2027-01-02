@@ -3,6 +3,7 @@
 import { useEffect, useState } from 'react';
 import { HANDLES, resizeRect, snap, type Handle } from '../../Canvas/interactions';
 import { kindOf, type Box } from '../../../doc/free';
+import { shapeById } from '../../../doc/shapes';
 import { useStudio } from '../../../store/studio';
 import { areaElOf, boxIn, commitResize, device, freeKids, innerOf, isAreaEl, overflowOf, setAreaHeight, splitOnPhone, useFree } from './freeOps';
 import { contentEdges, isGridAreaEl } from './gridOps';
@@ -136,6 +137,9 @@ export function FreeHandles({ el, zoom, sz }: { el: HTMLElement; zoom: number; s
   const kind = kindOf(tag, !!el.textContent?.trim());
   // 高さの決まり方。文字は、高さを文字に合わせる（PowerPoint のテキストボックスと同じ）。離したあとに戻る高さを、ドラッグ中に見せない
   const mode: ResizeMode = isGridAreaEl(area) ? resizeModeOf(el, kind, useStudio.getState().project?.files ?? {}) : 'free';
+  // 線は、長さの向きのつまみだけ（太さは右のパネルで変える）
+  const line = shapeById(el.getAttribute('data-shape')).line;
+  const grips = HANDLES.filter((h) => (line ? (line === 'x' ? h === 'lm' || h === 'rm' : h === 'tm' || h === 'bm') : mode !== 'width' || (h !== 'tm' && h !== 'bm')));
   const onDown = (grip: Handle) => (e: React.PointerEvent) => {
     if (e.button !== 0) return;
     e.preventDefault();
@@ -148,8 +152,8 @@ export function FreeHandles({ el, zoom, sz }: { el: HTMLElement; zoom: number; s
     const cs = el.ownerDocument.defaultView!.getComputedStyle(el);
     const padY = parseFloat(cs.paddingTop) + parseFloat(cs.paddingBottom) || 0;
     // ボタン：文字が 1 行で入る幅・文字の高さより小さくしない
-    const minW = mode === 'button' ? Math.min(b0.w, singleLineWidth(el)) : 8;
-    const minH = mode === 'button' ? Math.max(8, b0.h - padY) : 8;
+    const minW = mode === 'button' ? Math.min(b0.w, singleLineWidth(el)) : kind === 'shape' ? 1 : 8;
+    const minH = mode === 'button' ? Math.max(8, b0.h - padY) : kind === 'shape' ? 1 : 8;
     const others = freeKids(area).filter((c) => c !== el).map((c) => boxIn(c, inner));
     const xs = [0, inner.w / 2, inner.w, ...contentEdges(area), ...others.flatMap((o) => [o.x, o.x + o.w / 2, o.x + o.w])];
     const ys = [0, inner.h / 2, inner.h, ...others.flatMap((o) => [o.y, o.y + o.h / 2, o.y + o.h])];
@@ -253,7 +257,7 @@ export function FreeHandles({ el, zoom, sz }: { el: HTMLElement; zoom: number; s
   });
   return (
     <>
-      {HANDLES.filter((h) => mode !== 'width' || (h !== 'tm' && h !== 'bm')).map((h) => (
+      {grips.map((h) => (
         <span key={h} className={f.handle} style={{ ...pos(h), cursor: mode === 'width' ? 'ew-resize' : CURSOR[h] }} onPointerDown={onDown(h)} title={kind === 'image' ? (h.includes('m') ? 'ドラッグで切り抜きの形を変える' : 'ドラッグで大きさを変える（縦横比はそのまま。Shift で形も変える）') : mode === 'width' ? 'ドラッグで横幅を変える（高さは文字に合わせて決まります。Alt を押すと吸着しない）' : 'ドラッグで大きさを変える（Alt を押すと吸着しない）'} aria-label="大きさを変える" />
       ))}
       {label && (
