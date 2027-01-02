@@ -12,6 +12,7 @@ import { Icon } from '../common/Fields';
 import { ICONS } from '../Shell/icons';
 import { traceOf, useFrame } from './bridge';
 import { LayerTree } from './LayerTree';
+import { useTheme } from '../../store/theme';
 import { QuickOpen } from './QuickOpen';
 import c from './Code.module.css';
 import s from './Studio.module.css';
@@ -55,6 +56,7 @@ export function CodePanel() {
   const reveal = useStudio((st) => st.reveal);
   const selected = useStudio((st) => st.selected);
   const pin = useStudio((st) => st.pin);
+  const dark = useTheme((t) => t.dark);
   const setting = useStudio((st) => st.codeMode);
   const lay = useStudio(useShallow(codeLayoutOf));
   const codeMode = lay.mode; // 画面が狭いときは、設定と違う置き方になる
@@ -405,7 +407,7 @@ export function CodePanel() {
         <div className={c.editorCol}>
           <div className={c.editor} ref={editorBoxRef}>
             <Editor
-              theme="vs"
+              theme={dark ? 'vs-dark' : 'vs'}
               onMount={onMount}
               loading={<div className={s.loading}>コードエディタを読み込み中…</div>}
               options={{ minimap: { enabled: false }, fontSize: 13, lineHeight: 21, tabSize: 2, scrollBeyondLastLine: false, wordWrap: 'on', automaticLayout: false, renderLineHighlight: 'all', fixedOverflowWidgets: true }}

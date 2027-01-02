@@ -1,5 +1,5 @@
-.overlay{position:fixed;inset:0;background:rgba(17,17,16,.32);display:flex;align-items:center;justify-content:center;z-index:200;padding:16px 16px 88px}
-.dialog{max-width:100%;max-height:calc(100vh - 104px);display:flex;flex-direction:column;background:var(--bg);border-radius:12px;box-shadow:0 20px 60px rgba(0,0,0,.25)}
+.overlay{position:fixed;inset:0;background:var(--t-bg-111110-32);display:flex;align-items:center;justify-content:center;z-index:200;padding:16px 16px 88px}
+.dialog{max-width:100%;max-height:calc(100vh - 104px);display:flex;flex-direction:column;background:var(--bg);border-radius:12px;box-shadow:0 20px 60px var(--t-shadow-000000-25)}
 .title{padding:16px 20px 4px;font-size:15px;font-weight:600}
 .body{padding:8px 20px;overflow-y:auto}
 .footer{display:flex;justify-content:flex-end;gap:8px;padding:12px 20px 16px}
@@ -65,4 +65,4 @@
 .check{display:flex;align-items:center;gap:8px;font-size:13px;cursor:pointer}
 /* 取り返しのつかない操作（ほかのボタンから離して左端に置き、色も変える） */
 .extra{margin-right:auto;background:transparent;border-color:var(--danger);color:var(--danger)}
-.extra:hover:not(:disabled){background:rgba(220,70,70,.08)}
+.extra:hover:not(:disabled){background:var(--t-bg-dc4646-8)}

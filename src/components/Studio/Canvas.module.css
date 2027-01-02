@@ -5,7 +5,7 @@
   min-width: 0;
   display: flex;
   flex-direction: column;
-  background: #e9e8ef;
+  background: var(--t-bg-e9e8ef);
   border-radius: 12px;
   overflow: hidden;
 }
@@ -18,17 +18,17 @@
   white-space: nowrap;
   min-width: 0;
   font-size: 11.5px;
-  color: #5f5b72;
+  color: var(--t-ink-5f5b72);
 }
 /* キャンバスの上の帯：ページ・端末・表示幅（UX-02.3-02 で 2 段目から移した） */
 .pageSelect {
   height: 26px;
-  border: 1px solid #d6d3e2;
+  border: 1px solid var(--t-line-d6d3e2);
   border-radius: 7px;
-  background: #fff;
+  background: var(--t-bg-fff);
   padding: 0 6px;
   font: inherit;
-  color: #1d1b29;
+  color: var(--t-ink-1d1b29);
   max-width: 190px;
   min-width: 60px;
   flex: 0 1 auto;
@@ -36,7 +36,7 @@
 .headSep {
   width: 1px;
   height: 18px;
-  background: #d6d3e2;
+  background: var(--t-bg-d6d3e2);
   margin: 0 4px;
   flex: none;
 }
@@ -50,26 +50,26 @@
   border-radius: 7px;
   background: none;
   cursor: pointer;
-  color: #5f5b72;
+  color: var(--t-ink-5f5b72);
   white-space: nowrap;
   flex: none;
 }
 .chip:hover {
-  background: #fff;
+  background: var(--t-bg-fff);
 }
 .chip[aria-pressed='true'] {
-  background: #fff;
-  border-color: #d6d3e2;
-  color: #1d1b29;
+  background: var(--t-bg-fff);
+  border-color: var(--t-line-d6d3e2);
+  color: var(--t-ink-1d1b29);
   font-weight: 700;
 }
 .chip:focus-visible {
-  outline: 2px solid #4338ca;
+  outline: 2px solid var(--t-line-4338ca);
   outline-offset: 1px;
 }
 .range {
   width: clamp(50px, 7vw, 130px);
-  accent-color: #4338ca;
+  accent-color: var(--t-ink-4338ca);
   flex: 0 1 auto;
   min-width: 40px;
 }
@@ -77,14 +77,14 @@
   width: 60px;
   height: 26px;
   padding: 0 6px;
-  border: 1px solid #d6d3e2;
+  border: 1px solid var(--t-line-d6d3e2);
   border-radius: 7px;
-  background: #fff;
+  background: var(--t-bg-fff);
   font: 12px 'DM Mono', ui-monospace, monospace;
   flex: none;
 }
 .unit {
-  color: #5f5b72; /* 後ろの灰色に対して、読める濃さ（4.5:1 以上） */
+  color: var(--t-ink-5f5b72); /* 後ろの灰色に対して、読める濃さ（4.5:1 以上） */
   font-size: 11.5px;
   white-space: nowrap;
 }
@@ -92,7 +92,7 @@
   margin-left: auto;
 }
 .warn {
-  color: #c2410c;
+  color: var(--t-ink-c2410c);
   font-weight: 700;
   overflow: hidden;
   text-overflow: ellipsis;

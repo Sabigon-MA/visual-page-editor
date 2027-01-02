@@ -14,6 +14,8 @@
   --s-focus-bg: rgba(227, 155, 45, 0.14);
   --s-ok: #1d9e75;
   --s-warn: #c2410c;
+  --s-fill: #4338ca; /* 紺で塗る面（上の文字は白） */
+  --s-chip: #1d1b29; /* 黒で塗る面（上の文字は白） */
   --s-mono: 'DM Mono', ui-monospace, 'Cascadia Mono', monospace;
   position: fixed;
   inset: 0;
@@ -25,6 +27,25 @@
   font-size: 13px;
 }
 
+/* ダークモード（UX-07）。ほかの色は src/theme.css */
+:global(:root[data-theme='dark']) .studio {
+  --s-bg: #1a1923;
+  --s-panel: #24222f;
+  --s-line: #383547;
+  --s-line2: #4a465d;
+  --s-text: #eceaf5;
+  --s-text2: #b9b5cb;
+  --s-text3: #aaa6bf;
+  --s-accent: #aaa3ff;
+  --s-accent-bg: #37326a;
+  --s-accent-soft: #2c2a45;
+  --s-focus-bg: rgba(227, 155, 45, 0.2);
+  --s-ok: #4fcf9f;
+  --s-warn: #ffa47c;
+  --s-fill: #584ddb;
+  --s-chip: #4b4763;
+}
+
 /* 確認の画面（共通の部品）の色を、この画面の紺にそろえる（UX-03） */
 .dialogTone {
   display: contents;
@@ -32,6 +53,12 @@
   --accent-hover: #3730a3;
   --accent-bg: #ebe9fb;
   --accent-text: #4338ca;
+}
+:global(:root[data-theme='dark']) .dialogTone {
+  --accent: #6a5fe8;
+  --accent-hover: #584ddb;
+  --accent-bg: #37326a;
+  --accent-text: #aaa3ff;
 }
 
 /* :where で弱くする（ボタンごとの色の指定が勝つように。紺のボタンの文字が黒くならないように） */
@@ -125,7 +152,7 @@
   background: var(--s-panel);
   color: var(--s-text);
   font-weight: 700;
-  box-shadow: 0 1px 2px rgba(20, 16, 60, 0.1);
+  box-shadow: 0 1px 2px var(--t-shadow-14103c-10);
 }
 .workspaces button:disabled {
   cursor: default;
@@ -150,10 +177,10 @@ button.saveState:hover {
   background: var(--s-accent-soft);
 }
 .saveState[data-state='saved'] {
-  color: #17795b;
+  color: var(--t-ink-17795b);
 }
 .saveState[data-state='pending'] {
-  color: #8a5a00;
+  color: var(--t-ink-8a5a00);
 }
 .saveState[data-state='error'] {
   color: var(--s-warn);
@@ -172,15 +199,15 @@ button.saveState:hover {
   font: inherit;
   font-size: 11.5px;
   font-weight: 700;
-  color: #8a5a00;
-  background: #fff4dc;
-  border: 1px solid #f0d9a8;
+  color: var(--t-ink-8a5a00);
+  background: var(--t-bg-fff4dc);
+  border: 1px solid var(--t-line-f0d9a8);
   border-radius: 999px;
   padding: 2px 9px;
   cursor: pointer;
 }
 .brokenAssets:hover {
-  background: #ffecc2;
+  background: var(--t-bg-ffecc2);
 }
 .btn {
   display: inline-flex;
@@ -213,13 +240,13 @@ button.saveState:hover {
   font-weight: 700;
 }
 .primary {
-  background: var(--s-accent);
+  background: var(--s-fill);
   border-color: var(--s-accent);
   color: #fff !important;
   font-weight: 700;
 }
 .primary:hover {
-  background: #3730a3;
+  background: var(--t-bg-3730a3);
 }
 .btn:disabled {
   opacity: 0.45;
@@ -391,7 +418,7 @@ button.saveState:hover {
   bottom: 1px;
   height: 3px;
   border-radius: 2px;
-  background: var(--s-accent);
+  background: var(--s-fill);
 }
 .left {
   width: 248px;
@@ -542,7 +569,7 @@ button.saveState:hover {
   background: var(--s-panel);
   color: var(--s-accent);
   font-weight: 700;
-  box-shadow: 0 1px 2px rgba(20, 16, 60, 0.14);
+  box-shadow: 0 1px 2px var(--t-shadow-14103c-14);
 }
 .rightSwitch button:focus-visible,
 .fold:focus-visible,
@@ -644,7 +671,7 @@ button.saveState:hover {
   width: 7px;
   height: 7px;
   border-radius: 50%;
-  background: var(--s-accent);
+  background: var(--s-fill);
   display: inline-block;
   flex: none;
 }
@@ -847,7 +874,7 @@ button.saveState:hover {
   right: 10px;
   top: 96px;
   padding: 2px 3px;
-  box-shadow: 0 1px 4px rgba(20, 16, 60, 0.2);
+  box-shadow: 0 1px 4px var(--t-shadow-14103c-20);
 }
 .pageText {
   flex: 1;
@@ -1000,7 +1027,7 @@ button.saveState:hover {
   background: var(--s-panel);
   border: 1px solid var(--s-line);
   border-radius: 10px;
-  box-shadow: 0 10px 30px rgba(20, 16, 60, 0.16);
+  box-shadow: 0 10px 30px var(--t-shadow-14103c-16);
   display: flex;
   flex-direction: column;
 }
@@ -1014,6 +1041,18 @@ button.saveState:hover {
 }
 .menu button:hover {
   background: var(--s-accent-soft);
+}
+.menuTheme {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  margin-top: 5px;
+  padding: 9px 10px 6px;
+  border-top: 1px solid var(--s-line);
+}
+.menuTheme small {
+  font-size: 12px;
+  color: var(--s-text2);
 }
 
 /* --- 1366px 前後の幅：制作物の名前と保存の状態を省略しないように、ロゴの文字を隠して詰める（UX-03） --- */

@@ -1,6 +1,7 @@
 // 新しい編集基盤の入口：ホームか編集画面（Editor／Map）
-import { useEffect } from 'react';
+import { useEffect, useLayoutEffect } from 'react';
 import { useMapView } from '../../store/mapView';
+import { mountTheme } from '../../store/theme';
 import { useStudio } from '../../store/studio';
 import { ConfirmDialog } from '../Dialog/Dialog';
 import { Toast, toast } from '../common/Toast';
@@ -46,6 +47,7 @@ function useHistoryNotice() {
 let persistNoted = false;
 
 export default function StudioRoot() {
+  useLayoutEffect(() => mountTheme(), []);
   const screen = useStudio((s) => s.screen);
   const workspace = useStudio((s) => s.workspace);
   const projectId = useStudio((s) => s.project?.id ?? null);

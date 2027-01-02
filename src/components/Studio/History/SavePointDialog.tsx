@@ -54,7 +54,7 @@ export function SavePointDialog() {
   const assets = Object.keys(project.assets).length;
   return (
     // Editor・Map・History のどこからでも開くので、色の変数（--s-*）を持つ .studio を外側に付ける
-    <div className={`${s.studio} ${h.overlay}`} style={{ background: 'rgba(20, 16, 60, 0.32)', flexDirection: 'row', alignItems: 'center', justifyContent: 'center', zIndex: 200 }} onMouseDown={(e) => e.target === e.currentTarget && close()}>
+    <div className={`${s.studio} ${h.overlay}`} style={{ background: 'var(--t-bg-14103c-32)', flexDirection: 'row', alignItems: 'center', justifyContent: 'center', zIndex: 200 }} onMouseDown={(e) => e.target === e.currentTarget && close()}>
       <form
         className={h.dialog}
         role="dialog"

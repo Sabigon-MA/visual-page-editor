@@ -61,11 +61,11 @@
   background: var(--s-accent-bg);
   color: var(--s-accent);
   font-weight: 700;
-  border-color: #c9c4f3;
+  border-color: var(--t-line-c9c4f3);
 }
 .tb:disabled,
 .tb[aria-disabled] {
-  color: #77738a;
+  color: var(--t-ink-77738a);
   cursor: default;
 }
 .tb:disabled svg,
@@ -80,12 +80,12 @@
   border-radius: 0;
 }
 .danger:hover:not(:disabled) {
-  background: #fdecec;
-  color: #b42318;
+  background: var(--t-bg-fdecec);
+  color: var(--t-ink-b42318);
 }
 .primary,
 .primary:hover:not(:disabled) {
-  background: var(--s-accent);
+  background: var(--s-fill);
   color: #fff;
   border-color: var(--s-accent);
   font-weight: 700;
@@ -125,7 +125,7 @@
   padding: 0 8px;
   margin-right: 3px;
   border-radius: 7px;
-  background: var(--s-accent);
+  background: var(--s-fill);
   color: #fff;
   font-weight: 700;
   font-size: 12px;
@@ -238,7 +238,7 @@
   height: 3px;
   border-radius: 2px;
   margin-top: -3px;
-  box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.12);
+  box-shadow: 0 0 0 1px var(--t-shadow-000000-12);
 }
 /* 開くメニュー（ツールバーの下。画面の外に出さない） */
 .menu {
@@ -251,7 +251,7 @@
   background: var(--s-panel);
   border: 1px solid var(--s-line2);
   border-radius: 10px;
-  box-shadow: 0 10px 30px rgba(29, 27, 41, 0.16);
+  box-shadow: 0 10px 30px var(--t-shadow-1d1b29-16);
   display: flex;
   flex-direction: column;
   gap: 1px;
@@ -314,7 +314,7 @@
   width: 26px;
   height: 26px;
   border-radius: 6px;
-  border: 1px solid rgba(0, 0, 0, 0.12);
+  border: 1px solid var(--t-line-000000-12);
   cursor: pointer;
   padding: 0;
 }
@@ -354,7 +354,7 @@
 .thumb {
   border: 1px solid var(--s-line);
   border-radius: 6px;
-  background: #faf9fd;
+  background: var(--t-bg-faf9fd);
   padding: 0;
   cursor: pointer;
   aspect-ratio: 1;

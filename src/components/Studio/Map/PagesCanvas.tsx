@@ -222,7 +222,7 @@ export function PagesCanvas({ model }: { model: MapModel }) {
     const x2 = b.x + b.w / 2;
     const y2 = b.y;
     const my = (y1 + y2) / 2;
-    return <path key={`t${c}`} d={`M${x1},${y1} C${x1},${my} ${x2},${my} ${x2},${y2}`} stroke="#a9a4bd" strokeWidth={1.6} fill="none" />;
+    return <path key={`t${c}`} d={`M${x1},${y1} C${x1},${my} ${x2},${my} ${x2},${y2}`} stroke="var(--t-line-a9a4bd)" strokeWidth={1.6} fill="none" />;
   });
   // 関係のないカードを避けるための、カードとメモの位置（ドラッグ中は避けずに素早く描く）
   const obstacles = useMemo(() => {
@@ -251,8 +251,8 @@ export function PagesCanvas({ model }: { model: MapModel }) {
       const w = one ? 3.5 / Math.max(0.5, v.z) : hot ? 1.8 : 1.2;
       return (
         <g key={`l${l.from}>${l.to}`} opacity={anySel && !hot ? 0.45 : 1}>
-          {hot && <path d={d} stroke="#fff" strokeWidth={w + 4} strokeLinecap="round" fill="none" opacity={0.9} />}
-          <path d={d} stroke={hot ? '#4338ca' : '#b4aee6'} strokeWidth={w} fill="none" markerEnd={hot ? 'url(#mapArrowHot)' : 'url(#mapArrow)'} />
+          {hot && <path d={d} stroke="var(--t-line-fff)" strokeWidth={w + 4} strokeLinecap="round" fill="none" opacity={0.9} />}
+          <path d={d} stroke={hot ? 'var(--t-line-4338ca)' : 'var(--t-line-b4aee6)'} strokeWidth={w} fill="none" markerEnd={hot ? 'url(#mapArrowHot)' : 'url(#mapArrow)'} />
         </g>
       );
     });
@@ -296,10 +296,10 @@ export function PagesCanvas({ model }: { model: MapModel }) {
         <svg className={m.lines} width={1} height={1}>
           <defs>
             <marker id="mapArrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
-              <path d="M0,0 L10,5 L0,10 z" fill="#b4aee6" />
+              <path d="M0,0 L10,5 L0,10 z" fill="var(--t-line-b4aee6)" />
             </marker>
             <marker id="mapArrowHot" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
-              <path d="M0,0 L10,5 L0,10 z" fill="#4338ca" />
+              <path d="M0,0 L10,5 L0,10 z" fill="var(--t-line-4338ca)" />
             </marker>
           </defs>
           {treeLines}
@@ -432,10 +432,10 @@ function ZoomBar({ onFit, vpRef }: { onFit(): void; vpRef: React.RefObject<HTMLD
       </div>
       <span className={m.legend} title="親子は「サイト全体」の中だけの整理。リンクは HTML の <a href> から読み取ったもの">
         <span>
-          <i style={{ borderTop: '2px solid #a9a4bd' }} />親子
+          <i style={{ borderTop: '2px solid var(--t-line-a9a4bd)' }} />親子
         </span>
         <span>
-          <i style={{ borderTop: '2px solid #4338ca' }} />リンク →
+          <i style={{ borderTop: '2px solid var(--t-line-4338ca)' }} />リンク →
         </span>
       </span>
     </div>

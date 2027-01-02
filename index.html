@@ -10,6 +10,13 @@
 <link href="https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=DM+Sans:ital,wght@0,400;0,500;0,600;0,700;1,400&family=Playfair+Display:ital,wght@0,400;0,600;0,700;1,400&display=swap" rel="stylesheet">
 </head>
 <body>
+<script>
+// 暗い画面を選んでいる人には、読み込みの間も白く光らないようにする（決まりは src/store/theme.ts と同じ）
+try {
+  var t = localStorage.getItem('pageedit-theme');
+  if (t === 'dark' || (t === 'auto' && matchMedia('(prefers-color-scheme: dark)').matches)) document.documentElement.dataset.theme = 'dark';
+} catch (e) {}
+</script>
 <div id="root"></div>
 <script type="module" src="/src/main.tsx"></script>
 </body>

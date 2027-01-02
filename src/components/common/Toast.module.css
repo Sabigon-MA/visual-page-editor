@@ -9,3 +9,5 @@
 .action:hover{background:rgba(255,255,255,.26)}
 @keyframes toastIn{from{opacity:0;transform:translate(-50%,8px)}to{opacity:1;transform:translate(-50%,0)}}
 @media (prefers-reduced-motion:reduce){.toast{animation:none}}
+/* 暗い画面でも、後ろと見分けられるように縁を付ける（UX-07） */
+:global(:root[data-theme='dark']) .toast{background:#33304a;box-shadow:0 0 0 1px #5d5878,0 8px 28px rgba(0,0,0,.6)}

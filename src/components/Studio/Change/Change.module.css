@@ -67,7 +67,7 @@
 .head[data-tone='work'] {
   padding: 10px 12px;
   border-radius: 10px;
-  background: #fdf1dc;
+  background: var(--t-bg-fdf1dc);
 }
 .head[data-tone='work'] > b {
   font-size: 15px;
@@ -108,7 +108,7 @@
 }
 .big {
   border: 1px solid var(--s-accent);
-  background: #fff;
+  background: var(--t-bg-fff);
   color: var(--s-accent);
   font-weight: 700;
 }
@@ -117,17 +117,17 @@
 }
 .primary {
   border: 1px solid var(--s-accent);
-  background: var(--s-accent);
+  background: var(--s-fill);
   color: #fff;
   font-weight: 700;
 }
 .primary:hover {
-  background: #3730a3;
+  background: var(--t-bg-3730a3);
 }
 .plain {
   min-height: 32px;
   border: 1px solid var(--s-line2);
-  background: #fff;
+  background: var(--t-bg-fff);
   color: var(--s-text);
 }
 .plain:hover:not([aria-disabled]) {
@@ -135,8 +135,8 @@
   color: var(--s-accent);
 }
 .plain[aria-disabled] {
-  color: #77738a;
-  background: #f7f6fa;
+  color: var(--t-ink-77738a);
+  background: var(--t-bg-f7f6fa);
   cursor: default;
 }
 .big:focus-visible,
@@ -175,11 +175,11 @@
   color: var(--s-accent);
 }
 .actions button:last-child:hover:not([aria-disabled]) {
-  background: #fdecec;
-  color: #b42318;
+  background: var(--t-bg-fdecec);
+  color: var(--t-ink-b42318);
 }
 .actions button[aria-disabled] {
-  color: #77738a;
+  color: var(--t-ink-77738a);
   cursor: default;
 }
 .ask {
@@ -201,14 +201,14 @@
   margin: 0;
   padding: 8px 10px;
   border-radius: 10px;
-  background: #fdf1dc;
+  background: var(--t-bg-fdf1dc);
   font-size: 12.5px;
   line-height: 1.6;
-  color: #5b3a00;
+  color: var(--t-ink-5b3a00);
 }
 .device b {
   display: block;
-  color: #1d1b29;
+  color: var(--t-ink-1d1b29);
 }
 .sec {
   border-top: 1px solid var(--s-line);
@@ -339,7 +339,7 @@
   height: 32px;
   border: 1px solid var(--s-line2);
   border-radius: 8px;
-  background: #fff;
+  background: var(--t-bg-fff);
   overflow: hidden;
   flex: none;
 }
@@ -380,7 +380,7 @@
   display: inline-flex;
   padding: 2px;
   border-radius: 9px;
-  background: #eceaf3;
+  background: var(--t-bg-eceaf3);
   min-width: 0;
 }
 .seg button {
@@ -403,10 +403,10 @@
   color: var(--s-accent);
 }
 .seg button[aria-pressed='true'] {
-  background: #fff;
+  background: var(--t-bg-fff);
   color: var(--s-accent);
   font-weight: 700;
-  box-shadow: 0 1px 2px rgba(20, 16, 60, 0.16);
+  box-shadow: 0 1px 2px var(--t-shadow-14103c-16);
 }
 .ask .seg {
   width: 100%;
@@ -433,7 +433,7 @@
   width: 28px;
   height: 28px;
   padding: 0;
-  border: 1px solid rgba(29, 27, 41, 0.22);
+  border: 1px solid var(--t-line-1d1b29-22);
   border-radius: 7px;
   cursor: pointer;
 }
@@ -442,10 +442,10 @@
 }
 .colors button:hover,
 .pick:hover {
-  box-shadow: 0 0 0 2px #c9c4f3;
+  box-shadow: 0 0 0 2px var(--t-shadow-c9c4f3);
 }
 .colors button[aria-pressed='true'] {
-  box-shadow: 0 0 0 2px #fff, 0 0 0 4px var(--s-accent);
+  box-shadow: 0 0 0 2px var(--t-shadow-fff), 0 0 0 4px var(--s-accent);
 }
 .none {
   background: linear-gradient(to top right, #fff calc(50% - 1px), #d8483b calc(50% - 1px) calc(50% + 1px), #fff calc(50% + 1px));
@@ -454,7 +454,7 @@
   position: relative;
   display: grid;
   place-items: center;
-  background: #fff;
+  background: var(--t-bg-fff);
   color: var(--s-text2);
 }
 .pick:focus-within {
@@ -479,7 +479,7 @@
   max-width: 172px;
   border: 1px solid var(--s-line2);
   border-radius: 8px;
-  background: #fff;
+  background: var(--t-bg-fff);
   padding: 0 8px;
   font: inherit;
 }
@@ -498,7 +498,7 @@
   place-items: center;
   border: 1px solid var(--s-line2);
   border-radius: 8px;
-  background: #fff;
+  background: var(--t-bg-fff);
   color: var(--s-text);
   cursor: pointer;
 }
@@ -507,8 +507,8 @@
   color: var(--s-accent);
 }
 .icons button[aria-disabled] {
-  color: #8d89a0;
-  background: #f7f6fa;
+  color: var(--t-ink-8d89a0);
+  background: var(--t-bg-f7f6fa);
   cursor: default;
 }
 
@@ -550,7 +550,7 @@
   padding: 0 10px;
   border: 1px solid var(--s-line2);
   border-radius: 8px;
-  background: #fff;
+  background: var(--t-bg-fff);
   color: var(--s-accent);
   text-align: left;
   cursor: pointer;
@@ -580,8 +580,8 @@
   height: 38px;
   border: 1px solid var(--s-line2);
   border-radius: 8px;
-  background: #fff;
-  color: #5b52d6;
+  background: var(--t-bg-fff);
+  color: var(--t-ink-5b52d6);
   cursor: pointer;
 }
 .shapeGrid button:hover:not([aria-disabled]) {
@@ -621,7 +621,7 @@
   padding: 0 4px;
   border: 1px solid var(--s-line2);
   border-radius: 7px;
-  background: #fff;
+  background: var(--t-bg-fff);
   font-size: 12.5px;
   color: var(--s-text);
   cursor: pointer;
@@ -636,7 +636,7 @@
   padding: 10px 11px;
   border: 1px solid var(--s-accent);
   border-radius: 9px;
-  background: #fff;
+  background: var(--t-bg-fff);
   font-family: inherit;
   font-size: 14px;
   line-height: 1.75;

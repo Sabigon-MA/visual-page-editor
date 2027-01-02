@@ -47,7 +47,7 @@ function Shell({ title, onClose, children, busy }: { title: string; onClose: () 
     return () => document.removeEventListener('keydown', onKey, true);
   }, [busy, onClose]);
   return (
-    <div className={`${s.studio} ${h.overlay}`} style={{ background: 'rgba(20, 16, 60, 0.32)', flexDirection: 'row', alignItems: 'center', justifyContent: 'center', zIndex: 200 }} onMouseDown={(e) => e.target === e.currentTarget && !busy && onClose()}>
+    <div className={`${s.studio} ${h.overlay}`} style={{ background: 'var(--t-bg-14103c-32)', flexDirection: 'row', alignItems: 'center', justifyContent: 'center', zIndex: 200 }} onMouseDown={(e) => e.target === e.currentTarget && !busy && onClose()}>
       <div className={`${h.dialog} ${h.dialogWide}`} role="dialog" aria-modal="true" aria-label={title}>
         <h2>{title}</h2>
         {children}

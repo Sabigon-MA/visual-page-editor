@@ -21,6 +21,7 @@ import { choiceDialog, confirmDialog, promptDialog } from '../Dialog/confirm';
 import { HelpBody, Welcome } from './Guide/Help';
 import { seenWelcome } from './Guide/lessonSteps';
 import h from './Home.module.css';
+import { ThemeSwitch } from './ThemeSwitch';
 
 // 以前のエディターの自動保存が、このブラウザに残っているか（読むだけ。変換も削除もしない）
 function hasOldWork(): boolean {
@@ -512,6 +513,9 @@ function Settings() {
     <>
       <h2 className={h.h2}>設定</h2>
       <section className={h.settings}>
+        <h3>画面の明るさ</h3>
+        <ThemeSwitch />
+        <p>PageEdit の画面だけが変わります。作っているページの色は変わりません。</p>
         <h3>編集</h3>
         <label>
           <input type="checkbox" checked={codeFocus} onChange={(e) => useStudio.getState().setLayout({ codeFocus: e.target.checked })} />

@@ -25,7 +25,7 @@
   padding: 6px 8px 8px;
   border: 1px solid var(--s-line);
   border-radius: 10px;
-  background: #fff;
+  background: var(--t-bg-fff);
   text-align: left;
   cursor: grab;
   touch-action: none;
@@ -39,7 +39,7 @@
   margin-bottom: 4px;
   border-radius: 6px;
   background: var(--s-bg);
-  color: #5b52d6;
+  color: var(--t-ink-5b52d6);
 }
 .tile b {
   font-size: 13px;
@@ -94,7 +94,7 @@
   border: 1px solid var(--s-line2);
   border-radius: 7px;
   padding: 0 12px;
-  background: #fff;
+  background: var(--t-bg-fff);
   color: var(--s-text2);
   font-size: 12px;
   cursor: pointer;
@@ -123,8 +123,8 @@
   padding: 7px 1px 5px;
   border: 1px solid var(--s-line);
   border-radius: 9px;
-  background: #fff;
-  color: #5b52d6;
+  background: var(--t-bg-fff);
+  color: var(--t-ink-5b52d6);
   cursor: pointer;
 }
 .shape i {

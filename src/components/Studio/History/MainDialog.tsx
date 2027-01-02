@@ -48,7 +48,7 @@ function MainForm({ head, ask, plan }: { head: HistoryHead; ask: MainAsk; plan: 
     else hv().set({ mainAsk: null });
   };
   return (
-    <div className={`${s.studio} ${h.overlay}`} style={{ background: 'rgba(20, 16, 60, 0.32)', flexDirection: 'row', alignItems: 'center', justifyContent: 'center', zIndex: 200 }} onMouseDown={(e) => e.target === e.currentTarget && close()}>
+    <div className={`${s.studio} ${h.overlay}`} style={{ background: 'var(--t-bg-14103c-32)', flexDirection: 'row', alignItems: 'center', justifyContent: 'center', zIndex: 200 }} onMouseDown={(e) => e.target === e.currentTarget && close()}>
       <div className={`${h.dialog} ${h.dialogWide}`} role="dialog" aria-modal="true" aria-label={`「${plan.name}」をメインにする`}>
         <h2>「{plan.name}」をメインの案にする</h2>
         <p className={h.dialogLead}>メインは、この制作物の代表の案です。通常の書き出しでは、はじめにメインの案が選ばれます。</p>
