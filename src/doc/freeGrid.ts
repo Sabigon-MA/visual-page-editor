@@ -11,7 +11,7 @@
 //   書き換えるルールが手で直されていたら、何も書かずに止める
 // - 帯の記憶（境目の近くで入れ物を作り直さないため）は、編集中のメモリーだけに持つ。ファイルには残さない
 import { classList, type HNode } from './html';
-import { keepsRatio } from './shapes';
+import { traitsOf } from './shapes';
 
 export const LAYOUT_FILE = 'css/pageedit-layout.css';
 export const REF_W = 1280;
@@ -37,6 +37,7 @@ export interface GEl {
   h: number;
   z: number;
   keep?: boolean; // 縦横の比を保つ図形（丸・星など。kind は rect）
+  hug?: boolean; // keep のうち、上に文字があるときは文字を包むことを優先する図形（吹き出し）
   user?: boolean; // 利用者が書いた HTML（入れ物に入れない・並べ替えない）
 }
 
@@ -344,7 +345,11 @@ export function generateGrid(area: string, page: GPage, prev: GPrev | null, newK
   for (const b of boxes) {
     const e = b.e!;
     const d: [string, string][] = [['grid-row', `${e.id}-t / ${e.id}-b`], ['grid-column', `${e.id}-l / ${e.id}-r`], ['margin', '0']];
-    if (bgs.has(e.id)) {
+    if (bgs.has(e.id) && e.keep && !e.hug) {
+      // 上に文字のある丸・星など：列が縮んでも比を保つ（上下に伸ばすと、タブレットの幅で丸がつぶれる）。
+      // 縮んだ分の半分だけ下げて、上の文字と中心をそろえる（100% は列の幅。PC の幅では 0）
+      d.push(['width', '100%'], ['align-self', 'start'], ['margin-top', `calc((${px(e.h)} - 100% * ${n1(e.h)} / ${n1(e.w)}) / 2)`], ['height', 'auto'], ['aspect-ratio', `${n1(e.w)} / ${n1(e.h)}`], ['contain', 'size']);
+    } else if (bgs.has(e.id)) {
       d.push(['width', '100%'], ['align-self', 'stretch'], ['height', 'auto'], ['contain', 'size']);
       if (e.kind === 'image') d.push(['object-fit', 'cover']);
     } else if (e.kind === 'image') d.push(['width', '100%'], ['height', 'auto'], ['aspect-ratio', `${n1(e.w)} / ${n1(e.h)}`], ['object-fit', 'cover'], ['align-self', 'start']);
@@ -405,6 +410,7 @@ function phoneRules(area: string, boxes: Box2[], bgs: Set<string>, wrappers: Wra
       const d: [string, string][] = [['grid-row', `${k} / ${k + n + 2}`], ['grid-column', e.keep ? 'content' : 'full']];
       // 写真（背景の四角形）の高さ：PC の「大きさを中身で決めない（contain: size）」を外し、PC と同じ縦横の比にする。
       // 文字が多くて比の高さに入りきらないときは、文字に合わせて伸びる（align-self: stretch は PC のルールのまま）
+      if (e.keep && !e.hug) d.push(['margin-top', '0']);
       if (!oldPhoto) d.push(['contain', 'none'], ['height', 'auto'], ['aspect-ratio', `${Math.round(e.w)} / ${Math.round(e.h)}`]);
       R.push({ media: SP, sel: `.${e.id}`, decls: d });
       u.items.forEach((it, i) => R.push({ media: SP, sel: `.${it.id}`, decls: [...phoneItem(it.e!, k + 1 + i, false), ...(e.keep ? insideShape(it.e!, e) : [])] }));
@@ -1034,7 +1040,7 @@ export function parseGridArea(area: HNode, areaCls: string, layout: string, src:
       problems.push(`「.${it.id}」の線がセクションにありません`);
       continue;
     }
-    if (kind === 'rect' && keepsRatio(it.n.attrs['data-shape'])) e.keep = true;
+    if (kind === 'rect') Object.assign(e, traitsOf(it.n.attrs['data-shape']));
     if (!looksGenerated(it.n)) e.user = true;
     out.page.els.push(e);
     out.nodeOf.set(it.id, it.n);

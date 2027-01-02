@@ -11,7 +11,7 @@ import {
   REF_W, structureOf, TEXT_KINDS, widenButton, WRAP_CLASS, type GEl, type GKind, type GOut, type GPage, type GPrev, type GRule, type ParsedArea,
 } from '../../../doc/freeGrid';
 import { classList, insertNode, removeNode, setAttr, type HNode } from '../../../doc/html';
-import { keepsRatio, shapeById, shapeCss, shapeOf, type Shape } from '../../../doc/shapes';
+import { shapeById, shapeCss, shapeOf, shapeTraits, traitsOf, type Shape } from '../../../doc/shapes';
 import { docOf, useStudio } from '../../../store/studio';
 import { isHtml } from '../../../doc/types';
 import { toast } from '../../common/Toast';
@@ -566,7 +566,7 @@ export function gridResize(areaPath: string, path: string, box: Box, how: { kind
       e.h = r1(Math.max(8, how.edge ? e.h + (box.h - cur.h) : e.h * (e.w / Math.max(1, oldW))));
       e.y = r1(Math.max(0, c.vm.y(box.y, box.x + box.w / 2)));
     } else if (e.kind === 'rect') {
-      e.h = r1(Math.max(1, e.keep ? e.w * (box.h / Math.max(1, box.w)) : e.h + (box.h - cur.h)));
+      e.h = r1(Math.max(1, e.keep && !e.hug ? e.w * (box.h / Math.max(1, box.w)) : e.h + (box.h - cur.h)));
       e.y = r1(Math.max(0, c.vm.y(box.y, box.x + box.w / 2)));
     } else if (how.vertical) {
       // 文字：縦に変えたら、その高さを置いたときの高さにする（文字より低くはならない）
@@ -590,8 +590,9 @@ export function gridReshape(areaPath: string, path: string, id: string) {
       e.h = to.h;
       e.x = r1(clampX(e.x, e.w));
     }
-    if (to.keep) e.keep = true;
-    else delete e.keep;
+    delete e.keep;
+    delete e.hug;
+    Object.assign(e, shapeTraits(to));
     c.styleCss.css = upsertRule(c.styleCss.css, `.${e.id}`, null, shapeCss(to));
     c.rewrite(e.id, (raw) => {
       const n = docOf(`<body>${raw}</body>`).body!.children[0];
@@ -713,13 +714,16 @@ export function gridInsert(areaPath: string, kind: 'text' | 'heading' | 'button'
         w = Math.ceil(m.w) + 2;
         h = m.h;
       } else {
-        w = vw ? c.vm.scaleX(vx, vw) : Math.min(defW, REF_W - x);
+        // 図形の上をクリックして置いた文字は、図形の右端までの幅にする（枠が図形より広いと、狭い画面で文字がはみ出す）
+        const host = c.page.els.filter((e) => e.kind === 'rect' && e.h > 30 && x >= e.x && x <= e.x + e.w && y >= e.y && y <= e.y + e.h).sort((p, q) => q.z - p.z)[0];
+        const room = host ? Math.max(80, host.x + host.w - x - 12) : defW;
+        w = vw ? c.vm.scaleX(vx, vw) : Math.min(defW, REF_W - x, room);
         const m = measureText(c.areaEl, text, w, look);
         h = Math.max(m.h, box.h > 30 ? box.h : 0);
       }
     }
     if (look?.length && c.styleCss) c.styleCss.css = upsertRule(c.styleCss.css, `.${id}`, null, look);
-    c.add({ id, kind: gk, ...(shape?.keep ? { keep: true } : {}), x: r1(clampX(x, w)), y: r1(Math.max(0, y)), w: r1(Math.min(REF_W, w)), h: r1(h), z: Math.max(0, ...c.page.els.map((e) => e.z)) + 1 }, text);
+    c.add({ id, kind: gk, ...shapeTraits(shape), x: r1(clampX(x, w)), y: r1(Math.max(0, y)), w: r1(Math.min(REF_W, w)), h: r1(h), z: Math.max(0, ...c.page.els.map((e) => e.z)) + 1 }, text);
     c.want(id, box.y);
     made = id;
   }, { key, label: '部品の追加', select: [], extraFiles });
@@ -758,7 +762,7 @@ export function gridPaste(areaPath: string, items: { html: string; cls: string; 
       const x = c.vm.x(it.box.x);
       const w = c.vm.scaleX(it.box.x, it.box.w);
       const kind: GKind = it.tag === 'img' || it.tag === 'picture' || it.tag === 'video' ? 'image' : /^h[1-6]$/.test(it.tag) ? 'heading' : it.tag === 'a' || it.tag === 'button' ? 'button' : it.tag === 'div' && it.empty ? 'rect' : 'text';
-      c.add({ id: it.cls, kind, ...(kind === 'rect' && keepsRatio(it.shape) ? { keep: true } : {}), x: r1(clampX(x, w)), y: r1(Math.max(0, c.vm.y(it.box.y, it.box.x))), w: r1(Math.min(REF_W, w)), h: r1(Math.max(1, it.box.h * (kind === 'image' ? w / Math.max(1, it.box.w) : 1))), z: ++z }, it.html);
+      c.add({ id: it.cls, kind, ...(kind === 'rect' ? traitsOf(it.shape) : {}), x: r1(clampX(x, w)), y: r1(Math.max(0, c.vm.y(it.box.y, it.box.x))), w: r1(Math.min(REF_W, w)), h: r1(Math.max(1, it.box.h * (kind === 'image' ? w / Math.max(1, it.box.w) : 1))), z: ++z }, it.html);
       c.want(it.cls, it.box.y);
     }
   }, { key, label: '貼り付け', select: items.map((i) => i.cls), extraFiles });

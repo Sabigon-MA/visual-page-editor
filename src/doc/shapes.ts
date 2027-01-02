@@ -11,6 +11,7 @@ export interface Shape {
   clip?: string;
   line?: 'x' | 'y'; // 線（太さは右のパネルで変える）
   keep?: boolean; // 狭い画面でも、縦横の比を保つ（丸がつぶれない）
+  hug?: boolean; // 上に文字を置いたときは、比を保つより、文字を包むことを優先する（吹き出し。文字が増えたら縦に伸びる）
 }
 
 const n1 = (v: number) => Math.round(v * 10) / 10;
@@ -53,7 +54,7 @@ export const SHAPES: Shape[] = [
   { id: 'hexagon', name: '六角形', w: 220, h: 190, clip: 'polygon(25% 0%, 75% 0%, 100% 50%, 75% 100%, 25% 100%, 0% 50%)', keep: true },
   { id: 'star', name: '星', w: 200, h: 190, clip: poly(star), keep: true },
   { id: 'heart', name: 'ハート', w: 200, h: 180, clip: poly(heart), keep: true },
-  { id: 'bubble', name: '吹き出し', w: 300, h: 190, clip: poly(bubble), keep: true },
+  { id: 'bubble', name: '吹き出し', w: 300, h: 190, clip: poly(bubble), keep: true, hug: true },
   { id: 'arrow-right', name: '右の矢印', w: 200, h: 120, clip: turn((x, y) => [x, y]), keep: true },
   { id: 'arrow-left', name: '左の矢印', w: 200, h: 120, clip: turn((x, y) => [100 - x, y]), keep: true },
   { id: 'arrow-up', name: '上の矢印', w: 120, h: 200, clip: turn((x, y) => [y, 100 - x]), keep: true },
@@ -72,7 +73,9 @@ export function shapeOf(n: HNode | null | undefined): Shape | null {
   if (id) return BY_ID.get(id) ?? null;
   return (n.attrs.class ?? '').split(/\s+/).some((c) => c.startsWith('pe-')) ? SHAPES[0] : null;
 }
-export const keepsRatio = (id: string | null | undefined) => !!(id && BY_ID.get(id)?.keep);
+// 配置の計算に渡す、図形の性質
+export const shapeTraits = (s: Shape | null | undefined): { keep?: true; hug?: true } => ({ ...(s?.keep ? { keep: true as const } : {}), ...(s?.hug ? { hug: true as const } : {}) });
+export const traitsOf = (id: string | null | undefined) => shapeTraits(id ? BY_ID.get(id) : null);
 
 // 形を決める CSS（どの図形からどの図形へ替えても、前の形が残らないよう、同じ項目を書く）
 export const shapeCss = (s: Shape): [string, string][] => [['border-radius', s.radius ?? '0'], ['clip-path', s.clip ?? 'none']];
